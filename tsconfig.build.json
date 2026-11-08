@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": false,
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "incremental": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "plugins": []
+  },
+  "include": ["src"]
+}

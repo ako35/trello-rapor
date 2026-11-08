@@ -1,0 +1,228 @@
+import { sumTotals, type BoardStats, type Totals } from '../report/analyze.ts';
+import type { ReportSettings } from '../settings.ts';
+import type { Db } from './client.ts';
+
+export type RunStatus = 'running' | 'sent' | 'failed';
+
+export interface RunSummary {
+  id: number;
+  periodKey: string;
+  status: RunStatus;
+  subject: string | null;
+  recipients: string[];
+  error: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface RunDetail extends RunSummary {
+  periodStart: string;
+  periodEnd: string;
+  periodDays: number;
+  html: string | null;
+  boards: { boardId: string; boardName: string; totals: Totals }[];
+}
+
+export interface TrendPoint {
+  id: number;
+  periodKey: string;
+  periodEnd: string;
+  totals: Totals;
+}
+
+export interface StartRun {
+  periodKey: string;
+  start: Date;
+  end: Date;
+  days: number;
+}
+
+export interface FinishRun {
+  subject: string;
+  recipients: string[];
+  messageId: string | null;
+  html: string;
+  stats: BoardStats[];
+}
+
+const DAY = 86_400_000;
+const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
+const jsonValue = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
+
+type RunRow = {
+  id: string | number;
+  period_key: string;
+  status: RunStatus;
+  subject: string | null;
+  recipients: string[] | null;
+  error: string | null;
+  created_at: unknown;
+  finished_at: unknown;
+};
+
+const toSummary = (r: RunRow): RunSummary => ({
+  id: Number(r.id),
+  periodKey: r.period_key,
+  status: r.status,
+  subject: r.subject,
+  recipients: r.recipients ?? [],
+  error: r.error,
+  createdAt: iso(r.created_at),
+  finishedAt: r.finished_at == null ? null : iso(r.finished_at),
+});
+
+export class Repository {
+  constructor(private readonly db: Db) {}
+
+  /** Kilit boştaysa (ya da süresi dolmuşsa) alır. Çökmüş bir çağrının kilidi süre dolunca kendiliğinden düşer. */
+  async tryAcquireLock(name: string, leaseSeconds: number): Promise<boolean> {
+    const { rows } = await this.db.query<{ name: string }>(
+      `INSERT INTO job_locks (name, locked_until) VALUES ($1, now() + ($2::float8 * interval '1 second'))
+       ON CONFLICT (name) DO UPDATE SET locked_until = EXCLUDED.locked_until
+         WHERE job_locks.locked_until < now()
+       RETURNING name`,
+      [name, leaseSeconds],
+    );
+    return rows.length > 0;
+  }
+
+  async releaseLock(name: string): Promise<void> {
+    await this.db.query('UPDATE job_locks SET locked_until = now() WHERE name = $1', [name]);
+  }
+
+  async findRun(periodKey: string): Promise<{ id: number; status: RunStatus } | null> {
+    const { rows } = await this.db.query<{ id: string | number; status: RunStatus }>(
+      'SELECT id, status FROM report_runs WHERE period_key = $1',
+      [periodKey],
+    );
+    const r = rows[0];
+    return r ? { id: Number(r.id), status: r.status } : null;
+  }
+
+  /** Dönem kaydını açar; aynı dönemin başarısız (ya da --force ile yinelenen) kaydını sıfırlayıp yeniden kullanır. */
+  async startRun(r: StartRun): Promise<number> {
+    const { rows } = await this.db.query<{ id: string | number }>(
+      `INSERT INTO report_runs (period_key, period_start, period_end, period_days, status)
+       VALUES ($1, $2, $3, $4, 'running')
+       ON CONFLICT (period_key) DO UPDATE SET
+         period_start = EXCLUDED.period_start, period_end = EXCLUDED.period_end, period_days = EXCLUDED.period_days,
+         status = 'running', subject = NULL, message_id = NULL, error = NULL, html = NULL,
+         created_at = now(), finished_at = NULL
+       RETURNING id`,
+      [r.periodKey, r.start.toISOString(), r.end.toISOString(), r.days],
+    );
+    return Number(rows[0]!.id);
+  }
+
+  /** İstatistikler önce yazılır, durum en son "sent" olur: "sent" görünen her kaydın istatistiği eksiksizdir. */
+  async finishRun(id: number, r: FinishRun): Promise<void> {
+    await this.db.query('DELETE FROM board_stats WHERE run_id = $1', [id]);
+    for (const s of r.stats) {
+      await this.db.query(
+        'INSERT INTO board_stats (run_id, board_id, board_name, totals, stats) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb)',
+        [id, s.board.id, s.board.name, JSON.stringify(s.totals), JSON.stringify(s)],
+      );
+    }
+    await this.db.query(
+      `UPDATE report_runs SET status = 'sent', subject = $2, recipients = $3, message_id = $4, html = $5, finished_at = now()
+       WHERE id = $1`,
+      [id, r.subject, r.recipients, r.messageId, r.html],
+    );
+  }
+
+  async failRun(id: number, error: string): Promise<void> {
+    await this.db.query(
+      `UPDATE report_runs SET status = 'failed', error = $2, finished_at = now() WHERE id = $1`,
+      [id, error.slice(0, 2000)],
+    );
+  }
+
+  /**
+   * Karşılaştırma tabanı: her pano için, bu dönemin başlangıcına en yakın tarihte biten gönderilmiş rapor
+   * (aynı dönem uzunluğunda, ± yarım dönem toleransla). Böylece "geçen hafta" gerçekten bir önceki haftadır;
+   * aynı gün yapılan bir deneme gönderimi taban alınmaz.
+   */
+  async previousTotals(boardIds: string[], periodStart: Date, days: number): Promise<Map<string, Totals>> {
+    if (!boardIds.length) return new Map();
+    const half = (days * DAY) / 2;
+    const { rows } = await this.db.query<{ board_id: string; totals: Totals | string }>(
+      `SELECT DISTINCT ON (bs.board_id) bs.board_id, bs.totals
+         FROM board_stats bs JOIN report_runs r ON r.id = bs.run_id
+        WHERE r.status = 'sent' AND r.period_days BETWEEN $1 - 3 AND $1 + 3 AND bs.board_id = ANY($2::text[])
+          AND r.period_end BETWEEN $3 AND $4
+        ORDER BY bs.board_id, abs(extract(epoch FROM (r.period_end - $5::timestamptz))) ASC`,
+      [
+        days,
+        boardIds,
+        new Date(periodStart.getTime() - half).toISOString(),
+        new Date(periodStart.getTime() + half).toISOString(),
+        periodStart.toISOString(),
+      ],
+    );
+    return new Map(rows.map((r) => [r.board_id, typeof r.totals === 'string' ? (JSON.parse(r.totals) as Totals) : r.totals]));
+  }
+
+  async recentRuns(limit = 20): Promise<RunSummary[]> {
+    const { rows } = await this.db.query<RunRow>(
+      `SELECT id, period_key, status, subject, recipients, error, created_at, finished_at
+         FROM report_runs ORDER BY created_at DESC LIMIT $1`,
+      [limit],
+    );
+    return rows.map(toSummary);
+  }
+
+  /** Tek bir gönderimin ayrıntısı ve arşivlenmiş HTML'i (panelde görüntülemek için). */
+  async getRun(id: number): Promise<RunDetail | null> {
+    const { rows } = await this.db.query<RunRow & { period_start: unknown; period_end: unknown; period_days: number; html: string | null }>(
+      `SELECT id, period_key, status, subject, recipients, error, created_at, finished_at, period_start, period_end, period_days, html
+         FROM report_runs WHERE id = $1`,
+      [id],
+    );
+    const r = rows[0];
+    if (!r) return null;
+    const boards = await this.db.query<{ board_id: string; board_name: string; totals: unknown }>(
+      'SELECT board_id, board_name, totals FROM board_stats WHERE run_id = $1 ORDER BY board_name',
+      [id],
+    );
+    return {
+      ...toSummary(r),
+      periodStart: iso(r.period_start),
+      periodEnd: iso(r.period_end),
+      periodDays: Number(r.period_days),
+      html: r.html,
+      boards: boards.rows.map((b) => ({ boardId: b.board_id, boardName: b.board_name, totals: jsonValue<Totals>(b.totals) })),
+    };
+  }
+
+  /** Son gönderilen raporların (tüm panoların toplamı) özet sayıları, eskiden yeniye. */
+  async trend(limit = 8): Promise<TrendPoint[]> {
+    const { rows } = await this.db.query<{ id: string | number; period_key: string; period_end: unknown; totals: unknown }>(
+      `SELECT r.id, r.period_key, r.period_end, json_agg(bs.totals) AS totals
+         FROM report_runs r JOIN board_stats bs ON bs.run_id = r.id
+        WHERE r.status = 'sent'
+        GROUP BY r.id ORDER BY r.period_end DESC LIMIT $1`,
+      [limit],
+    );
+    return rows
+      .map((r) => ({
+        id: Number(r.id),
+        periodKey: r.period_key,
+        periodEnd: iso(r.period_end),
+        totals: sumTotals(jsonValue<Totals[]>(r.totals).map((totals) => ({ totals }) as BoardStats)),
+      }))
+      .reverse();
+  }
+
+  async getSettings(): Promise<Partial<ReportSettings> | null> {
+    const { rows } = await this.db.query<{ value: unknown }>("SELECT value FROM settings WHERE key = 'report'");
+    return rows[0] ? jsonValue<Partial<ReportSettings>>(rows[0].value) : null;
+  }
+
+  async saveSettings(s: ReportSettings): Promise<void> {
+    await this.db.query(
+      `INSERT INTO settings (key, value, updated_at) VALUES ('report', $1::jsonb, now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [JSON.stringify(s)],
+    );
+  }
+}

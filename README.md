@@ -1,0 +1,187 @@
+# Trello Rapor
+
+Trello panolarındaki işleri okuyup tamamlanan, geciken ve kişi/etiket bazlı istatistikleri içeren bir HTML raporu üretir. Raporu seçilen gün e-postayla gönderir, Neon'da arşivler ve önceki dönemle karşılaştırır ("geçen haftaya göre ▲3"). Hangi panoların raporlanacağı, gönderim takvimi ve alıcılar **yönetim panelinden** ayarlanır.
+
+Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
+
+| Parça | Ne yapar |
+|---|---|
+| **Yönetim paneli** (Next.js) | Pano seçimi, gönderim takvimi, alıcılar, rapor görünümü, önizleme, "Şimdi gönder", arşiv |
+| **`/api/report`** | Vercel Cron her gün 09:00'da (İstanbul) çağırır. Gün paneldeki takvime uyuyorsa raporu gönderir. |
+| **Worker** (isteğe bağlı) | Vercel yerine kendi sunucunuzda: `npm run start:worker` |
+
+## Raporda neler var?
+
+| Bölüm | Nasıl hesaplanır |
+|---|---|
+| Bu dönem tamamlanan | Dönem içinde "tamamlandı" listesine taşınan kartlar. Sonradan geri açılanlar sayılmaz; tamamlanıp arşivlenenler sayılır. |
+| Yeni açılan kart | Dönem içinde oluşturulan kartlar |
+| Geciken görevler | Tamamlanmamış listelerde olup teslim tarihi geçmiş, teslimi işaretlenmemiş kartlar |
+| Yaklaşan teslimler | Teslimine "yaklaşan teslim" süresi kadar ya da daha az gün kalan açık kartlar |
+| Bekleyen işler | "Bekleyen iş" süresi kadar gündür hiç hareket görmemiş açık kartlar |
+| Genel ilerleme | Tamamlanan listelerdeki kartlar / panodaki tüm açık kartlar |
+| Listelere / etiketlere göre | Her listedeki ve her etiketteki (Ar-Ge, Destek, Yazılım…) kart sayısı |
+| Kişi bazlı iş yükü | Kişi başına açık, geciken ve dönemde biten kart; atanmamış işler ayrı satırda |
+| Değişim okları | Önceki rapora göre fark. İyileşme yeşil, kötüleşme kırmızı gösterilir. |
+
+**Dönem:** Haftalık raporda son 7 gün, aylık raporda geçen ayın aynı gününden bugüne kadar (28–31 gün).
+
+## Hızlı deneme (hiçbir hesap gerekmez)
+
+```bash
+npm install
+npm run demo
+```
+
+Örnek bir panoyla rapor üretir ve `reports/` klasörüne yazar. Paneli denemek için `.env` dosyasına yalnızca `ADMIN_PASSWORD` yazıp `npm run dev` çalıştırın, ardından http://localhost:3000 adresini açın. Önizleme sayfasındaki **Örnek veri** sekmesi de hesap gerektirmez.
+
+## Kurulum
+
+```bash
+npm install
+cp .env.example .env      # PowerShell: Copy-Item .env.example .env
+```
+
+1. **Panel şifresi:** `ADMIN_PASSWORD` satırına uzun bir şifre yazın.
+2. **Trello:** https://trello.com/power-ups/admin adresinde bir Power-Up oluşturun. "API key" sekmesindeki anahtarı `TRELLO_API_KEY` satırına yazın. Aynı sayfadaki "Token" bağlantısıyla bir token üretip `TRELLO_TOKEN` satırına yazın.
+3. **Neon:** https://console.neon.tech adresinde bir proje açın ve bağlantı dizesini `DATABASE_URL` satırına yazın. Kontrol için `npm run migrate` çalıştırın.
+4. **Resend:** Alan adınızı doğrulayıp bir API anahtarı oluşturun. `RESEND_API_KEY` ve `REPORT_FROM` (doğrulanmış alan adından bir adres) satırlarını doldurun.
+5. **Kontrol:** `npm run check` çalıştırın. Komut hiçbir şey göndermez; bütün kurulumu denetleyip eksikleri, ne yapılması gerektiğiyle birlikte listeler.
+6. `npm run dev` ile paneli açın. Sonra:
+   - **Panolar** sayfasında raporlanacak panoları işaretleyin.
+   - **Rapor ayarları** sayfasında takvimi ve alıcıları girin.
+   - **Önizleme** sayfasında raporu kontrol edin, önce **Test e-postası** ile kendinize gönderin, sonra **Şimdi gönder** ile ilk raporu gönderin.
+
+## Kurulum kontrolü
+
+`npm run check` (ya da paneldeki **Kurulum kontrolü** sayfası) şunları denetler. Hiçbir şey göndermez, hiçbir şey kaydetmez.
+
+| Alan | Neye bakar |
+|---|---|
+| Panel ve güvenlik | Panel şifresinin uzunluğu, `CRON_SECRET` biçimi |
+| Veritabanı | Neon bağlantısı ve son rapor kaydı |
+| Trello | Anahtarın geçerliliği. Her seçili pano için: liste ve kart sayıları, "tamamlandı" listesinin bulunup bulunmadığı (bulunamazsa panodaki liste adlarını gösterir), teslim tarihi kullanımı, atanmamış iş oranı |
+| E-posta | Alıcılar, gönderen adres (gmail.com gibi ücretsiz adresler kullanılamaz), Resend'de alan adının doğrulanma durumu, DKIM ve DMARC kayıtları, raporun boyutu (Gmail 102 KB üstünü kırpar) |
+| Zamanlama | Otomatik gönderim açık mı, sıradaki gönderim günü |
+
+Bir hata varsa komutun çıkış kodu 1 olur.
+
+## E-posta teslimi: spam'e düşmemek için
+
+1. **Kendi alan adınızdan gönderin.** Resend → Domains'te alan adınızı ekleyip verilen DNS kayıtlarının tamamını girin. Resend genellikle `updates.sirketiniz.com` gibi bir alt alan adı önerir.
+2. **DMARC kaydı ekleyin.** Gmail ve Yahoo, DMARC kaydı olmayan alan adlarından gelen e-postaları spam'e atabilir. Başlangıç için `_dmarc` adında bir TXT kaydı: `v=DMARC1; p=none;`. Teslimler düzgün gittiğinde `p=quarantine` yapılabilir.
+3. **Test edin.** Önizleme sayfasındaki **Test e-postası** (ya da `npm run send -- --test adres@ornek.com`) raporu yalnızca o adrese, konusu "[Test]" ile gönderir; arşive girmez. Şunları deneyin:
+   - Kendi Gmail ve Outlook kutunuz, ve telefonunuz.
+   - https://www.mail-tester.com: sayfadaki adrese test gönderip spam puanını görün (10/10 hedefleyin).
+4. **Alıcılara "güvenilir gönderen" ekletin.** İlk raporlarda alıcıların gönderen adresi kişilerine eklemesi teslimi iyileştirir.
+
+Raporun kendisi teslim için hazırlandı:
+- HTML'in yanında düz metin sürümü de gönderilir.
+- Görsel, dış dosya ya da betik içermez.
+- Telefonda özet kutuları 2×2 dizilir.
+- Gmail'in kırpmaması için boyut 95 KB altında tutulur: rapor büyürse kart listeleri kademeli olarak kısaltılır, çok pano seçilirse pano başına özet gösterilir. Bu durumda raporun altında not yer alır.
+
+## Vercel'e yayın
+
+1. Kodu (özel) bir GitHub deposuna gönderin. `.env` dosyası git'e girmez.
+2. Vercel → **Add New Project** → depoyu seçin. Next.js otomatik tanınır; bölge (`fra1`) ve Cron `vercel.json` dosyasındadır.
+3. **Settings → Environment Variables** (Production) bölümüne şunları ekleyin: `ADMIN_PASSWORD`, `DATABASE_URL` (Neon'un havuzlu/pooled dizesi önerilir), `CRON_SECRET`, `TRELLO_API_KEY`, `TRELLO_TOKEN`, `RESEND_API_KEY`, `REPORT_FROM`. `CRON_SECRET` yalnızca harf ve rakamdan oluşmalı, en az 16 karakter olmalı. Üretmek için PowerShell:
+   ```powershell
+   -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 32 | ForEach-Object {[char]$_})
+   ```
+4. Deploy sonrası `https://<proje>.vercel.app/api/health` adresini açın: tüm değişkenler `true` olmalı. Sonra `https://<proje>.vercel.app` adresinden panele girin; pano, takvim ve alıcıları ayarlayın.
+5. Otomatik gönderimi elle denemek isterseniz (PowerShell):
+   ```powershell
+   $h = @{ Authorization = "Bearer <CRON_SECRET>" }
+   Invoke-RestMethod https://<proje>.vercel.app/api/report -Headers $h            # bugün gönderim günü değilse: skipped = not-due
+   Invoke-RestMethod "https://<proje>.vercel.app/api/report?force=1" -Headers $h  # takvime bakmadan hemen gönderir
+   ```
+
+**Zamanlama nasıl çalışır?** Vercel Cron saati değiştirilemez bir şekilde `vercel.json` içindedir: `"0 6 * * *"`, yani her gün 06:00 UTC = 09:00 İstanbul. Her gün uyanan uç nokta, paneldeki takvime (her pazartesi, her ayın 1'i…) bakıp bugün gönderim günü değilse hiçbir şey yapmaz. Böylece takvim panelden değiştirilebilir.
+- **Hobby (ücretsiz) planda** Cron günde bir kez çalışabilir; bu kurgu için yeterlidir. Ancak çalışma saati yalnızca saat düzeyinde kesindir: rapor 09:00 ile 09:59 arasında gelebilir.
+- Cron yalnızca **Production** deploy'unda çalışır.
+- Vercel bir Cron olayını nadiren iki kez iletebilir. Aynı günün raporu Neon'daki kayıt ve kilit sayesinde ikinci kez gönderilmez.
+
+**Hata olursa:** Uç nokta 500 döner ve hata Vercel'in Cron günlüklerinde görünür. Arşivde o gönderim "Hata" olarak, nedeniyle birlikte listelenir. Panelden **Şimdi gönder** ile yeniden denenebilir.
+
+## Güvenlik
+
+- Panel tek bir yönetici şifresiyle (`ADMIN_PASSWORD`) korunur. Oturum çerezi `httpOnly` ve imzalıdır, 7 gün geçerlidir. Şifreyi değiştirmek tüm oturumları kapatır. Yanlış şifre denemeleri yavaşlatılır.
+- Gizli anahtarlar (Trello token, Resend anahtarı, Neon dizesi) yalnızca ortam değişkenlerinde durur; panelde gösterilmez ve veritabanına yazılmaz.
+- `/api/report` uç noktası `CRON_SECRET` olmadan 401 döner. `/api/health` yalnızca hangi değişkenlerin tanımlı olduğunu söyler, değerlerini söylemez.
+- Arşivdeki raporlar panel içinde yalıtılmış bir çerçevede (sandbox) gösterilir.
+
+## Komutlar
+
+| Komut | Ne yapar |
+|---|---|
+| `npm run dev` | Paneli geliştirme modunda açar (http://localhost:3000) |
+| `npm run build` / `npm start` | Paneli üretim için derler / çalıştırır |
+| `npm run demo` | Örnek veriyle rapor dosyası üretir (göndermez, arşivlemez) |
+| `npm run preview` | Gerçek veriyle rapor dosyası üretir (göndermez, arşivlemez) |
+| `npm run send` | Raporu hemen gönderir ve arşivler (`-- --force`: aynı günü yeniden gönderir) |
+| `npm run send -- --test adres@ornek.com` | Yalnızca o adrese "[Test]" konusuyla gönderir; arşivlenmez (`--demo` ile örnek veriyle) |
+| `npm run check` | Kurulum kontrolü (Trello, Resend + DNS, Neon, şifreler, takvim) |
+| `npm run boards` | Token'ın erişebildiği panoları ve kodlarını listeler |
+| `npm run migrate` | Şemayı Neon'a uygular ve bağlantıyı doğrular |
+| `npm run schema:print` | Şemayı yazdırır (Neon SQL Editor'e yapıştırmak için) |
+| `npm run history` | Son 20 gönderimi listeler |
+| `npm run dev:worker` / `npm run build:worker && npm run start:worker` | Vercel olmadan, kendi sunucunuzda her gün `REPORT_HOUR`'da çalışan zamanlayıcı |
+| `npm test` | Tüm testler (gerçek Postgres/PGlite dahil) |
+| `npm run typecheck` | Tip denetimi |
+
+## Veritabanı (Neon)
+
+| Tablo | İçerik |
+|---|---|
+| `settings` | Panelde kaydedilen ayarlar (panolar, takvim, alıcılar, rapor görünümü) |
+| `report_runs` | Her gönderim: dönem, durum (gönderildi / hata / hazırlanıyor), konu, alıcılar, Resend kimliği, raporun HTML'i |
+| `board_stats` | Her gönderimdeki her panonun istatistikleri. Karşılaştırma ve paneldeki grafik buradan okunur. |
+| `job_locks` | Aynı raporun çakışan çağrılarını engelleyen kısa süreli kilit |
+
+## Proje yapısı
+
+```
+app/                     Next.js yönetim paneli
+  giris/                 Giriş sayfası
+  (panel)/               Genel bakış, panolar, ayarlar, önizleme, arşiv + sunucu eylemleri (actions.ts)
+  api/report/route.ts    Otomatik gönderim uç noktası (Vercel Cron)
+  api/health/route.ts    Kurulum kontrolü
+  _components/ _lib/     Ortak bileşenler, oturum ve panel yardımcıları
+src/                     Rapor motoru (panelden ve komut satırından kullanılır)
+  config.ts              Ortam değişkenleri ve doğrulama
+  settings.ts            Panel ayarları: form doğrulama, .env üzerine uygulama
+  schedule.ts            Takvim: gönderim günü mü, dönem uzunluğu, sonraki gönderimler
+  trello/                Trello REST istemcisi (yalnızca okuma) ve veri modeli
+  report/                İstatistikler ve e-posta HTML şablonu
+  mail/resend.ts         Resend ile gönderim
+  db/                    Neon bağlantısı, şema, sorgular
+  run.ts                 Akış: kilit → Trello → analiz → karşılaştırma → gönderim → arşiv
+  serverless.ts          /api/report mantığı (CRON_SECRET doğrulaması)
+  web/session.ts         Panel oturumu (imzalı çerez)
+  index.ts               Worker (node-cron)
+test/                    node:test testleri (PGlite ile gerçek SQL)
+```
+
+## Yol haritası
+
+- [x] Adım 1 — Kapsam ve veri modeli
+- [x] Adım 3 — MVP: Trello entegrasyonu, istatistikler, HTML e-posta şablonu, zamanlayıcı
+- [x] Neon: arşiv, önceki dönemle karşılaştırma, çift gönderim koruması
+- [x] Vercel: `/api/report` + Vercel Cron
+- [x] Yönetim paneli: pano seçimi, takvim, alıcılar, önizleme, şimdi gönder, arşiv
+- [x] Adım 4: farklı pano türleri için testler, Gmail boyut sınırı, mobil görünüm, test e-postası, kurulum kontrolü
+- [ ] Canlıya alma: aşağıdaki kontrol listesi (hesap gerektirir)
+
+## Canlıya alma kontrol listesi
+
+1. [ ] Neon projesi açıldı, `DATABASE_URL` alındı (Vercel için havuzlu/pooled dize).
+2. [ ] Trello API anahtarı ve token alındı.
+3. [ ] Resend'de alan adı eklendi ve **Verified** durumunda; DMARC kaydı eklendi.
+4. [ ] Yerelde `.env` dolduruldu, `npm run check` hatasız (uyarılar okundu).
+5. [ ] Yerelde panelden pano ve alıcılar seçildi; test e-postası Gmail, Outlook ve telefonda kontrol edildi; mail-tester puanı alındı.
+6. [ ] Kod özel bir GitHub deposuna gönderildi.
+7. [ ] Vercel'de proje içe aktarıldı ve ortam değişkenleri girildi: `ADMIN_PASSWORD`, `DATABASE_URL`, `CRON_SECRET`, `TRELLO_API_KEY`, `TRELLO_TOKEN`, `RESEND_API_KEY`, `REPORT_FROM`.
+8. [ ] `https://<proje>.vercel.app/api/health` adresinde tüm değerler `true`.
+9. [ ] Canlı panelde **Kurulum kontrolü** hatasız.
+10. [ ] İlk otomatik gönderim gününün ertesi sabahı: arşivde "Gönderildi" kaydı ve Vercel → Cron Jobs günlüğü kontrol edildi.

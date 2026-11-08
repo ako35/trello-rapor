@@ -1,0 +1,120 @@
+export type Frequency = 'weekly' | 'monthly';
+
+export interface Config {
+  /** Neon bağlantı dizesi. Yoksa arşiv, karşılaştırma, panel ayarları ve çift gönderim koruması devre dışıdır. */
+  databaseUrl: string | undefined;
+  trelloKey: string | undefined;
+  trelloToken: string | undefined;
+  /** Pano kimlikleri ya da kısa kodları (trello.com/b/<KOD>/...). */
+  boardIds: string[];
+  /** Adı bu kelimelerden birini içeren listeler "tamamlandı" sayılır. */
+  doneListNames: string[];
+  /** Otomatik gönderim açık mı (panelden duraklatılabilir) */
+  enabled: boolean;
+  /** weekly: her hafta `weekday` günü · monthly: her ay `monthDay` günü */
+  frequency: Frequency;
+  /** 1 = Pazartesi … 7 = Pazar */
+  weekday: number;
+  /** 1..28 (her ayda bulunan günler) */
+  monthDay: number;
+  /** Yerel çalışmada (npm start) gönderim saati. Vercel'de saat vercel.json'daki Cron'dadır. */
+  sendHour: number;
+  dueSoonDays: number;
+  staleDays: number;
+  reportTitle: string;
+  brandColor: string;
+  timezone: string;
+  outDir: string;
+  resendApiKey: string | undefined;
+  mailFrom: string | undefined;
+  mailTo: string[];
+}
+
+export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+export const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
+export function parseFrequency(raw: string): Frequency | null {
+  const v = raw.trim().toLocaleLowerCase('tr-TR');
+  if (['weekly', 'haftalık', 'haftalik'].includes(v)) return 'weekly';
+  if (['monthly', 'aylık', 'aylik'].includes(v)) return 'monthly';
+  return null;
+}
+
+/** Ortam değişkenleri: process.env ya da testlerde düz bir nesne. */
+export type Env = Readonly<Record<string, string | undefined>>;
+
+export function loadConfig(env: Env = process.env): Config {
+  const text = (key: string): string | undefined => env[key]?.trim() || undefined;
+
+  const int = (key: string, def: number, min: number, max: number): number => {
+    const raw = text(key);
+    if (raw === undefined) return def;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${key} geçersiz: "${raw}" (${min}..${max} arası tam sayı bekleniyor)`);
+    return n;
+  };
+
+  const bool = (key: string, def: boolean): boolean => {
+    const raw = text(key)?.toLowerCase();
+    if (raw === undefined) return def;
+    if (['true', '1', 'yes', 'evet'].includes(raw)) return true;
+    if (['false', '0', 'no', 'hayir', 'hayır'].includes(raw)) return false;
+    throw new Error(`${key} geçersiz: "${raw}" (true/false bekleniyor)`);
+  };
+
+  const list = (key: string, def = ''): string[] =>
+    (text(key) ?? def).split(',').map((s) => s.trim()).filter(Boolean);
+
+  const brandColor = text('REPORT_BRAND_COLOR') ?? '#1F4ED8';
+  if (!HEX_COLOR.test(brandColor)) throw new Error(`REPORT_BRAND_COLOR geçersiz: "${brandColor}" (#RRGGBB bekleniyor)`);
+
+  const timezone = text('REPORT_TIMEZONE') ?? 'Europe/Istanbul';
+  try {
+    new Intl.DateTimeFormat('tr-TR', { timeZone: timezone });
+  } catch {
+    throw new Error(`REPORT_TIMEZONE geçersiz: "${timezone}" (örn. Europe/Istanbul)`);
+  }
+
+  const frequencyRaw = text('REPORT_FREQUENCY') ?? 'weekly';
+  const frequency = parseFrequency(frequencyRaw);
+  if (!frequency) throw new Error(`REPORT_FREQUENCY geçersiz: "${frequencyRaw}" (weekly ya da monthly bekleniyor)`);
+
+  const mailTo = list('REPORT_TO');
+  for (const addr of mailTo) {
+    if (!EMAIL.test(addr)) throw new Error(`REPORT_TO içinde geçersiz adres: "${addr}"`);
+  }
+
+  return {
+    databaseUrl: text('DATABASE_URL'),
+    trelloKey: text('TRELLO_API_KEY'),
+    trelloToken: text('TRELLO_TOKEN'),
+    boardIds: list('TRELLO_BOARD_IDS'),
+    doneListNames: list('DONE_LIST_NAMES', 'Done,Bitti,Tamamlandı,Tamamlanan,Yapıldı,Kapandı'),
+    enabled: bool('REPORT_ENABLED', true),
+    frequency,
+    weekday: int('REPORT_WEEKDAY', 1, 1, 7),
+    monthDay: int('REPORT_MONTH_DAY', 1, 1, 28),
+    sendHour: int('REPORT_HOUR', 9, 0, 23),
+    dueSoonDays: int('DUE_SOON_DAYS', 7, 1, 90),
+    staleDays: int('STALE_DAYS', 14, 1, 365),
+    reportTitle: text('REPORT_TITLE') ?? 'Trello İş Raporu',
+    brandColor,
+    timezone,
+    outDir: text('REPORT_OUT_DIR') ?? 'reports',
+    resendApiKey: text('RESEND_API_KEY'),
+    mailFrom: text('REPORT_FROM'),
+    mailTo,
+  };
+}
+
+/** Trello'ya bağlanmak için gereken alanlar eksikse anlaşılır bir hata verir. */
+export function requireTrello(config: Config): { key: string; token: string; boardIds: string[] } {
+  const missing = [
+    !config.trelloKey && 'TRELLO_API_KEY',
+    !config.trelloToken && 'TRELLO_TOKEN',
+  ].filter(Boolean);
+  if (missing.length) {
+    throw new Error(`${missing.join(' ve ')} tanımlı değil. .env dosyasına ekleyin (bkz. .env.example) ya da örnek veriyle denemek için: npm run demo`);
+  }
+  return { key: config.trelloKey!, token: config.trelloToken!, boardIds: config.boardIds };
+}

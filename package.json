@@ -1,0 +1,46 @@
+{
+  "name": "trello-rapor",
+  "version": "0.1.0",
+  "description": "Trello panolarından otomatik iş raporu: tamamlanan, geciken ve kişi/etiket bazlı istatistikler, HTML e-posta olarak",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc -p tsconfig.json",
+    "dev:worker": "tsx watch src/index.ts",
+    "build:worker": "tsc -p tsconfig.build.json",
+    "start:worker": "node dist/index.js",
+    "boards": "tsx src/scripts/boards.ts",
+    "check": "tsx src/scripts/check.ts",
+    "preview": "tsx src/scripts/preview.ts",
+    "demo": "tsx src/scripts/preview.ts --demo",
+    "send": "tsx src/scripts/send.ts",
+    "migrate": "tsx src/scripts/migrate.ts",
+    "schema:print": "tsx src/scripts/schema.ts",
+    "history": "tsx src/scripts/history.ts",
+    "test": "node --liftoff-only --wasm-lazy-compilation --import tsx --test --test-concurrency=1 \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "next": "^16.4.3",
+    "node-cron": "^4.6.0",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^26.6.2",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

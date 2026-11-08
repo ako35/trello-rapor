@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { createTrelloClient, TrelloError, type FetchLike } from '../src/trello/client.ts';
+
+interface Call {
+  url: URL;
+  headers: Record<string, string>;
+}
+
+/** Yol -> yanıt eşlemesiyle sahte fetch; her çağrıyı kaydeder. */
+function fakeFetch(route: (url: URL, n: number) => Response): { fetch: FetchLike; calls: Call[] } {
+  const calls: Call[] = [];
+  return {
+    calls,
+    fetch: async (raw, init) => {
+      const url = new URL(raw);
+      calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> });
+      return route(url, calls.length);
+    },
+  };
+}
+
+const json = (body: unknown, status = 200): Response => Response.json(body, { status });
+const noSleep = async (): Promise<void> => {};
+
+describe('Trello istemcisi', () => {
+  it('anahtar ve token başlıkta gider, adreste görünmez', async () => {
+    const f = fakeFetch(() => json([]));
+    await createTrelloClient({ key: 'KEY123', token: 'TOK456', fetch: f.fetch }).myBoards();
+    const call = f.calls[0]!;
+    assert.equal(call.headers.Authorization, 'OAuth oauth_consumer_key="KEY123", oauth_token="TOK456"');
+    assert.ok(!call.url.toString().includes('TOK456'));
+    assert.ok(!call.url.toString().includes('KEY123'));
+    assert.equal(call.url.pathname, '/1/members/me/boards');
+  });
+
+  it('429 ve 5xx yanıtlarında yeniden dener', async () => {
+    const f = fakeFetch((_, n) => (n === 1 ? json({ error: 'API_TOKEN_LIMIT_EXCEEDED' }, 429) : n === 2 ? json({}, 503) : json([{ id: 'b1' }])));
+    const boards = await createTrelloClient({ key: 'k', token: 't', fetch: f.fetch, sleep: noSleep }).myBoards();
+    assert.equal(boards.length, 1);
+    assert.equal(f.calls.length, 3);
+  });
+
+  it('401 hatasında anlaşılır mesaj verir ve tekrar denemez', async () => {
+    const f = fakeFetch(() => new Response('invalid token', { status: 401 }));
+    const client = createTrelloClient({ key: 'k', token: 't', fetch: f.fetch, sleep: noSleep });
+    await assert.rejects(client.myBoards(), (err: unknown) => {
+      assert.ok(err instanceof TrelloError);
+      assert.equal(err.status, 401);
+      assert.match(err.message, /TRELLO_TOKEN/);
+      return true;
+    });
+    assert.equal(f.calls.length, 1);
+  });
+
+  it('Trello "dueComplete" alanını reddederse kartları yedek alanlarla yeniden ister', async () => {
+    const f = fakeFetch((url) => {
+      const p = url.pathname;
+      if (p.endsWith('/cards')) {
+        return url.searchParams.get('fields')!.includes('dueComplete')
+          ? new Response('invalid value for fields', { status: 400 })
+          : json([{ id: 'c1', name: 'Kart', idList: 'l1', due: null, badges: { dueComplete: true }, dateLastActivity: '2026-11-05T10:00:00Z', shortUrl: '' }]);
+      }
+      if (p.endsWith('/actions') || p.endsWith('/lists') || p.endsWith('/labels') || p.endsWith('/members')) return json([]);
+      return json({ id: 'b', name: 'Pano', url: '' });
+    });
+    const snap = await createTrelloClient({ key: 'k', token: 't', fetch: f.fetch, sleep: noSleep }).fetchSnapshot('b', { since: new Date('2026-11-01') });
+    assert.equal(snap.cards.length, 1);
+    assert.equal(snap.cards[0]!.badges?.dueComplete, true);
+    assert.equal(f.calls.filter((c) => c.url.pathname.endsWith('/cards')).length, 2);
+  });
+
+  it('pano görüntüsünü çeker: hareketleri sayfalar, arşivlenmiş kartı ayrıca alır, silineni atlar', async () => {
+    const page1 = Array.from({ length: 1000 }, (_, i) => ({ id: `a${i}`, type: 'createCard', date: '2026-11-05T10:00:00Z', data: {} }));
+    const page2 = [
+      {
+        id: 'x1',
+        type: 'updateCard',
+        date: '2026-11-04T10:00:00Z',
+        data: { card: { id: 'arch' }, listAfter: { id: 'ld', name: 'Bitti' } },
+      },
+      {
+        id: 'x2',
+        type: 'updateCard',
+        date: '2026-11-04T09:00:00Z',
+        data: { card: { id: 'gone' }, listAfter: { id: 'ld', name: 'Bitti' } },
+      },
+      {
+        id: 'x3',
+        type: 'updateCard',
+        date: '2026-11-04T08:00:00Z',
+        data: { card: { id: 'other' }, listAfter: { id: 'l1', name: 'Yapılacaklar' } },
+      },
+    ];
+    const f = fakeFetch((url) => {
+      const p = url.pathname;
+      if (p === '/1/boards/AbC123') return json({ id: 'full-id', name: 'Pano', url: 'https://trello.com/b/AbC123/pano' });
+      if (p.endsWith('/lists')) return json([{ id: 'ld', name: 'Bitti', closed: false, pos: 1 }]);
+      if (p.endsWith('/labels')) return json([]);
+      if (p.endsWith('/members')) return json([]);
+      if (p.endsWith('/cards')) return json([{ id: 'open1', name: 'Açık', idList: 'ld', due: null, dateLastActivity: '2026-11-05T10:00:00Z', shortUrl: '' }]);
+      if (p.endsWith('/actions')) return json(url.searchParams.get('before') ? page2 : page1);
+      if (p === '/1/cards/arch') return json({ id: 'arch', name: 'Arşivlenen', idList: 'ld', idLabels: [], idMembers: [], due: null, dateLastActivity: '2026-11-04T10:00:00Z', shortUrl: '', closed: true });
+      if (p === '/1/cards/gone') return new Response('not found', { status: 404 });
+      throw new Error(`beklenmeyen istek: ${p}`);
+    });
+
+    const snap = await createTrelloClient({ key: 'k', token: 't', fetch: f.fetch, sleep: noSleep }).fetchSnapshot('AbC123', {
+      since: new Date('2026-10-31T09:00:00Z'),
+      wantsMissingCard: (a) => a.data.listAfter?.name === 'Bitti',
+    });
+
+    const actionCalls = f.calls.filter((c) => c.url.pathname.endsWith('/actions'));
+    assert.equal(actionCalls.length, 2);
+    assert.equal(actionCalls[0]!.url.searchParams.get('filter'), 'createCard,updateCard:idList');
+    assert.equal(actionCalls[0]!.url.searchParams.get('since'), '2026-10-31T09:00:00.000Z');
+    assert.equal(actionCalls[1]!.url.searchParams.get('before'), 'a999');
+    assert.equal(snap.actions.length, 1003);
+
+    assert.deepEqual(snap.cards.map((c) => c.id), ['open1', 'arch']);
+    assert.deepEqual(snap.cards[0]!.idLabels, []); // eksik diziler tamamlanır
+    assert.ok(!f.calls.some((c) => c.url.pathname === '/1/cards/other'), 'tamamlanmayan arşiv kartı çekilmemeli');
+    assert.equal(f.calls.find((c) => c.url.pathname.endsWith('/cards'))!.url.searchParams.get('filter'), 'visible');
+  });
+});
