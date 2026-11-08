@@ -17,6 +17,7 @@
     "start:worker": "node dist/index.js",
     "boards": "tsx src/scripts/boards.ts",
     "check": "tsx src/scripts/check.ts",
+    "setup:vercel": "tsx src/scripts/vercel-env.ts",
     "preview": "tsx src/scripts/preview.ts",
     "demo": "tsx src/scripts/preview.ts --demo",
     "send": "tsx src/scripts/send.ts",

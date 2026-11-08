@@ -83,6 +83,18 @@ Raporun kendisi teslim için hazırlandı:
 
 ## Vercel'e yayın
 
+**Bu proje yayında:** https://trello-rapor.vercel.app. GitHub deposu (`ako35/trello-rapor`) Vercel'e bağlı; `main` dalına her gönderim siteyi yeniden yayınlar.
+
+**Ortam değişkenlerini kurmanın en kolay yolu:**
+
+```bash
+npm run setup:vercel
+```
+
+Komut her değeri tek tek sorar. Gizli değerler ekranda `*` olarak görünür ve Vercel'e "sensitive" olarak kaydedilir. `CRON_SECRET` kendiliğinden üretilir. Sonunda site yeniden yayınlanır ve canlı ayar durumu gösterilir. Bir değeri boş bırakırsanız atlanır (ya da mevcut değer korunur); komutu istediğiniz kadar tekrar çalıştırabilirsiniz. `-- --dry-run` ile hiçbir şey kaydetmeden deneyebilirsiniz.
+
+Elle kurmak isterseniz:
+
 1. Kodu (özel) bir GitHub deposuna gönderin. `.env` dosyası git'e girmez.
 2. Vercel → **Add New Project** → depoyu seçin. Next.js otomatik tanınır; bölge (`fra1`) ve Cron `vercel.json` dosyasındadır.
 3. **Settings → Environment Variables** (Production) bölümüne şunları ekleyin: `ADMIN_PASSWORD`, `DATABASE_URL` (Neon'un havuzlu/pooled dizesi önerilir), `CRON_SECRET`, `TRELLO_API_KEY`, `TRELLO_TOKEN`, `RESEND_API_KEY`, `REPORT_FROM`. `CRON_SECRET` yalnızca harf ve rakamdan oluşmalı, en az 16 karakter olmalı. Üretmek için PowerShell:
@@ -122,6 +134,7 @@ Raporun kendisi teslim için hazırlandı:
 | `npm run send` | Raporu hemen gönderir ve arşivler (`-- --force`: aynı günü yeniden gönderir) |
 | `npm run send -- --test adres@ornek.com` | Yalnızca o adrese "[Test]" konusuyla gönderir; arşivlenmez (`--demo` ile örnek veriyle) |
 | `npm run check` | Kurulum kontrolü (Trello, Resend + DNS, Neon, şifreler, takvim) |
+| `npm run setup:vercel` | Vercel ortam değişkenlerini sorarak kaydeder ve siteyi yeniden yayınlar |
 | `npm run boards` | Token'ın erişebildiği panoları ve kodlarını listeler |
 | `npm run migrate` | Şemayı Neon'a uygular ve bağlantıyı doğrular |
 | `npm run schema:print` | Şemayı yazdırır (Neon SQL Editor'e yapıştırmak için) |
