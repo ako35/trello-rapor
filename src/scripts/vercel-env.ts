@@ -8,11 +8,19 @@ import { EMAIL } from '../config.ts';
  * Vercel ortam değişkenlerini kurar (Production):
  *   npm run setup:vercel            -> değerleri sorar, Vercel'e gizli olarak kaydeder, siteyi yeniden yayınlar
  *   npm run setup:vercel -- --dry-run -> hiçbir şey kaydetmeden akışı gösterir
+ *   npm run setup:vercel -- --only ADMIN_PASSWORD --yes
+ *                                   -> yalnızca adı geçen değerleri sorar, sonda sormadan yeniden yayınlar
  *
  * Gizli değerler ekranda "*" olarak görünür ve Vercel komut satırı aracına standart girdi üzerinden
  * aktarılır (komut satırında ya da günlüklerde görünmez). CRON_SECRET kendiliğinden üretilir.
  */
 const DRY = process.argv.includes('--dry-run');
+const AUTO_YES = process.argv.includes('--yes');
+const ONLY = (() => {
+  const i = process.argv.indexOf('--only');
+  if (i < 0) return null;
+  return new Set((process.argv[i + 1] ?? '').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean));
+})();
 const VERCEL = ['--yes', 'vercel@65.12.1'];
 const SITE = 'https://trello-rapor.vercel.app';
 
@@ -20,14 +28,17 @@ interface Spec {
   name: string;
   hint: string;
   secret: boolean;
+  /** Gizli girdide yazım hatasına karşı değeri iki kez sor */
+  confirm?: boolean;
   check: (v: string) => string | null;
 }
 
 const SPECS: Spec[] = [
   {
     name: 'ADMIN_PASSWORD',
-    hint: 'Panel giriş şifresi. Kendiniz belirleyin; en az 12, tercihen 16+ karakter.',
+    hint: 'Panel giriş şifresi. Kendiniz belirleyin; en az 12, tercihen 16+ karakter. Bir şifre yöneticisine kaydedin.',
     secret: true,
+    confirm: true,
     check: (v) => (v.length >= 12 ? null : 'En az 12 karakter olmalı.'),
   },
   {
@@ -169,6 +180,7 @@ async function main(): Promise<void> {
 
   let changed = 0;
   for (const spec of SPECS) {
+    if (ONLY && !ONLY.has(spec.name)) continue;
     console.log(`${spec.name}${exists(spec.name) ? ' (zaten tanımlı; boş bırakırsanız korunur)' : ''}`);
     console.log(`  ${spec.hint}`);
     for (;;) {
@@ -180,6 +192,10 @@ async function main(): Promise<void> {
       const problem = spec.check(value);
       if (problem) {
         console.log(`  ! ${problem} Tekrar deneyin ya da boş bırakın.`);
+        continue;
+      }
+      if (spec.confirm && (await ask('  Tekrar: ', spec.secret)) !== value) {
+        console.log('  ! İki yazım aynı değil. Baştan girin.');
         continue;
       }
       if (await save(spec.name, value, spec.secret)) changed++;
@@ -199,7 +215,7 @@ async function main(): Promise<void> {
     console.log('\nHiçbir değer değişmedi.');
     return;
   }
-  const again = (await ask('\nYeni değerlerin geçerli olması için site yeniden yayınlansın mı? (E/h) ', false)).toLocaleLowerCase('tr-TR');
+  const again = AUTO_YES ? 'e' : (await ask('\nYeni değerlerin geçerli olması için site yeniden yayınlansın mı? (E/h) ', false)).toLocaleLowerCase('tr-TR');
   if (again === 'h' || again === 'hayır' || again === 'hayir') {
     console.log('Yeniden yayınlanmadı. Vercel → Deployments → Redeploy ile ya da bu komutu tekrar çalıştırarak yapabilirsiniz.');
     return;
