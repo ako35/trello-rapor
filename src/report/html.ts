@@ -1,9 +1,12 @@
-import { sumTotals, type BoardStats, type CardRef, type Totals } from './analyze.ts';
+import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type StageStat, type Totals } from './analyze.ts';
 
 /**
  * E-posta şablonu. E-posta istemcileri (Gmail, Outlook, iOS Mail) dış CSS, web fontu ve SVG'yi
  * güvenilir biçimde göstermediği için tablo tabanlı düzen, satır içi stiller ve tablo hücresinden
  * çizilen çubuk grafikler kullanılır. Görsel dosya üretmeye gerek kalmaz.
+ *
+ * Rapor bir makale üretim hattını anlatır: yayına alınanlar, aşama ilerlemeleri, revizyona dönenler,
+ * aşamalardaki birikme ve bekleme, seri (etiket) ve kişi bazında durum.
  */
 export interface RenderMeta {
   title: string;
@@ -44,25 +47,26 @@ const FONT = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 
 /** Kart listelerinde gösterilecek en fazla kart sayısı; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
 export interface ListLimits {
+  completed: number;
+  returned: number;
+  stale: number;
   overdue: number;
   dueSoon: number;
-  completed: number;
-  stale: number;
-  /** Kartların altındaki etiket rozetleri */
+  /** Kartların altındaki etiket (seri) rozetleri */
   labels: boolean;
   /** full: pano başına tüm bölümler · summary: yalnızca ilerleme ve temel sayılar (çok pano) */
   sections: 'full' | 'summary';
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { overdue: 10, dueSoon: 10, completed: 15, stale: 10, labels: true, sections: 'full' },
-  { overdue: 6, dueSoon: 6, completed: 8, stale: 5, labels: true, sections: 'full' },
-  { overdue: 4, dueSoon: 4, completed: 5, stale: 3, labels: false, sections: 'full' },
-  { overdue: 3, dueSoon: 2, completed: 3, stale: 2, labels: false, sections: 'full' },
+  { completed: 15, returned: 10, stale: 12, overdue: 10, dueSoon: 10, labels: true, sections: 'full' },
+  { completed: 8, returned: 6, stale: 8, overdue: 6, dueSoon: 6, labels: true, sections: 'full' },
+  { completed: 5, returned: 4, stale: 5, overdue: 4, dueSoon: 4, labels: false, sections: 'full' },
+  { completed: 3, returned: 3, stale: 3, overdue: 3, dueSoon: 2, labels: false, sections: 'full' },
   // Kart adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
-  { overdue: 0, dueSoon: 0, completed: 0, stale: 0, labels: false, sections: 'full' },
+  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, labels: false, sections: 'full' },
   // Son kademe (çok pano): pano başına özet; ayrıntı panelde ve Trello'da
-  { overdue: 0, dueSoon: 0, completed: 0, stale: 0, labels: false, sections: 'summary' },
+  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, labels: false, sections: 'summary' },
 ];
 
 /** Gmail 102 KB'ı aşan iletileri "kırpılmış" gösterir; pay bırakılarak bu sınırın altında kalınır. */
@@ -110,6 +114,8 @@ export function textOn(hex: string): string {
 
 const nf = new Intl.NumberFormat('tr-TR');
 const n = (v: number): string => nf.format(v);
+/** "12 gün", geçmişten eskiyse "90+ gün" */
+export const daysText = (days: number, atLeast = false): string => `${n(days)}${atLeast ? '+' : ''} gün`;
 
 function dates(timezone: string) {
   const day = new Intl.DateTimeFormat('tr-TR', { timeZone: timezone, day: 'numeric', month: 'short' });
@@ -145,14 +151,18 @@ function bar(value: number, max: number, color: string): string {
   );
 }
 
-function barRow(label: string, value: number, max: number, color: string, right: string, swatch?: string): string {
-  const dot = swatch
-    ? `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${swatch};margin-right:6px;vertical-align:middle"></span>`
-    : '';
+const swatch = (color: string): string =>
+  `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${color};margin-right:6px;vertical-align:middle"></span>`;
+
+/** Ad + altında küçük açıklama | çubuk | sağda değer */
+function metricRow(label: string, sub: string, value: number, max: number, color: string, right: string, dot?: string): string {
   return `<tr>
-    <td width="38%" style="padding:5px 10px 5px 0;font:400 13px/1.35 ${FONT};color:${C.ink};vertical-align:middle">${dot}${esc(label)}</td>
-    <td style="padding:5px 0;vertical-align:middle">${bar(value, max, color)}</td>
-    <td width="64" align="right" style="padding:5px 0 5px 10px;font:600 13px/1.35 ${FONT};color:${C.ink};white-space:nowrap;vertical-align:middle">${right}</td>
+    <td width="42%" style="padding:7px 10px 7px 0;border-top:1px solid ${C.rule};vertical-align:middle">
+      <div style="font:600 13px/1.35 ${FONT};color:${C.ink}">${dot ? swatch(dot) : ''}${esc(label)}</div>
+      ${sub ? `<div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${sub}</div>` : ''}
+    </td>
+    <td style="padding:7px 0;border-top:1px solid ${C.rule};vertical-align:middle">${bar(value, max, color)}</td>
+    <td width="56" align="right" style="padding:7px 0 7px 10px;border-top:1px solid ${C.rule};font:700 14px/1.35 ${FONT};color:${C.ink};white-space:nowrap;vertical-align:middle">${right}</td>
   </tr>`;
 }
 
@@ -165,6 +175,9 @@ function sectionTitle(text: string, note?: string): string {
 
 const emptyLine = (text: string): string =>
   `<tr><td style="padding:4px 0 2px;font:400 13px/1.5 ${FONT};color:${C.faint}">${text}</td></tr>`;
+
+const noteLine = (html: string): string =>
+  `<tr><td style="padding:8px 0 0;font:400 12px/1.5 ${FONT};color:${C.muted}">${html}</td></tr>`;
 
 function chip(text: string, fg: string, bg: string): string {
   return `<span style="display:inline-block;padding:3px 8px;border-radius:10px;background:${bg};color:${fg};font:600 12px/1.2 ${FONT};white-space:nowrap">${esc(text)}</span>`;
@@ -179,17 +192,17 @@ function labelChips(card: CardRef): string {
     .join('');
 }
 
-function cardRow(card: CardRef, badge: string, showLabels: boolean): string {
+const people = (card: CardRef): string => (card.members.length ? card.members.join(', ') : 'Atanmamış');
+
+function cardRow(card: CardRef, badge: string, showLabels: boolean, meta: string): string {
   const url = safeUrl(card.url);
   const name = url
     ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none;font-weight:600">${esc(card.name)}</a>`
     : `<span style="font-weight:600">${esc(card.name)}</span>`;
-  const people = card.members.length ? card.members.join(', ') : 'Atanmamış';
-  const meta = [card.listName, people].filter(Boolean).map(esc).join(' · ');
   return `<tr>
     <td style="padding:9px 10px 9px 0;border-top:1px solid ${C.rule};vertical-align:top">
       <div style="font:400 14px/1.4 ${FONT};color:${C.ink}">${name}</div>
-      <div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${meta}</div>
+      <div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${esc(meta)}</div>
       ${showLabels && card.labels.length ? `<div>${labelChips(card)}</div>` : ''}
     </td>
     <td align="right" style="padding:9px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap">${badge}</td>
@@ -199,7 +212,7 @@ function cardRow(card: CardRef, badge: string, showLabels: boolean): string {
 function moreLine(hidden: number, boardUrl: string, brand: string): string {
   if (hidden <= 0) return '';
   const url = safeUrl(boardUrl);
-  const text = `+ ${n(hidden)} kart daha`;
+  const text = `+ ${n(hidden)} makale daha`;
   return `<tr><td colspan="2" style="padding:8px 0 0;border-top:1px solid ${C.rule};font:400 13px/1.4 ${FONT}">${
     url ? `<a href="${esc(url)}" style="color:${brand};text-decoration:none">${text} — panoda görün</a>` : text
   }</td></tr>`;
@@ -232,24 +245,122 @@ export function changeBadge(cur: number, prev: number, good: 'up' | 'down' | 'no
 
 // ---------- bölümler ----------
 
-function summary(t: Totals, prev: Totals | null, days: number): string {
-  const ch = (cur: number, before: number | undefined, good: 'up' | 'down' | 'none', unit = ''): string =>
-    prev && before !== undefined ? changeBadge(cur, before, good, unit) : '';
+function summary(t: Totals, prev: Totals | null, days: number, staleDays: number, usesDue: boolean): string {
+  const ch = (cur: number, before: number | undefined, good: 'up' | 'down' | 'none'): string =>
+    prev && before !== undefined ? changeBadge(cur, before, good) : '';
+  const advanced = t.advanced ?? 0;
+  const returned = t.returned ?? 0;
   const tiles = [
-    kpiTile(n(t.completed), 'Bu dönem tamamlanan', t.completed ? C.green : C.ink, ch(t.completed, prev?.completed, 'up')),
-    kpiTile(n(t.created), 'Yeni açılan kart', C.ink, ch(t.created, prev?.created, 'none')),
-    kpiTile(n(t.overdue), 'Geciken görev', t.overdue ? C.red : C.ink, ch(t.overdue, prev?.overdue, 'down')),
-    kpiTile(`%${t.progressPct}`, 'Genel ilerleme', C.ink, ch(t.progressPct, prev?.progressPct, 'up', ' puan')),
+    kpiTile(n(t.completed), 'Yayına alınan makale', t.completed ? C.green : C.ink, ch(t.completed, prev?.completed, 'up')),
+    kpiTile(n(advanced), 'Aşama ilerleyen makale', C.ink, ch(advanced, prev?.advanced, 'up')),
+    kpiTile(n(returned), 'Revizyona dönen', C.ink, ch(returned, prev?.returned, 'none')),
+    kpiTile(n(t.stale), `${n(staleDays)}+ gündür aynı aşamada`, t.stale ? C.amber : C.ink, ch(t.stale, prev?.stale, 'down')),
   ].join('');
   const facts = [
-    `${n(t.active)} açık iş`,
-    `${n(t.dueSoon)} yaklaşan teslim`,
+    `Hatta ${n(t.active)} makale`,
+    `yayında toplam ${n(t.done)}`,
+    `${n(t.created)} yeni eklendi`,
     `${n(t.unassigned)} atanmamış`,
-    `${n(t.stale)} bekleyen`,
+    ...(usesDue ? [`${n(t.overdue)} geciken`, `${n(t.dueSoon)} yaklaşan teslim`] : []),
   ].join(' &nbsp;·&nbsp; ');
   const note = prev ? `<div style="font:400 12px/1.5 ${FONT};color:${C.faint}">Oklar ${compareLabel(days)} değişimi gösterir.</div>` : '';
   return `${table(`<tr>${tiles}</tr>`)}
     <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding:2px 0 2px">${facts}</div>${note}`;
+}
+
+/** Aşama satırının alt bilgisi: dönemdeki giriş/çıkış, bekleme ortancası, bekleme sınırını aşanlar */
+function stageMeta(s: StageStat): string {
+  const parts: string[] = [];
+  if (s.entered || s.left) parts.push(`bu dönem +${n(s.entered)} / −${n(s.left)}`);
+  if (s.medianDays !== null) parts.push(`ortanca ${daysText(s.medianDays, s.medianAtLeast)}`);
+  if (s.stale) parts.push(`<span style="color:${C.amber};font-weight:600">${n(s.stale)} bekleyen</span>`);
+  // Parçalar dar ekranda bölünmeden alt satıra geçsin
+  return parts.length ? parts.map((p) => `<span style="white-space:nowrap">${p}</span>`).join(' · ') : 'bu dönem hareket yok';
+}
+
+/** Ortanca bekleme karşılaştırması: "90+" değerler daha uzun sayılır */
+const waitKey = (s: StageStat): number => (s.medianDays ?? -1) + (s.medianAtLeast ? 0.5 : 0);
+
+function pipelineSection(s: BoardStats, brand: string): string[] {
+  const rows: string[] = [sectionTitle('Yayın hattı', 'Aşamalar panodaki liste sırasıyla · bu dönem giren / çıkan · aşamada bekleme ortancası')];
+  const working = s.stages.filter((x) => !x.done);
+  const done = s.stages.filter((x) => x.done);
+  if (!s.stages.length) return [...rows, emptyLine('Panoda açık liste yok.')];
+
+  const max = Math.max(...working.map((x) => x.count), 1);
+  const body = working.map((x) => metricRow(x.name, stageMeta(x), x.count, max, brand, n(x.count))).join('');
+  const finish = done
+    .map(
+      (x) => `<tr>
+        <td colspan="2" style="padding:9px 10px 9px 0;border-top:1px solid ${C.rule};font:600 13px/1.35 ${FONT};color:${C.green}">✓ ${esc(x.name)}
+          ${x.entered ? `<span style="font-weight:400;color:${C.muted}"> · bu dönem +${n(x.entered)}</span>` : ''}
+          ${x.left ? `<span style="font-weight:400;color:${C.muted}"> · ${n(x.left)} yayından geri çekildi</span>` : ''}</td>
+        <td width="56" align="right" style="padding:9px 0 9px 10px;border-top:1px solid ${C.rule};font:700 14px/1.35 ${FONT};color:${C.green};white-space:nowrap">${n(x.count)}</td>
+      </tr>`,
+    )
+    .join('');
+  rows.push(`<tr><td>${table(body + finish)}</td></tr>`);
+
+  const busiest = [...working].sort((a, b) => b.count - a.count)[0];
+  const slowest = working.filter((x) => x.count >= 2 && x.medianDays !== null).sort((a, b) => waitKey(b) - waitKey(a))[0];
+  const insights = [
+    busiest && busiest.count > 0 ? `En kalabalık aşama: <strong style="color:${C.ink}">${esc(busiest.name)}</strong> (${n(busiest.count)})` : '',
+    slowest && slowest.medianDays ? `En uzun bekleyen: <strong style="color:${C.ink}">${esc(slowest.name)}</strong> (ortanca ${daysText(slowest.medianDays, slowest.medianAtLeast)})` : '',
+  ].filter(Boolean);
+  if (insights.length) rows.push(noteLine(insights.join(' &nbsp;·&nbsp; ')));
+  return rows;
+}
+
+function seriesSection(s: BoardStats): string[] {
+  const rows: string[] = [sectionTitle('Seriler', 'Etiketlere göre · çubuk: serinin yayındaki payı')];
+  const named = s.series.filter((x) => x.key !== NO_LABEL);
+  if (!named.length) {
+    rows.push(emptyLine(s.series.length ? 'Kartlarda etiket yok; seri dökümü için kartlara seri etiketi ekleyin.' : 'Hatta ya da yayında makale yok.'));
+    return rows;
+  }
+  const body = s.series
+    .map((x) => {
+      const sub = [
+        `${n(x.done)} yayında`,
+        `${n(x.active)} hatta`,
+        x.completed ? `<span style="color:${C.green};font-weight:600">bu dönem +${n(x.completed)}</span>` : '',
+        x.topStage ? `en çok: ${esc(x.topStage.name)} (${n(x.topStage.count)})` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return metricRow(x.name, sub, x.done, x.done + x.active, labelHex(x.color), `%${x.progressPct}`, labelHex(x.color));
+    })
+    .join('');
+  rows.push(`<tr><td>${table(body)}</td></tr>`);
+  return rows;
+}
+
+function membersSection(s: BoardStats): string[] {
+  const rows: string[] = [sectionTitle('Kişi bazında', 'Birden çok kişiye atanmış makale her birinde sayılır')];
+  if (!s.members.length) return [...rows, emptyLine('Kimseye atanmış makale yok.')];
+  const cols: { title: string; value: (m: BoardStats['members'][number]) => number; color: string }[] = [
+    { title: 'Hatta', value: (m) => m.active, color: C.ink },
+    { title: 'İlerleyen', value: (m) => m.advanced, color: C.ink },
+    { title: 'Yayınlanan', value: (m) => m.completed, color: C.green },
+    { title: 'Bekleyen', value: (m) => m.stale, color: C.amber },
+    ...(s.usesDue ? [{ title: 'Geciken', value: (m: BoardStats['members'][number]) => m.overdue, color: C.red }] : []),
+  ];
+  const th = (t: string, align = 'right'): string =>
+    `<th align="${align}" style="padding:0 0 6px 6px;font:600 10px/1.3 ${FONT};letter-spacing:.03em;text-transform:uppercase;color:${C.faint}">${t}</th>`;
+  const td = (v: number, color: string): string =>
+    `<td width="66" align="right" style="padding:7px 0 7px 6px;border-top:1px solid ${C.rule};font:600 13px/1.3 ${FONT};color:${v ? color : C.faint}">${n(v)}</td>`;
+  rows.push(`<tr><td>${table(
+    `<tr>${th('Kişi', 'left')}${cols.map((c) => th(c.title)).join('')}</tr>` +
+      s.members
+        .map(
+          (m) => `<tr>
+            <td style="padding:7px 10px 7px 0;border-top:1px solid ${C.rule};font:400 13px/1.3 ${FONT};color:${m.id === UNASSIGNED ? C.muted : C.ink}">${esc(m.name)}</td>
+            ${cols.map((c) => td(c.value(m), c.color)).join('')}
+          </tr>`,
+        )
+        .join(''),
+  )}</td></tr>`);
+  return rows;
 }
 
 function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits): string {
@@ -257,21 +368,20 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
   const url = safeUrl(s.board.url);
   const total = s.totals.active + s.totals.done;
 
-  // Başlık + ilerleme
+  // Başlık + yayındaki pay
   rows.push(`<tr><td style="padding:${multi ? '28px' : '8px'} 0 0">
     <div style="font:700 19px/1.3 ${FONT};color:${C.ink}">${
       url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(s.board.name)}</a>` : esc(s.board.name)
     }</div>
-    <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding:4px 0 8px">İlerleme: <strong style="color:${C.ink}">%${s.totals.progressPct}</strong> — ${n(s.totals.done)} / ${n(total)} kart tamamlanan listelerde</div>
-    ${bar(s.totals.done, total, brand)}
+    <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding:4px 0 8px">Yayında: <strong style="color:${C.ink}">${n(s.totals.done)}</strong> / ${n(total)} makale (%${s.totals.progressPct})</div>
+    ${bar(s.totals.done, total, C.green)}
   </td></tr>`);
   if (multi || limits.sections === 'summary') {
     rows.push(`<tr><td style="padding:10px 0 0;font:400 13px/1.5 ${FONT};color:${C.muted}">${[
-      `${n(s.totals.completed)} tamamlandı`,
-      `${n(s.totals.created)} yeni`,
-      `${n(s.totals.overdue)} gecikmede`,
-      `${n(s.totals.dueSoon)} yaklaşan`,
-      `${n(s.totals.unassigned)} atanmamış`,
+      `${n(s.totals.completed)} yayına alındı`,
+      `${n(s.totals.advanced ?? 0)} ilerledi`,
+      `${n(s.totals.returned ?? 0)} revizyona döndü`,
+      `${n(s.totals.stale)} bekleyen`,
     ].join(' &nbsp;·&nbsp; ')}</td></tr>`);
   }
   if (limits.sections === 'summary') {
@@ -279,49 +389,9 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
     return table(rows.join(''));
   }
 
-  // Liste dağılımı
-  rows.push(sectionTitle('Listelere göre kartlar'));
-  if (s.lists.length) {
-    const max = Math.max(...s.lists.map((l) => l.count), 1);
-    rows.push(`<tr><td>${table(
-      s.lists.map((l) => barRow(l.name, l.count, max, l.done ? C.green : brand, n(l.count))).join(''),
-    )}</td></tr>`);
-  } else rows.push(emptyLine('Panoda açık liste yok.'));
-
-  // Etiket dağılımı
-  rows.push(sectionTitle('Etiketlere göre iş dağılımı', 'Açık kartlar · parantez içinde bu dönem tamamlananlar'));
-  if (s.labels.length) {
-    const max = Math.max(...s.labels.map((l) => l.open), 1);
-    rows.push(`<tr><td>${table(
-      s.labels
-        .map((l) =>
-          barRow(l.name, l.open, max, labelHex(l.color), `${n(l.open)}${l.completed ? ` <span style="color:${C.green};font-weight:400">(+${n(l.completed)})</span>` : ''}`, labelHex(l.color)),
-        )
-        .join(''),
-    )}</td></tr>`);
-  } else rows.push(emptyLine('Açık ya da bu dönem tamamlanan kart yok.'));
-
-  // Kişi bazlı iş yükü
-  rows.push(sectionTitle('Kişi bazlı iş yükü'));
-  if (s.members.length) {
-    const max = Math.max(...s.members.map((m) => m.open), 1);
-    const th = (t: string, align = 'right'): string =>
-      `<th align="${align}" style="padding:0 0 6px;font:600 11px/1.3 ${FONT};letter-spacing:.04em;text-transform:uppercase;color:${C.faint}">${t}</th>`;
-    const td = (v: number, color: string): string =>
-      `<td width="72" align="right" style="padding:7px 0;border-top:1px solid ${C.rule};font:600 13px/1.3 ${FONT};color:${v ? color : C.faint}">${n(v)}</td>`;
-    rows.push(`<tr><td>${table(
-      `<tr>${th('Kişi', 'left')}${th('')}${th('Açık')}${th('Geciken')}${th('Biten')}</tr>` +
-        s.members
-          .map(
-            (m) => `<tr>
-              <td style="padding:7px 10px 7px 0;border-top:1px solid ${C.rule};font:400 13px/1.3 ${FONT};color:${m.id === '__none__' ? C.muted : C.ink}">${esc(m.name)}</td>
-              <td width="28%" style="padding:7px 4px;border-top:1px solid ${C.rule}">${bar(m.open, max, brand)}</td>
-              ${td(m.open, C.ink)}${td(m.overdue, C.red)}${td(m.completed, C.green)}
-            </tr>`,
-          )
-          .join(''),
-    )}</td></tr>`);
-  } else rows.push(emptyLine('Kimseye atanmış açık iş yok.'));
+  rows.push(...pipelineSection(s, brand));
+  rows.push(...seriesSection(s));
+  rows.push(...membersSection(s));
 
   // Kart listeleri
   const list = (
@@ -330,6 +400,7 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
     cards: CardRef[],
     limit: number,
     badge: (c: CardRef) => string,
+    meta: (c: CardRef) => string,
     empty: string,
   ): void => {
     rows.push(sectionTitle(`${title} (${n(cards.length)})`, note));
@@ -338,47 +409,58 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
       return;
     }
     rows.push(`<tr><td>${table(
-      cards.slice(0, limit).map((c) => cardRow(c, badge(c), limits.labels)).join('') + moreLine(cards.length - limit, s.board.url, brand),
+      cards.slice(0, limit).map((c) => cardRow(c, badge(c), limits.labels, meta(c))).join('') + moreLine(cards.length - limit, s.board.url, brand),
     )}</td></tr>`);
   };
+  const where = (c: CardRef): string => [c.listName, people(c)].filter(Boolean).join(' · ');
 
   list(
-    'Geciken görevler',
-    undefined,
-    s.overdue,
-    limits.overdue,
-    (c) => chip(c.daysLate ? `${n(c.daysLate)} gün gecikti` : 'Bugün gecikti', C.red, C.redSoft),
-    'Geciken görev yok.',
-  );
-  list(
-    'Yaklaşan teslimler',
-    undefined,
-    s.dueSoon,
-    limits.dueSoon,
-    (c) =>
-      chip(
-        c.daysLeft === 0 ? 'Bugün' : c.daysLeft === 1 ? 'Yarın' : `${n(c.daysLeft ?? 0)} gün kaldı`,
-        C.amber,
-        C.amberSoft,
-      ),
-    'Önümüzdeki günlerde teslim tarihi olan açık iş yok.',
-  );
-  list(
-    'Bu dönem tamamlananlar',
+    'Bu dönem yayına alınanlar',
     undefined,
     s.completed,
     limits.completed,
-    (c) => chip(c.completedAt ? d.day(c.completedAt) : 'Tamamlandı', C.green, C.greenSoft),
-    'Bu dönemde tamamlanan listeye taşınan kart yok.',
+    (c) => chip(c.completedAt ? d.day(c.completedAt) : 'Yayında', C.green, C.greenSoft),
+    people,
+    'Bu dönemde yayına alınan makale yok.',
   );
   list(
-    'Bekleyen işler',
-    'Uzun süredir hiçbir hareket görmemiş açık kartlar',
+    'Revizyona dönenler',
+    'Bu dönem önceki bir aşamaya geri gönderilen makaleler',
+    s.returned,
+    limits.returned,
+    (c) => chip(c.returnedAt ? d.day(c.returnedAt) : 'Geri döndü', C.muted, C.slateSoft),
+    (c) => [`${c.returnedFrom ?? ''} → ${c.listName}`, people(c)].join(' · '),
+    'Bu dönem geri gönderilen makale yok.',
+  );
+  list(
+    'Uzun süredir aynı aşamada',
+    `${n(s.staleDays)} gün ya da daha uzun süredir aşama değiştirmeyen makaleler · yayına en yakın aşamadakiler önce`,
     s.stale,
     limits.stale,
-    (c) => chip(`${n(c.idleDays ?? 0)} gündür hareketsiz`, C.muted, C.slateSoft),
-    'Uzun süredir bekleyen iş yok.',
+    (c) => chip(daysText(c.daysInStage ?? 0, c.daysInStageAtLeast), C.amber, C.amberSoft),
+    where,
+    'Uzun süredir aynı aşamada bekleyen makale yok.',
   );
+  if (s.usesDue) {
+    list(
+      'Teslim tarihi geçenler',
+      undefined,
+      s.overdue,
+      limits.overdue,
+      (c) => chip(c.daysLate ? `${n(c.daysLate)} gün gecikti` : 'Bugün gecikti', C.red, C.redSoft),
+      where,
+      'Teslim tarihi geçen makale yok.',
+    );
+    list(
+      'Yaklaşan teslimler',
+      undefined,
+      s.dueSoon,
+      limits.dueSoon,
+      (c) => chip(c.daysLeft === 0 ? 'Bugün' : c.daysLeft === 1 ? 'Yarın' : `${n(c.daysLeft ?? 0)} gün kaldı`, C.amber, C.amberSoft),
+      where,
+      'Önümüzdeki günlerde teslim tarihi olan makale yok.',
+    );
+  }
 
   return table(rows.join(''));
 }
@@ -388,25 +470,33 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
 function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: string): string {
   const lines: string[] = [`${meta.title}${meta.demo ? ' (örnek veri)' : ''}`, range, ''];
   const p = meta.previous;
-  const was = (v: number | undefined, prefix = ''): string => (p && v !== undefined ? ` (önceki dönem: ${prefix}${v})` : '');
+  const was = (v: number | undefined): string => (p && v !== undefined ? ` (önceki dönem: ${v})` : '');
   lines.push(
-    `Bu dönem tamamlanan: ${t.completed}${was(p?.completed)}`,
-    `Yeni açılan kart: ${t.created}${was(p?.created)}`,
-    `Geciken görev: ${t.overdue}${was(p?.overdue)}`,
-    `Genel ilerleme: %${t.progressPct}${was(p?.progressPct, '%')}`,
-    `Açık iş: ${t.active} · Yaklaşan teslim: ${t.dueSoon} · Atanmamış: ${t.unassigned} · Bekleyen: ${t.stale}`,
+    `Yayına alınan makale: ${t.completed}${was(p?.completed)}`,
+    `Aşama ilerleyen makale: ${t.advanced ?? 0}${was(p?.advanced)}`,
+    `Revizyona dönen: ${t.returned ?? 0}${was(p?.returned)}`,
+    `Uzun süredir aynı aşamada: ${t.stale}${was(p?.stale)}`,
+    `Hatta: ${t.active} · Yayında toplam: ${t.done} · Yeni eklenen: ${t.created} · Atanmamış: ${t.unassigned}`,
   );
   for (const s of stats) {
-    lines.push('', `== ${s.board.name} (${s.board.url}) ==`, `İlerleme: %${s.totals.progressPct}`);
-    if (s.overdue.length) {
-      lines.push('', 'Geciken görevler:');
-      for (const c of s.overdue.slice(0, LIMIT_LEVELS[0]!.overdue)) {
-        lines.push(`- ${c.name} — ${c.daysLate ? `${c.daysLate} gün gecikti` : 'bugün gecikti'} (${c.members.join(', ') || 'atanmamış'}) ${c.url}`);
+    lines.push('', `== ${s.board.name} (${s.board.url}) ==`, '', 'Yayın hattı:');
+    for (const x of s.stages) {
+      const wait = x.medianDays !== null ? `, ortanca ${daysText(x.medianDays, x.medianAtLeast)}` : '';
+      lines.push(`- ${x.name}: ${x.count}${x.entered || x.left ? ` (bu dönem +${x.entered} / -${x.left}${wait})` : wait ? ` (${wait.slice(2)})` : ''}`);
+    }
+    if (s.completed.length) {
+      lines.push('', 'Bu dönem yayına alınanlar:');
+      for (const c of s.completed.slice(0, LIMIT_LEVELS[0]!.completed)) lines.push(`- ${c.name} (${people(c)}) ${c.url}`.trimEnd());
+    }
+    if (s.stale.length) {
+      lines.push('', `${s.staleDays}+ gündür aynı aşamada:`);
+      for (const c of s.stale.slice(0, LIMIT_LEVELS[0]!.stale)) {
+        lines.push(`- ${c.name} — ${c.listName}, ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)} (${people(c)}) ${c.url}`.trimEnd());
       }
     }
     if (s.members.length) {
-      lines.push('', 'Kişi bazlı (açık / geciken / biten):');
-      for (const m of s.members) lines.push(`- ${m.name}: ${m.open} / ${m.overdue} / ${m.completed}`);
+      lines.push('', 'Kişi bazında (hatta / ilerleyen / yayınlanan / bekleyen):');
+      for (const m of s.members) lines.push(`- ${m.name}: ${m.active} / ${m.advanced} / ${m.completed} / ${m.stale}`);
     }
   }
   lines.push('', `Oluşturulma: ${dates(meta.timezone).stamp(meta.generatedAt)}`);
@@ -436,10 +526,16 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
   const range = first ? d.range(first.period.start, first.period.end) : d.day(meta.generatedAt);
   const boards = stats.map((s) => s.board.name).join(', ');
   const multi = stats.length > 1;
+  const staleDays = first?.staleDays ?? 14;
+  const usesDue = stats.some((s) => s.usesDue);
 
-  const subject = `${meta.title}: ${range} · ${t.completed} tamamlandı, ${t.overdue} gecikmede${meta.demo ? ' (örnek)' : ''}`;
-  const preheader = `${t.completed} iş tamamlandı, ${t.created} yeni kart açıldı, ${t.overdue} görev gecikmede. İlerleme %${t.progressPct}.`;
+  const subject = `${meta.title}: ${range} · ${t.completed} yayına alındı, ${t.advanced ?? 0} aşama ilerledi${meta.demo ? ' (örnek)' : ''}`;
+  const preheader = `${t.completed} makale yayına alındı, ${t.advanced ?? 0} makale aşama ilerledi, ${t.returned ?? 0} makale revizyona döndü. Hatta ${t.active} makale var.`;
   const doneNames = [...new Set(stats.flatMap((s) => s.doneListNames))];
+  const ignoredNames = [...new Set(stats.flatMap((s) => s.ignoredListNames))];
+  const templates = stats.reduce((a, s) => a + s.excluded.templates, 0);
+  const separators = stats.reduce((a, s) => a + s.excluded.separators, 0);
+  const skipped = [templates && `${n(templates)} şablon`, separators && `${n(separators)} bölüm başlığı kartı`].filter(Boolean);
 
   const html = `<!doctype html>
 <html lang="tr">
@@ -466,14 +562,17 @@ ${table(`<tr><td align="center" style="padding:24px 12px">
       <div style="font:400 14px/1.4 ${FONT};color:${onBrand};opacity:.9;padding-top:4px">${esc(boards)}</div>
     </td></tr>
     <tr><td class="wrap" style="padding:16px 28px 28px">
-      ${summary(t, meta.previous ?? null, meta.periodDays ?? first?.period.days ?? 7)}
+      ${summary(t, meta.previous ?? null, meta.periodDays ?? first?.period.days ?? 7, staleDays, usesDue)}
       ${stats.map((s) => boardSection(s, brand, d, multi, limits)).join(`<div style="height:1px;background:${C.rule};margin:28px 0 0"></div>`)}
     </td></tr>
     <tr><td class="wrap" style="padding:18px 28px 24px;border-top:1px solid ${C.rule};font:400 12px/1.55 ${FONT};color:${C.faint}">
       Bu rapor ${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu.
       Dönem: son ${n(first?.period.days ?? 0)} gün.
-      ${doneNames.length ? `Tamamlanmış sayılan listeler: ${esc(doneNames.join(', '))}.` : 'Uyarı: hiçbir liste "tamamlandı" olarak eşleşmedi; DONE_LIST_NAMES ayarını kontrol edin.'}
-      ${level > 0 ? 'E-posta boyut sınırı nedeniyle kart listeleri kısaltıldı; tamamı Trello panolarında.' : ''}
+      ${doneNames.length ? `Yayında sayılan listeler: ${esc(doneNames.join(', '))}.` : 'Uyarı: hiçbir liste "yayında/tamamlandı" olarak eşleşmedi; Rapor ayarlarındaki "Yayında sayılan listeler"i kontrol edin.'}
+      ${ignoredNames.length ? `Rapor dışı listeler: ${esc(ignoredNames.join(', '))}.` : ''}
+      ${skipped.length ? `Sayılmayan: ${skipped.join(', ')}.` : ''}
+      Aşamada bekleme süreleri son ${n(first?.historyDays ?? 90)} günün kart hareketlerinden hesaplanır.
+      ${level > 0 ? 'E-posta boyut sınırı nedeniyle makale listeleri kısaltıldı; tamamı Trello panolarında.' : ''}
     </td></tr>
   </table>
 </td></tr>`, `background:${C.page}`)}

@@ -5,7 +5,7 @@ import type { Repository } from './db/repository.ts';
 import { demoPreviousTotals, demoSnapshot } from './demo/fixture.ts';
 import { log } from './log.ts';
 import { createResendMailer, type Mailer } from './mail/resend.ts';
-import { analyze, makeDoneMatcher, sumTotals, type BoardStats, type Totals } from './report/analyze.ts';
+import { analyze, analyzeOptions, snapshotOptions, sumTotals, type AnalyzeOptions, type BoardStats, type Totals } from './report/analyze.ts';
 import { renderWithinBudget } from './report/html.ts';
 import { isDue, periodDaysFor } from './schedule.ts';
 import { applySettings } from './settings.ts';
@@ -107,23 +107,18 @@ export function mailSettings(config: Config): { from: string; to: string[] } {
   return { from: config.mailFrom!, to: config.mailTo };
 }
 
-async function loadSnapshots(o: RunOptions, since: Date, now: Date): Promise<BoardSnapshot[]> {
-  if (o.demo) return [demoSnapshot(now)];
+async function loadSnapshots(o: RunOptions, opts: AnalyzeOptions): Promise<BoardSnapshot[]> {
+  if (o.demo) return [demoSnapshot(opts.now)];
 
   const { key, token, boardIds } = requireTrello(o.config);
   if (!boardIds.length) {
     throw new Error('TRELLO_BOARD_IDS boş. Raporlanacak pano kodlarını .env dosyasına ekleyin; erişebildiğiniz panoları görmek için: npm run boards');
   }
   const client = o.client ?? createTrelloClient({ key, token });
-  const isDone = makeDoneMatcher(o.config.doneListNames);
   const snapshots: BoardSnapshot[] = [];
   for (const id of boardIds) {
     log.info(`Pano okunuyor: ${id}`);
-    const snap = await client.fetchSnapshot(id, {
-      since,
-      // Arşivlenmiş kartlardan yalnızca tamamlanan listeye taşınanlar gerekir
-      wantsMissingCard: (a) => a.type === 'updateCard' && isDone(a.data.listAfter?.name ?? ''),
-    });
+    const snap = await client.fetchSnapshot(id, snapshotOptions(opts));
     log.info(`  "${snap.board.name}": ${snap.cards.length} kart, ${snap.actions.length} hareket`);
     snapshots.push(snap);
   }
@@ -137,7 +132,7 @@ async function previousTotals(o: RunOptions, stats: BoardStats[], since: Date, d
   try {
     const prev = await o.repo.previousTotals(stats.map((s) => s.board.id), since, days);
     const all = stats.map((s) => prev.get(s.board.id));
-    return all.every((t): t is Totals => !!t) ? sumTotals(all.map((totals) => ({ totals }) as BoardStats)) : null;
+    return all.every((t): t is Totals => !!t) ? sumTotals(all.map((totals) => ({ totals }))) : null;
   } catch (err) {
     log.warn('Önceki dönem okunamadı, rapor karşılaştırmasız hazırlanacak', err);
     return null;
@@ -177,16 +172,9 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
       runId = await archive.startRun({ periodKey: key, start: since, end: now, days });
     }
 
-    const snapshots = await loadSnapshots(o, since, now);
-    const stats = snapshots.map((s) =>
-      analyze(s, {
-        now,
-        periodDays: days,
-        dueSoonDays: config.dueSoonDays,
-        staleDays: config.staleDays,
-        doneListNames: config.doneListNames,
-      }),
-    );
+    const opts = analyzeOptions(config, now, days);
+    const snapshots = await loadSnapshots(o, opts);
+    const stats = snapshots.map((s) => analyze(s, opts));
     const previous = await previousTotals(o, stats, since, days);
     const report = renderWithinBudget(stats, {
       title: config.reportTitle,

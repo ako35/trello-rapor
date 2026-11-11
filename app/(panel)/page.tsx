@@ -139,17 +139,17 @@ export default async function OverviewPage() {
           <section aria-label="Son raporun özeti">
             <h2 className="mb-3 text-sm font-semibold">Son rapor</h2>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat label="Tamamlanan" value={String(latest.completed)} current={latest.completed} previous={before?.completed} good="up" />
-              <Stat label="Yeni açılan" value={String(latest.created)} current={latest.created} previous={before?.created} good="none" />
-              <Stat label="Geciken" value={String(latest.overdue)} current={latest.overdue} previous={before?.overdue} good="down" />
-              <Stat label="İlerleme" value={`%${latest.progressPct}`} current={latest.progressPct} previous={before?.progressPct} good="up" unit=" puan" />
+              <Stat label="Yayına alınan" value={String(latest.completed)} current={latest.completed} previous={before?.completed} good="up" />
+              <Stat label="Aşama ilerleyen" value={latest.advanced === undefined ? '—' : String(latest.advanced)} current={latest.advanced} previous={before?.advanced} good="up" />
+              <Stat label="Revizyona dönen" value={latest.returned === undefined ? '—' : String(latest.returned)} current={latest.returned} previous={before?.returned} good="none" />
+              <Stat label="Uzun süredir aynı aşamada" value={String(latest.stale)} current={latest.stale} previous={before?.stale} good="down" />
             </div>
           </section>
         ) : null}
 
-        <Card title="Son raporlarda gidişat" description="Her rapor döneminde tamamlanan ve geciken iş sayısı (tüm panoların toplamı)">
+        <Card title="Son raporlarda gidişat" description="Her rapor döneminde yayına alınan ve en az bir aşama ilerleyen makale sayısı (tüm panoların toplamı)">
           {trend.length >= 2 ? (
-            <TrendChart points={trend.map((pt) => ({ label: formatShortDate(pt.periodEnd, config.timezone), completed: pt.totals.completed, overdue: pt.totals.overdue }))} />
+            <TrendChart points={trend.map((pt) => ({ label: formatShortDate(pt.periodEnd, config.timezone), completed: pt.totals.completed, advanced: pt.totals.advanced ?? 0 }))} />
           ) : (
             <p className="text-sm text-muted">Grafik, en az iki rapor gönderildikten sonra burada görünür.</p>
           )}

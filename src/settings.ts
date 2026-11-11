@@ -15,6 +15,7 @@ export interface ReportSettings {
   reportTitle: string;
   brandColor: string;
   doneListNames: string[];
+  ignoreListNames: string[];
   dueSoonDays: number;
   staleDays: number;
 }
@@ -30,6 +31,7 @@ export function settingsFromConfig(c: Config): ReportSettings {
     reportTitle: c.reportTitle,
     brandColor: c.brandColor,
     doneListNames: c.doneListNames,
+    ignoreListNames: c.ignoreListNames,
     dueSoonDays: c.dueSoonDays,
     staleDays: c.staleDays,
   };
@@ -49,6 +51,7 @@ export function applySettings(c: Config, s: Partial<ReportSettings> | null | und
     reportTitle: s.reportTitle ?? c.reportTitle,
     brandColor: s.brandColor ?? c.brandColor,
     doneListNames: s.doneListNames ?? c.doneListNames,
+    ignoreListNames: s.ignoreListNames ?? c.ignoreListNames,
     dueSoonDays: s.dueSoonDays ?? c.dueSoonDays,
     staleDays: s.staleDays ?? c.staleDays,
   };
@@ -87,7 +90,9 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
   if (!HEX_COLOR.test(brandColor)) errors.brandColor = 'Renk #RRGGBB biçiminde olmalı.';
 
   const doneListNames = items('doneListNames');
-  if (!doneListNames.length) errors.doneListNames = 'En az bir liste adı girin (örn. Bitti).';
+  if (!doneListNames.length) errors.doneListNames = 'En az bir liste adı girin (örn. Yayında).';
+  // Boş bırakılabilir: hiçbir liste rapor dışı tutulmaz
+  const ignoreListNames = items('ignoreListNames');
 
   const value: ReportSettings = {
     enabled: form.get('enabled') === 'on',
@@ -99,8 +104,9 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
     reportTitle: errors.reportTitle ? current.reportTitle : reportTitle,
     brandColor: errors.brandColor ? current.brandColor : brandColor,
     doneListNames: doneListNames.length ? doneListNames : current.doneListNames,
+    ignoreListNames,
     dueSoonDays: int('dueSoonDays', 1, 90, 'Yaklaşan teslim süresi'),
-    staleDays: int('staleDays', 1, 365, 'Bekleyen iş süresi'),
+    staleDays: int('staleDays', 1, 365, 'Aşamada bekleme sınırı'),
   };
   return { value, errors };
 }

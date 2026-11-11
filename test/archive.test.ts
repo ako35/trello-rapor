@@ -46,7 +46,7 @@ describe('Neon arşivi', () => {
     assert.equal(runs[0]!.status, 'sent');
     assert.deepEqual(runs[0]!.recipients, ['ekip@ornek.com']);
     const { rows } = await db.query<{ board_id: string; totals: { completed: number } }>('SELECT board_id, totals FROM board_stats');
-    assert.deepEqual(rows.map((x) => [x.board_id, x.totals.completed]), [['demo-board', 5]]);
+    assert.deepEqual(rows.map((x) => [x.board_id, x.totals.completed]), [['demo-board', 4]]);
   });
 
   it('aynı dönemi ikinci kez göndermez; --force ile gönderir', async () => {
@@ -162,7 +162,7 @@ describe('Vercel uç noktası (/api/report)', () => {
     assert.equal(first.status, 200);
     const body = (await first.json()) as { status: string; boards: { name: string; completed: number }[] };
     assert.equal(body.status, 'sent');
-    assert.deepEqual(body.boards.map((b) => [b.name, b.completed]), [['Ürün Geliştirme', 5]]);
+    assert.deepEqual(body.boards.map((b) => [b.name, b.completed]), [['Makale Üretim Panosu', 4]]);
 
     const dup = (await (await call(handler, `Bearer ${SECRET}`)).json()) as { skipped: string };
     assert.equal(dup.skipped, 'already-sent');

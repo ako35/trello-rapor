@@ -3,29 +3,40 @@ import type { BoardSnapshot, TrelloAction, TrelloCard } from '../trello/types.ts
 
 /** Örnek raporda karşılaştırma oklarını göstermek için uydurma "geçen hafta" değerleri. */
 export function demoPreviousTotals(): Totals {
-  return { active: 15, done: 4, progressPct: 21, created: 4, completed: 3, overdue: 5, dueSoon: 4, unassigned: 3, stale: 3 };
+  return { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 14, advanced: 9, returned: 3 };
 }
 
 /**
- * Trello'ya bağlanmadan raporu denemek için örnek pano (npm run demo).
- * Kişiler ve işler kurgusaldır; tarihler verilen `now` anına göre üretilir.
+ * Trello'ya bağlanmadan raporu denemek için örnek makale panosu (npm run demo).
+ * Liste düzeni gerçek kullanımı örnekler: seri kataloğu, yazımdan yayına aşamalar, şablon ve bölüm
+ * başlığı kartları. Kişiler kurgusaldır; tarihler verilen `now` anına göre üretilir.
  * Testler de bu veriyi kullanır: beklenen sayılar test/analyze.test.ts içinde.
  */
 const DAY = 86_400_000;
 
 const LISTS = {
-  todo: { id: 'l-todo', name: 'Yapılacaklar', closed: false, pos: 1 },
-  doing: { id: 'l-doing', name: 'Devam Eden', closed: false, pos: 2 },
-  review: { id: 'l-review', name: 'İncelemede', closed: false, pos: 3 },
-  done: { id: 'l-done', name: 'Tamamlandı', closed: false, pos: 4 },
+  seriler: { id: 'l-seriler', name: 'Onaylanmış Seriler', closed: false, pos: 1 },
+  transkript: { id: 'l-transkript', name: 'Transkript ve İçerik Ekleme', closed: false, pos: 2 },
+  yazim: { id: 'l-yazim', name: 'Makaleye Başlananlar', closed: false, pos: 3 },
+  revize: { id: 'l-revize', name: 'Makale Revize', closed: false, pos: 4 },
+  icOnay: { id: 'l-ic-onay', name: 'Makale İç Onay', closed: false, pos: 5 },
+  gorsel: { id: 'l-gorsel', name: 'Görsel Ekleme', closed: false, pos: 6 },
+  seo: { id: 'l-seo', name: 'SEO Onayı', closed: false, pos: 7 },
+  uzman: { id: 'l-uzman', name: 'Uzman Onayı', closed: false, pos: 8 },
+  hazir: { id: 'l-hazir', name: 'Makale Yayına Hazır', closed: false, pos: 9 },
+  seoSon: { id: 'l-seo-son', name: 'Yayın Öncesi SEO Ayarları', closed: false, pos: 10 },
+  yayinda: { id: 'l-yayinda', name: 'Makale Canlı Yayında', closed: false, pos: 11 },
 };
+type ListKey = keyof typeof LISTS;
 
 const LABELS = [
-  { id: 'lb-arge', name: 'Ar-Ge', color: 'purple' },
-  { id: 'lb-destek', name: 'Destek', color: 'orange' },
-  { id: 'lb-yazilim', name: 'Yazılım', color: 'blue' },
-  { id: 'lb-acil', name: 'Acil', color: 'red' },
-  { id: 'lb-tasarim', name: 'Tasarım', color: 'green' },
+  { id: 'lb-fikih', name: 'Fıkıh', color: 'yellow' },
+  { id: 'lb-siyer', name: 'Siyer', color: 'green' },
+  { id: 'lb-hastalar', name: 'Hastalar Risalesi', color: 'purple' },
+  { id: 'lb-tesettur', name: 'Tesettür Risalesi', color: 'red' },
+  { id: 'lb-namaz', name: 'Namaz', color: 'orange' },
+  { id: 'lb-sureler', name: 'Sureler', color: 'lime' },
+  { id: 'lb-pencereler', name: 'Pencereler', color: 'sky' },
 ];
 
 const MEMBERS = [
@@ -35,97 +46,129 @@ const MEMBERS = [
   { id: 'm-can', fullName: 'Can Öztürk', username: 'canozturk' },
 ];
 
+type Extra = { create?: 'createCard' | 'copyCard'; closed?: boolean; template?: boolean; cover?: string };
 type Spec = [
-  id: string,
   name: string,
-  list: keyof typeof LISTS,
+  list: ListKey,
   labels: string[],
   members: string[],
-  dueInDays: number | null,
-  lastActivityDaysAgo: number,
-  closed?: boolean,
+  /** Bulunduğu listeye kaç gün önce girdi; null: hareket geçmişinden (90 gün) önce */
+  inStage: number | null,
+  /** Hangi listeden taşındı; yoksa kart o listede oluşturuldu */
+  from?: ListKey,
+  extra?: Extra,
 ];
 
 const CARDS: Spec[] = [
-  ['c1', 'Müşteri portalı için SSO entegrasyonu', 'todo', ['lb-yazilim'], ['m-mehmet'], 5, 2],
-  ['c2', 'Mobil uygulama bildirim izinleri araştırması', 'todo', ['lb-arge'], ['m-zeynep'], null, 18],
-  ['c3', 'Fatura PDF şablonunu yenile', 'todo', ['lb-tasarim'], ['m-can'], -3, 6],
-  ['c4', 'Destek talepleri için otomatik etiketleme', 'todo', ['lb-destek', 'lb-arge'], [], 12, 1],
-  ['c5', 'Raporlama modülü için performans testi', 'todo', ['lb-yazilim'], ['m-ayse'], null, 21],
-  ['c6', 'KVKK aydınlatma metni güncellemesi', 'todo', [], [], 2, 3],
-  ['c7', 'Ödeme sayfası hata düzeltmeleri', 'doing', ['lb-yazilim', 'lb-acil'], ['m-mehmet'], -1, 0],
-  ['c8', 'Yeni müşteri karşılama akışı', 'doing', ['lb-tasarim'], ['m-zeynep', 'm-can'], 1, 1],
-  ['c9', 'Stok senkronizasyon servisi', 'doing', ['lb-yazilim'], ['m-ayse'], 4, 2],
-  ['c10', 'Bayi destek hattı eğitim dokümanı', 'doing', ['lb-destek'], ['m-can'], -6, 9],
-  ['c11', 'Talep tahmini için makine öğrenmesi prototipi', 'doing', ['lb-arge'], ['m-ayse', 'm-zeynep'], 20, 4],
-  ['c21', 'Arama sonuçlarında sıralama', 'doing', ['lb-yazilim'], ['m-ayse'], 6, 2],
-  ['c12', 'API istek sınırı iyileştirmesi', 'review', ['lb-yazilim'], ['m-mehmet'], 0.3, 1],
-  ['c13', 'Kullanıcı geri bildirim anketi', 'review', ['lb-destek'], ['m-zeynep'], null, 15],
-  ['c14', 'Giriş ekranı yeniden tasarımı', 'done', ['lb-tasarim'], ['m-zeynep'], null, 2],
-  ['c15', 'Sunucu izleme uyarıları', 'done', ['lb-yazilim'], ['m-ayse'], null, 4],
-  ['c16', 'Sık sorulan sorular sayfası', 'done', ['lb-destek'], ['m-can'], null, 5],
-  ['c17', 'E-posta doğrulama hatası', 'done', ['lb-yazilim', 'lb-acil'], ['m-mehmet'], null, 1],
-  ['c18', 'Rakip analizi raporu', 'done', ['lb-arge'], ['m-ayse'], null, 20],
-  ['c19', 'Logo varyasyonları', 'done', ['lb-tasarim'], ['m-can'], null, 30],
-  ['c20', 'Eski API sürümünü kapat', 'done', ['lb-yazilim'], ['m-mehmet'], null, 3, true],
+  // Seri kataloğu: rapor dışı
+  ['HASTALAR RİSALESİ', 'seriler', [], [], null],
+  ['FIKIH', 'seriler', [], [], null],
+  ['SİYER', 'seriler', [], [], null],
+  ['NAMAZ (9. SÖZ)', 'seriler', [], [], null],
+  ['TESETTÜR RİSALESİ', 'seriler', [], [], null],
+
+  // Transkript ve İçerik Ekleme: şablon ve iki bölüm başlığı sayılmaz
+  ['ŞABLON (SİLMEYİN): Seri adı + makale no', 'transkript', [], [], null, undefined, { template: true }],
+  ['FIKIH', 'transkript', [], [], null, undefined, { cover: 'yellow' }],
+  ['SİYER', 'transkript', [], [], null, undefined, { cover: 'green' }],
+  ['Hastalar Risalesi 9', 'transkript', ['hastalar'], [], null],
+  ['Hastalar Risalesi 21', 'transkript', ['hastalar'], [], 40, undefined, { create: 'copyCard' }],
+  ['Fıkıh 22', 'transkript', ['fikih'], ['ayse'], 2, undefined, { create: 'copyCard' }],
+  ['Siyer 18 - Hicret', 'transkript', ['siyer'], [], 1, undefined, { create: 'createCard' }],
+  ['Tekasür Suresi', 'transkript', ['sureler'], [], 5, undefined, { create: 'copyCard' }],
+
+  ['Fıkıh 14', 'yazim', ['fikih'], ['ayse'], 30, 'transkript'],
+  ['Fıkıh 21', 'yazim', ['fikih'], ['ayse'], null],
+  ['Fıkıh 15', 'yazim', ['fikih'], ['mehmet'], 3, 'transkript'],
+  ['Namaz (9. Söz) 1.4', 'yazim', ['namaz'], ['mehmet'], 10, 'transkript'],
+  ['Hastalar Risalesi 13', 'yazim', ['hastalar'], ['mehmet'], 6, 'transkript'],
+  ['Tesettür Risalesi 3', 'yazim', ['tesettur'], [], 20, 'transkript'],
+  ['Siyer 16 - Taif', 'yazim', ['siyer'], ['zeynep'], 12, 'transkript'],
+  ['Siyer 17 - Miraç', 'yazim', ['siyer'], ['zeynep'], 25, 'transkript'],
+
+  ['Dua Penceresi', 'revize', ['pencereler'], ['mehmet', 'can'], 9, 'yazim'],
+  ['Siyer 10 - Nadr bin Haris', 'revize', ['siyer'], ['zeynep', 'can'], 16, 'yazim'],
+  ['Tesettür Risalesi 7', 'revize', ['tesettur'], ['mehmet', 'can'], 2.5, 'icOnay'], // iç onaydan geri döndü
+  ['Fıkıh 18', 'revize', ['fikih'], ['mehmet', 'can'], 4, 'uzman'], // uzman onayından geri döndü
+  ['Namaza Başla 7', 'revize', ['namaz'], ['mehmet'], 1, 'yazim'],
+
+  ['Evliya Enbiya Asfiya Penceresi', 'icOnay', ['pencereler'], ['ayse', 'can'], 22, 'revize'],
+  ['Asr Suresi', 'icOnay', ['sureler'], [], 5, 'revize'],
+  ['Fil Suresi', 'icOnay', ['sureler'], [], 18, 'revize'],
+  ['Fıkıh 10 / Rüya Çeşitleri', 'icOnay', ['fikih'], ['ayse', 'can'], 3, 'revize'],
+
+  ['Fıkıh 5', 'uzman', ['fikih'], ['mehmet'], 35, 'icOnay'],
+  ['Fıkıh 4', 'uzman', ['fikih'], ['ayse', 'can'], 15, 'icOnay'],
+  ['Felak Suresi', 'uzman', ['sureler'], [], 2, 'icOnay'],
+  ['Kevser Suresi', 'uzman', ['sureler'], [], null],
+
+  ['İmkan Penceresi', 'hazir', ['pencereler'], ['ayse', 'can'], 6, 'uzman'],
+  ['Fıkıh 11', 'hazir', ['fikih'], ['mehmet', 'can'], 8, 'uzman'],
+
+  ['İhtiyaç Penceresi', 'seoSon', ['pencereler'], ['zeynep', 'can'], 1, 'hazir'],
+  ['Namaz (9. Söz) 4', 'seoSon', ['namaz'], ['mehmet', 'can'], 2, 'yayinda'], // yayına alındı sanıldı, geri çekildi
+
+  // Bu dönem yayına alınanlar
+  ['Fıkıh 12', 'yayinda', ['fikih'], ['mehmet', 'can'], 1, 'seoSon'],
+  ['Siyer 6 Şemail-i Şerif', 'yayinda', ['siyer'], ['zeynep', 'can'], 3, 'seoSon'],
+  ['Fıkıh 9 - Kurban', 'yayinda', ['fikih'], ['ayse'], 3.5, 'seoSon', { closed: true }], // sonradan arşivlendi
+  ['Hastalar Risalesi 22', 'yayinda', ['hastalar'], ['mehmet', 'can'], 4, 'hazir'],
+  // Daha önce yayına alınanlar
+  ['Siyer 1 Neden Siyer', 'yayinda', ['siyer'], ['zeynep'], null],
+  ['Hastalar Risalesi 18', 'yayinda', ['hastalar'], ['mehmet'], 45, 'seoSon'],
+  ['Tesettür Risalesi 2 - Makale 1', 'yayinda', ['tesettur'], ['mehmet'], null],
+  ['Namaz (9. Söz) 2', 'yayinda', ['namaz'], ['mehmet'], 60, 'seoSon'],
+  ['Nasr Suresi', 'yayinda', ['sureler'], [], 20, 'seoSon'],
+  ['Fıkıh 1: 1. Bölüm', 'yayinda', ['fikih'], ['ayse'], null],
+  ['Fıkıh 1: 2. Bölüm', 'yayinda', ['fikih'], ['ayse'], 30, 'seoSon'],
+  ['Terbiye Penceresi', 'yayinda', ['pencereler'], ['ayse'], 50, 'hazir'],
+  ['Fıkıh 3: Zekat', 'yayinda', ['fikih'], ['ayse', 'can'], 10, 'seoSon'], // dönem dışında
 ];
 
+/** Trello biçiminde kimlik: ilk 8 hane oluşturulma anı (saniye), gerisi sıra numarası. */
+const objectId = (createdAt: number, seq: number): string =>
+  Math.floor(createdAt / 1000).toString(16).padStart(8, '0') + seq.toString(16).padStart(16, '0');
+
 export function demoSnapshot(now: Date): BoardSnapshot {
-  const at = (daysFromNow: number): string => new Date(now.getTime() + daysFromNow * DAY).toISOString();
-  const names = new Map(CARDS.map((c) => [c[0], c[1]]));
+  const at = (daysAgo: number): string => new Date(now.getTime() - daysAgo * DAY).toISOString();
+  const ref = (k: ListKey) => ({ id: LISTS[k].id, name: LISTS[k].name });
 
-  const cards: TrelloCard[] = CARDS.map(([id, name, list, idLabels, idMembers, due, idle, closed]) => ({
-    id,
-    name,
-    idList: LISTS[list].id,
-    idLabels,
-    idMembers,
-    due: due === null ? null : at(due),
-    dueComplete: false,
-    dateLastActivity: at(-idle),
-    shortUrl: '',
-    closed: closed ?? false,
-  }));
-
+  const cards: TrelloCard[] = [];
+  const actions: TrelloAction[] = [];
   let seq = 0;
-  const move = (cardId: string, from: keyof typeof LISTS, to: keyof typeof LISTS, daysAgo: number): TrelloAction => ({
-    id: `a${++seq}`,
-    type: 'updateCard',
-    date: at(-daysAgo),
-    data: {
-      card: { id: cardId, name: names.get(cardId) },
-      listBefore: { id: LISTS[from].id, name: LISTS[from].name },
-      listAfter: { id: LISTS[to].id, name: LISTS[to].name },
-    },
-  });
-  const create = (cardId: string, list: keyof typeof LISTS, daysAgo: number): TrelloAction => ({
-    id: `a${++seq}`,
-    type: 'createCard',
-    date: at(-daysAgo),
-    data: { card: { id: cardId, name: names.get(cardId) }, list: { id: LISTS[list].id, name: LISTS[list].name } },
+  const action = (type: string, daysAgo: number, data: TrelloAction['data']): void => {
+    actions.push({ id: `a${++seq}`, type, date: at(daysAgo), data });
+  };
+
+  CARDS.forEach(([name, list, labels, members, inStage, from, extra = {}], i) => {
+    // Geçmişten eski kartlar 200 gün önce; listede oluşturulanlar o gün; taşınanlar taşınmadan 30 gün önce oluşturuldu
+    const createdDaysAgo = inStage === null ? 200 : from ? inStage + 30 : inStage;
+    const id = objectId(now.getTime() - createdDaysAgo * DAY, i + 1);
+    cards.push({
+      id,
+      name,
+      idList: LISTS[list].id,
+      idLabels: labels.map((l) => `lb-${l}`),
+      idMembers: members.map((m) => `m-${m}`),
+      due: null,
+      dueComplete: false,
+      dateLastActivity: at(inStage ?? 120),
+      shortUrl: '',
+      closed: extra.closed ?? false,
+      isTemplate: extra.template ?? false,
+      cover: extra.cover ? { color: extra.cover, size: 'full' } : { color: null, size: 'normal' },
+    });
+    if (inStage === null) return;
+    if (from) action('updateCard', inStage, { card: { id, name }, listBefore: ref(from), listAfter: ref(list) });
+    else action(extra.create ?? 'createCard', inStage, { card: { id, name }, list: ref(list) });
   });
 
-  const actions: TrelloAction[] = [
-    create('c1', 'todo', 5),
-    create('c4', 'todo', 1),
-    create('c6', 'todo', 3),
-    create('c11', 'todo', 4),
-    create('c12', 'todo', 6),
-    create('c21', 'todo', 6),
-    move('c7', 'todo', 'doing', 3),
-    move('c11', 'todo', 'doing', 4),
-    move('c12', 'doing', 'review', 1),
-    move('c14', 'review', 'done', 2),
-    move('c15', 'review', 'done', 4),
-    move('c16', 'doing', 'done', 5),
-    move('c17', 'review', 'done', 1),
-    move('c20', 'review', 'done', 3), // sonradan arşivlendi
-    move('c21', 'review', 'done', 5), // tamamlandı sanıldı...
-    move('c21', 'done', 'doing', 2), // ...ama geri açıldı: sayılmamalı
-  ];
+  // "Namaz (9. Söz) 4" önce yayına alındı (5 gün önce), sonra geri çekildi (yukarıda, 2 gün önce)
+  const reopened = cards.find((c) => c.name === 'Namaz (9. Söz) 4')!;
+  action('updateCard', 5, { card: { id: reopened.id, name: reopened.name }, listBefore: ref('seoSon'), listAfter: ref('yayinda') });
 
   return {
-    board: { id: 'demo-board', name: 'Ürün Geliştirme', url: '' },
+    board: { id: 'demo-board', name: 'Makale Üretim Panosu', url: '' },
     lists: Object.values(LISTS),
     labels: LABELS,
     members: MEMBERS,

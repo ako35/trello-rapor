@@ -1,11 +1,21 @@
+import type { Config } from '../config.ts';
+import type { SnapshotOptions } from '../trello/client.ts';
 import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloLabel } from '../trello/types.ts';
 
+/**
+ * Pano bir üretim hattı olarak okunur: listeler soldan sağa aşamalardır, "tamamlandı" listesi (örn.
+ * "Makale Canlı Yayında") hattın sonudur, etiketler serileri gösterir. Kart bir aşamadan sağdaki bir
+ * aşamaya taşınınca "ilerledi", soldaki bir aşamaya taşınınca "revizyona döndü" sayılır.
+ */
 export interface AnalyzeOptions {
   now: Date;
   periodDays: number;
   dueSoonDays: number;
+  /** Aynı aşamada bu kadar gün ya da daha uzun duran açık kartlar "bekleyen" sayılır */
   staleDays: number;
   doneListNames: string[];
+  /** Adı bu kelimelerden birini içeren listeler rapora hiç girmez (örn. seri kataloğu "Onaylanmış Seriler") */
+  ignoreListNames?: string[];
 }
 
 export interface LabelTag {
@@ -25,69 +35,117 @@ export interface CardRef {
   daysLate?: number;
   /** Yaklaşan teslim: kalan tam gün (0 = bugün) */
   daysLeft?: number;
-  /** Tamamlanan: tamamlanan listeye taşındığı an */
+  /** Yayına alınan: tamamlanan listeye taşındığı an */
   completedAt?: string;
-  /** Bekleyen: son hareketten bu yana geçen gün */
-  idleDays?: number;
+  /** Bekleyen: bulunduğu aşamaya girdiğinden bu yana geçen tam gün */
+  daysInStage?: number;
+  /** true: aşamaya giriş, okunan hareket geçmişinden eski; gerçek süre daysInStage'den uzun */
+  daysInStageAtLeast?: boolean;
+  /** Revizyona dönen: geri gönderildiği aşama (listName: gönderildiği aşama) */
+  returnedFrom?: string;
+  returnedAt?: string;
 }
 
-export interface ListStat {
+export interface StageStat {
   id: string;
   name: string;
+  /** Aşamadaki kart sayısı */
   count: number;
+  /** Tamamlanan (yayın) aşaması mı */
   done: boolean;
+  /** Dönem içinde bu aşamaya giren (taşınan ya da burada oluşturulan) kart; yayın aşamasında dönemde yayına alınan */
+  entered: number;
+  /** Dönem içinde bu aşamadan çıkan kart; yayın aşamasında yayından geri çekilen */
+  left: number;
+  /** Aşamadaki kartların bu aşamada bekleme süresinin ortancası (gün); boş ya da tamamlanan aşamada null */
+  medianDays: number | null;
+  /** true: ortanca kartın süresi okunan geçmişten uzun ("90+ gün") */
+  medianAtLeast: boolean;
+  /** Bekleme sınırını (staleDays) aşmış kart */
+  stale: number;
 }
 
-export interface LabelStat {
+export interface SeriesStat {
   key: string;
   name: string;
   color: string | null;
-  /** Açık (tamamlanmamış) kart sayısı */
-  open: number;
-  /** Dönem içinde tamamlanan kart sayısı */
+  /** Hattaki (henüz yayında olmayan) kart */
+  active: number;
+  /** Yayında (tamamlanan listelerde) duran kart */
+  done: number;
+  /** Dönem içinde yayına alınan */
   completed: number;
+  /** done / (active + done) */
+  progressPct: number;
+  /** Hattaki kartların en çok biriktiği aşama */
+  topStage: { name: string; count: number } | null;
 }
 
 export interface MemberStat {
   id: string;
   name: string;
-  open: number;
-  overdue: number;
+  /** Hattaki kartları */
+  active: number;
+  /** Dönem içinde en az bir aşama ilerleyen kartları */
+  advanced: number;
+  /** Dönem içinde yayına alınan kartları */
   completed: number;
+  /** Bekleme sınırını aşmış kartları */
+  stale: number;
+  overdue: number;
 }
 
 export interface Totals {
-  /** Tamamlanmamış listelerdeki açık kartlar */
+  /** Hattaki (tamamlanmamış listelerdeki) kartlar */
   active: number;
-  /** Tamamlanan listelerde duran kartlar */
+  /** Tamamlanan (yayın) listelerinde duran kartlar */
   done: number;
   /** done / (active + done) */
   progressPct: number;
+  /** Dönem içinde oluşturulan kart */
   created: number;
+  /** Dönem içinde yayına alınan (tamamlanan listeye taşınan) kart */
   completed: number;
   overdue: number;
   dueSoon: number;
   unassigned: number;
+  /** Aynı aşamada bekleme sınırını aşmış açık kart */
   stale: number;
+  /** Dönem içinde en az bir aşama ilerleyen kart. Eski arşiv kayıtlarında yoktur. */
+  advanced?: number;
+  /** Dönem içinde önceki bir aşamaya geri gönderilen kart. Eski arşiv kayıtlarında yoktur. */
+  returned?: number;
 }
 
 export interface BoardStats {
   board: { id: string; name: string; url: string };
   period: { start: string; end: string; days: number };
   doneListNames: string[];
+  /** Rapora alınmayan listeler (ignoreListNames ile eşleşen) */
+  ignoredListNames: string[];
+  /** Sayılmayan kartlar: şablonlar ve bölüm başlığı (tam kapaklı) kartlar */
+  excluded: { templates: number; separators: number };
+  /** Panoda teslim tarihi kullanılıyor mu; kullanılmıyorsa geciken/yaklaşan bölümleri gösterilmez */
+  usesDue: boolean;
+  /** Bekleme sınırı (gün) ve aşamada bekleme süresinin hesaplandığı hareket geçmişi (gün) */
+  staleDays: number;
+  historyDays: number;
   totals: Totals;
-  lists: ListStat[];
-  labels: LabelStat[];
+  stages: StageStat[];
+  series: SeriesStat[];
   members: MemberStat[];
-  overdue: CardRef[];
-  dueSoon: CardRef[];
   completed: CardRef[];
   stale: CardRef[];
+  returned: CardRef[];
+  overdue: CardRef[];
+  dueSoon: CardRef[];
 }
 
 const DAY = 86_400_000;
 export const NO_LABEL = '__none__';
 export const UNASSIGNED = '__none__';
+/** Kart oluşturan hareketler (data.list: oluşturulduğu liste) */
+export const CREATE_ACTIONS = new Set(['createCard', 'copyCard', 'moveCardToBoard', 'convertToCardFromCheckItem']);
 
 /** Karşılaştırma için sadeleştirir: küçük harf (Türkçe kurallarıyla), aksan ve ı/i farkı yok. */
 export function fold(s: string): string {
@@ -99,13 +157,60 @@ export function fold(s: string): string {
     .trim();
 }
 
-/** Liste adı anahtar kelimelerden birini içeriyorsa o liste "tamamlandı" sayılır. */
-export function makeDoneMatcher(keywords: string[]): (listName: string) => boolean {
+/** Liste adı anahtar kelimelerden birini içeriyorsa eşleşir ("tamamlandı" ve "rapor dışı" listeler için). */
+export function makeNameMatcher(keywords: string[]): (listName: string) => boolean {
   const keys = keywords.map(fold).filter(Boolean);
   return (name) => {
     const n = fold(name);
     return keys.some((k) => n.includes(k));
   };
+}
+export const makeDoneMatcher = makeNameMatcher;
+
+/**
+ * Hareket geçmişi kaç gün geriye okunur. Dönemden uzundur: bir kartın bulunduğu aşamaya ne zaman girdiği
+ * (bekleme süresi) ancak böyle bilinir. Bundan eski girişler "90+ gün" gibi alt sınırla gösterilir.
+ */
+export function historyDaysFor(periodDays: number, staleDays: number): number {
+  return Math.min(400, Math.max(90, periodDays, staleDays * 2));
+}
+
+/** Yapılandırmadan analiz seçenekleri (rapor, önizleme ve kurulum kontrolü aynı hesabı kullanır). */
+export function analyzeOptions(
+  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames'>,
+  now: Date,
+  periodDays: number,
+): AnalyzeOptions {
+  return {
+    now,
+    periodDays,
+    dueSoonDays: config.dueSoonDays,
+    staleDays: config.staleDays,
+    doneListNames: config.doneListNames,
+    ignoreListNames: config.ignoreListNames,
+  };
+}
+
+/** Trello'dan bu analiz için ne çekileceği: geçmiş penceresi ve gereken arşivlenmiş kartlar. */
+export function snapshotOptions(o: Pick<AnalyzeOptions, 'now' | 'periodDays' | 'staleDays' | 'doneListNames'>): SnapshotOptions {
+  const now = o.now.getTime();
+  const periodStart = now - o.periodDays * DAY;
+  const isDone = makeNameMatcher(o.doneListNames);
+  return {
+    since: new Date(now - historyDaysFor(o.periodDays, o.staleDays) * DAY),
+    // Arşivlenmiş kartlardan yalnızca dönem içinde tamamlanan listeye taşınanlar gerekir
+    wantsMissingCard: (a) => a.type === 'updateCard' && Date.parse(a.date) >= periodStart && isDone(a.data.listAfter?.name ?? ''),
+  };
+}
+
+/** Trello kimliğinin ilk 8 hanesi kartın oluşturulma anıdır (Unix saniyesi). */
+export function createdAtFromId(id: string): number {
+  return /^[0-9a-f]{24}$/i.test(id) ? parseInt(id.slice(0, 8), 16) * 1000 : Number.NaN;
+}
+
+/** Liste içinde bölüm başlığı olarak kullanılan kart: tam boy kapaklı ve kimseye atanmamış. */
+export function isSeparator(c: TrelloCard): boolean {
+  return c.cover?.size === 'full' && !!(c.cover.color || c.cover.idAttachment) && c.idMembers.length === 0;
 }
 
 const COLOR_NAMES: Record<string, string> = {
@@ -132,17 +237,23 @@ const time = (iso: string | null | undefined): number => (iso ? Date.parse(iso) 
 export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const now = o.now.getTime();
   const start = now - o.periodDays * DAY;
+  const historyStart = now - historyDaysFor(o.periodDays, o.staleDays) * DAY;
   const inPeriod = (iso: string): boolean => {
     const t = time(iso);
     return t >= start && t <= now;
   };
 
-  const isDoneName = makeDoneMatcher(o.doneListNames);
+  const isDoneName = makeNameMatcher(o.doneListNames);
+  const isIgnoredName = makeNameMatcher(o.ignoreListNames ?? []);
   const listById = new Map(snap.lists.map((l) => [l.id, l]));
   const doneListIds = new Set(snap.lists.filter((l) => isDoneName(l.name)).map((l) => l.id));
+  const ignoredListIds = new Set(snap.lists.filter((l) => !doneListIds.has(l.id) && isIgnoredName(l.name)).map((l) => l.id));
   const labelById = new Map(snap.labels.map((l) => [l.id, l]));
   const memberById = new Map(snap.members.map((m) => [m.id, m]));
   const cardById = new Map(snap.cards.map((c) => [c.id, c]));
+  /** Aşama sırası (arşivlenmiş listeler dahil: eski hareketlerin yönü için) */
+  const order = new Map([...snap.lists].sort((a, b) => a.pos - b.pos).map((l, i) => [l.id, i]));
+  const stageLists = snap.lists.filter((l) => !l.closed && !ignoredListIds.has(l.id)).sort((a, b) => a.pos - b.pos);
 
   const memberName = (id: string): string => {
     const m = memberById.get(id);
@@ -151,6 +262,12 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const isVisible = (c: TrelloCard): boolean => {
     const list = listById.get(c.idList);
     return !c.closed && !!list && !list.closed;
+  };
+  const isFiller = (c: TrelloCard): boolean => !!c.isTemplate || isSeparator(c);
+  /** Hareketteki kart sayılmayan bir kart mı (şablon/başlık); bilinmeyen kartlar sayılır */
+  const skipCardId = (id: string): boolean => {
+    const c = cardById.get(id);
+    return !!c && isFiller(c);
   };
 
   const ref = (c: TrelloCard, extra: Partial<CardRef> = {}): CardRef => ({
@@ -166,108 +283,218 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     due: c.due,
     ...extra,
   });
+  /** Artık panoda görünmeyen (silinmiş ya da çekilmemiş) kart için hareketteki bilgiden kart özeti */
+  const refFromAction = (a: TrelloAction, extra: Partial<CardRef>): CardRef => ({
+    id: a.data.card?.id ?? a.id,
+    name: a.data.card?.name ?? '(silinmiş kart)',
+    url: a.data.card?.shortLink ? `https://trello.com/c/${a.data.card.shortLink}` : '',
+    listName: '',
+    members: [],
+    labels: [],
+    due: null,
+    ...extra,
+  });
 
-  const visible = snap.cards.filter(isVisible);
-  const active = visible.filter((c) => !doneListIds.has(c.idList));
-  const doneNow = visible.filter((c) => doneListIds.has(c.idList));
+  const visible = snap.cards.filter((c) => isVisible(c) && !ignoredListIds.has(c.idList));
+  const counted = visible.filter((c) => !isFiller(c));
+  const active = counted.filter((c) => !doneListIds.has(c.idList));
+  const doneNow = counted.filter((c) => doneListIds.has(c.idList));
+  const excluded = {
+    templates: visible.filter((c) => c.isTemplate).length,
+    separators: visible.filter((c) => !c.isTemplate && isSeparator(c)).length,
+  };
 
-  // --- Gecikenler, yaklaşan teslimler, bekleyen işler ---
+  const actions = [...snap.actions].sort((x, y) => time(x.date) - time(y.date));
+
+  // --- Aşamada bekleme: kartın bulunduğu listeye son girişi ---
+  const entry = new Map<string, { t: number; listId: string }>();
+  for (const a of actions) {
+    const id = a.data.card?.id;
+    if (!id) continue;
+    if (a.type === 'updateCard' && a.data.listAfter) entry.set(id, { t: time(a.date), listId: a.data.listAfter.id });
+    else if (CREATE_ACTIONS.has(a.type) && a.data.list) entry.set(id, { t: time(a.date), listId: a.data.list.id });
+  }
+  const stageAge = new Map<string, { days: number; atLeast: boolean }>();
+  for (const c of active) {
+    const e = entry.get(c.id);
+    let since: number;
+    let atLeast = false;
+    if (e && e.listId === c.idList && Number.isFinite(e.t)) since = e.t;
+    else {
+      // Geçmişte bu listeye giriş yok: geçmiş içinde oluşturulduysa o günden beri burada, değilse daha eskiden beri
+      const created = createdAtFromId(c.id);
+      if (Number.isFinite(created) && created >= historyStart) since = created;
+      else {
+        since = historyStart;
+        atLeast = true;
+      }
+    }
+    stageAge.set(c.id, { days: Math.max(0, Math.floor((now - since) / DAY)), atLeast });
+  }
+  const ageOf = (c: TrelloCard): { days: number; atLeast: boolean } => stageAge.get(c.id) ?? { days: 0, atLeast: false };
+  const staleCards = active
+    .filter((c) => ageOf(c).days >= o.staleDays)
+    // Yayına en yakın aşamadakiler önce (en değerli tıkanıklık), aynı aşamada en uzun bekleyen önce
+    .sort((a, b) => (order.get(b.idList) ?? 0) - (order.get(a.idList) ?? 0) || ageOf(b).days - ageOf(a).days || a.name.localeCompare(b.name, 'tr'));
+
+  // --- Teslim tarihleri (pano kullanıyorsa) ---
   const withOpenDue = active.filter((c) => c.due && !isDueComplete(c) && Number.isFinite(time(c.due)));
+  const usesDue = active.some((c) => c.due && Number.isFinite(time(c.due)));
   const overdueCards = withOpenDue.filter((c) => time(c.due) < now).sort((a, b) => time(a.due) - time(b.due));
   const dueSoonCards = withOpenDue
     .filter((c) => time(c.due) >= now && time(c.due) <= now + o.dueSoonDays * DAY)
     .sort((a, b) => time(a.due) - time(b.due));
-  const staleCards = active
-    .filter((c) => time(c.dateLastActivity) < now - o.staleDays * DAY)
-    .sort((a, b) => time(a.dateLastActivity) - time(b.dateLastActivity));
 
-  // --- Dönem içinde tamamlananlar: bir karta ait dönemdeki SON liste değişikliği tamamlanan listeye ise ---
+  // --- Dönem içindeki hareketler: aşama giriş/çıkışları, ilerleyen ve geri dönen kartlar ---
+  const entered = new Map<string, Set<string>>();
+  const left = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, listId: string, cardId: string): void => {
+    let s = m.get(listId);
+    if (!s) m.set(listId, (s = new Set()));
+    s.add(cardId);
+  };
+  const advancedIds = new Set<string>();
+  const returnedBy = new Map<string, TrelloAction>();
+  const createdIds = new Set<string>();
   const lastMove = new Map<string, TrelloAction>();
-  for (const a of [...snap.actions].sort((x, y) => time(x.date) - time(y.date))) {
-    if (a.type !== 'updateCard' || !a.data.listAfter || !a.data.card?.id || !inPeriod(a.date)) continue;
-    lastMove.set(a.data.card.id, a);
+  for (const a of actions) {
+    const id = a.data.card?.id;
+    if (!id || !inPeriod(a.date) || skipCardId(id)) continue;
+    if (CREATE_ACTIONS.has(a.type)) {
+      const listId = a.data.list?.id;
+      if (listId && ignoredListIds.has(listId)) continue;
+      createdIds.add(id);
+      if (listId) add(entered, listId, id);
+      continue;
+    }
+    if (a.type !== 'updateCard' || !a.data.listAfter) continue;
+    lastMove.set(id, a);
+    const before = a.data.listBefore?.id;
+    const after = a.data.listAfter.id;
+    add(entered, after, id);
+    if (before) add(left, before, id);
+    if (!before || ignoredListIds.has(before) || ignoredListIds.has(after)) continue;
+    const from = order.get(before);
+    const to = order.get(after);
+    if (from === undefined || to === undefined || from === to) continue;
+    if (to > from) advancedIds.add(id);
+    else returnedBy.set(id, a);
   }
+
+  // --- Dönem içinde yayına alınanlar: dönemdeki SON liste değişikliği tamamlanan listeye ise ---
   const completed: { ref: CardRef; card: TrelloCard | undefined }[] = [];
+  /** Tamamlanan liste başına dönemde yayına alınan (geri çekilenler hariç) */
+  const completedInto = new Map<string, number>();
   for (const [cardId, a] of lastMove) {
     const after = a.data.listAfter!;
     if (!doneListIds.has(after.id) && !isDoneName(after.name ?? '')) continue;
     const card = cardById.get(cardId);
     // Tamamlandıktan sonra yeniden açılmış (hâlâ görünür ve tamamlanmamış bir listede) ise sayılmaz.
     if (card && isVisible(card) && !doneListIds.has(card.idList)) continue;
+    completedInto.set(after.id, (completedInto.get(after.id) ?? 0) + 1);
     completed.push({
       card,
       ref: card
         ? ref(card, { completedAt: a.date, listName: after.name ?? listById.get(card.idList)?.name ?? '' })
-        : {
-            id: cardId,
-            name: a.data.card?.name ?? '(silinmiş kart)',
-            url: a.data.card?.shortLink ? `https://trello.com/c/${a.data.card.shortLink}` : '',
-            listName: after.name ?? '',
-            members: [],
-            labels: [],
-            due: null,
-            completedAt: a.date,
-          },
+        : refFromAction(a, { completedAt: a.date, listName: after.name ?? '' }),
     });
   }
   completed.sort((x, y) => time(y.ref.completedAt) - time(x.ref.completedAt));
 
-  const created = new Set(
-    snap.actions.filter((a) => a.type === 'createCard' && a.data.card?.id && inPeriod(a.date)).map((a) => a.data.card!.id),
-  ).size;
+  const returned = [...returnedBy.entries()]
+    .map(([cardId, a]) => {
+      const card = cardById.get(cardId);
+      const extra = { returnedFrom: a.data.listBefore?.name ?? '', returnedAt: a.date };
+      return card && isVisible(card) ? ref(card, extra) : refFromAction(a, { ...extra, listName: a.data.listAfter?.name ?? '' });
+    })
+    .sort((x, y) => time(y.returnedAt) - time(x.returnedAt));
 
-  // --- Liste dağılımı ---
-  const lists = snap.lists
-    .filter((l) => !l.closed)
-    .sort((a, b) => a.pos - b.pos)
-    .map((l) => ({
+  // --- Aşamalar ---
+  const stages: StageStat[] = stageLists.map((l) => {
+    const isDone = doneListIds.has(l.id);
+    const here = counted.filter((c) => c.idList === l.id);
+    const ages = isDone ? [] : here.map(ageOf).sort((a, b) => a.days - b.days);
+    const mid = ages.length ? ages[Math.floor(ages.length / 2)]! : null;
+    return {
       id: l.id,
       name: l.name,
-      count: visible.filter((c) => c.idList === l.id).length,
-      done: doneListIds.has(l.id),
-    }));
+      count: here.length,
+      done: isDone,
+      // Yayın aşamasında giren = yayına alınan (sonradan geri çekilenler sayılmaz; özet kutusuyla aynı sayı)
+      entered: isDone ? (completedInto.get(l.id) ?? 0) : (entered.get(l.id)?.size ?? 0),
+      left: left.get(l.id)?.size ?? 0,
+      medianDays: mid ? mid.days : null,
+      medianAtLeast: mid?.atLeast ?? false,
+      stale: isDone ? 0 : here.filter((c) => ageOf(c).days >= o.staleDays).length,
+    };
+  });
+  const stageName = new Map(stages.map((s) => [s.id, s.name]));
 
-  // --- Etiket dağılımı ---
-  const labelStats = new Map<string, LabelStat>();
-  const labelBucket = (id: string): LabelStat => {
-    let s = labelStats.get(id);
+  // --- Seriler (etiketler) ---
+  type SeriesAcc = SeriesStat & { byStage: Map<string, number> };
+  const seriesStats = new Map<string, SeriesAcc>();
+  const seriesBucket = (id: string): SeriesAcc => {
+    let s = seriesStats.get(id);
     if (!s) {
       const l = labelById.get(id);
-      s = l
-        ? { key: id, name: labelName(l), color: l.color, open: 0, completed: 0 }
-        : { key: NO_LABEL, name: 'Etiketsiz', color: null, open: 0, completed: 0 };
-      labelStats.set(s.key, s);
+      const base = { active: 0, done: 0, completed: 0, progressPct: 0, topStage: null, byStage: new Map<string, number>() };
+      s = l ? { key: id, name: labelName(l), color: l.color, ...base } : { key: NO_LABEL, name: 'Serisiz', color: null, ...base };
+      seriesStats.set(s.key, s);
     }
     return s;
   };
-  const labelIds = (c: TrelloCard): string[] => {
-    const ids = c.idLabels.filter((id) => labelById.has(id));
+  const labelIds = (c: TrelloCard | undefined): string[] => {
+    const ids = c ? c.idLabels.filter((id) => labelById.has(id)) : [];
     return ids.length ? ids : [NO_LABEL];
   };
-  for (const c of active) for (const id of labelIds(c)) labelBucket(id).open++;
-  for (const { card } of completed) for (const id of card ? labelIds(card) : [NO_LABEL]) labelBucket(id).completed++;
-  const labels = [...labelStats.values()].sort(
-    (a, b) => b.open + b.completed - (a.open + a.completed) || a.name.localeCompare(b.name, 'tr'),
-  );
+  for (const c of active) {
+    for (const id of labelIds(c)) {
+      const s = seriesBucket(id);
+      s.active++;
+      s.byStage.set(c.idList, (s.byStage.get(c.idList) ?? 0) + 1);
+    }
+  }
+  for (const c of doneNow) for (const id of labelIds(c)) seriesBucket(id).done++;
+  for (const { card } of completed) for (const id of labelIds(card)) seriesBucket(id).completed++;
+  const series: SeriesStat[] = [...seriesStats.values()]
+    .map(({ byStage, ...s }) => {
+      const top = [...byStage.entries()].sort((a, b) => b[1] - a[1] || (order.get(b[0]) ?? 0) - (order.get(a[0]) ?? 0))[0];
+      const total = s.active + s.done;
+      return {
+        ...s,
+        progressPct: total ? Math.round((s.done / total) * 100) : 0,
+        topStage: top ? { name: stageName.get(top[0]) ?? listById.get(top[0])?.name ?? '', count: top[1] } : null,
+      };
+    })
+    .sort((a, b) => {
+      if (a.key === NO_LABEL) return 1; // "Serisiz" her zaman sonda
+      if (b.key === NO_LABEL) return -1;
+      return b.active + b.done - (a.active + a.done) || a.name.localeCompare(b.name, 'tr');
+    });
 
-  // --- Kişi bazlı iş yükü ---
+  // --- Kişi bazlı ---
   const memberStats = new Map<string, MemberStat>();
   const memberBucket = (id: string): MemberStat => {
     let s = memberStats.get(id);
     if (!s) {
-      s = { id, name: id === UNASSIGNED ? 'Atanmamış' : memberName(id), open: 0, overdue: 0, completed: 0 };
+      s = { id, name: id === UNASSIGNED ? 'Atanmamış' : memberName(id), active: 0, advanced: 0, completed: 0, stale: 0, overdue: 0 };
       memberStats.set(id, s);
     }
     return s;
   };
   const assignees = (c: TrelloCard | undefined): string[] => (c && c.idMembers.length ? c.idMembers : [UNASSIGNED]);
-  for (const c of active) for (const id of assignees(c)) memberBucket(id).open++;
-  for (const c of overdueCards) for (const id of assignees(c)) memberBucket(id).overdue++;
+  for (const c of active) for (const id of assignees(c)) memberBucket(id).active++;
+  for (const cardId of advancedIds) {
+    const c = cardById.get(cardId);
+    if (c) for (const id of assignees(c)) memberBucket(id).advanced++;
+  }
   for (const { card } of completed) for (const id of assignees(card)) memberBucket(id).completed++;
+  for (const c of staleCards) for (const id of assignees(c)) memberBucket(id).stale++;
+  for (const c of overdueCards) for (const id of assignees(c)) memberBucket(id).overdue++;
   const members = [...memberStats.values()].sort((a, b) => {
     if (a.id === UNASSIGNED) return 1; // "Atanmamış" her zaman sonda
     if (b.id === UNASSIGNED) return -1;
-    return b.open - a.open || b.completed - a.completed || a.name.localeCompare(b.name, 'tr');
+    return b.active - a.active || b.completed - a.completed || a.name.localeCompare(b.name, 'tr');
   });
 
   const total = active.length + doneNow.length;
@@ -275,32 +502,48 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     board: snap.board,
     period: { start: new Date(start).toISOString(), end: new Date(now).toISOString(), days: o.periodDays },
     doneListNames: snap.lists.filter((l) => doneListIds.has(l.id) && !l.closed).map((l) => l.name),
+    ignoredListNames: snap.lists.filter((l) => ignoredListIds.has(l.id) && !l.closed).map((l) => l.name),
+    excluded,
+    usesDue,
+    staleDays: o.staleDays,
+    historyDays: historyDaysFor(o.periodDays, o.staleDays),
     totals: {
       active: active.length,
       done: doneNow.length,
       progressPct: total ? Math.round((doneNow.length / total) * 100) : 0,
-      created,
+      created: createdIds.size,
       completed: completed.length,
       overdue: overdueCards.length,
       dueSoon: dueSoonCards.length,
       unassigned: active.filter((c) => c.idMembers.length === 0).length,
       stale: staleCards.length,
+      advanced: advancedIds.size,
+      returned: returned.length,
     },
-    lists,
-    labels,
+    stages,
+    series,
     members,
+    completed: completed.map((x) => x.ref),
+    stale: staleCards.map((c) => ref(c, { daysInStage: ageOf(c).days, daysInStageAtLeast: ageOf(c).atLeast })),
+    returned,
     overdue: overdueCards.map((c) => ref(c, { daysLate: Math.floor((now - time(c.due)) / DAY) })),
     dueSoon: dueSoonCards.map((c) => ref(c, { daysLeft: Math.floor((time(c.due) - now) / DAY) })),
-    completed: completed.map((x) => x.ref),
-    stale: staleCards.map((c) => ref(c, { idleDays: Math.floor((now - time(c.dateLastActivity)) / DAY) })),
   };
 }
 
-/** Birden çok panonun toplamı (raporun en üstündeki özet kutuları için). */
-export function sumTotals(stats: BoardStats[]): Totals {
+const SUM_KEYS = ['active', 'done', 'created', 'completed', 'overdue', 'dueSoon', 'unassigned', 'stale'] as const;
+const OPTIONAL_KEYS = ['advanced', 'returned'] as const;
+
+/**
+ * Birden çok panonun toplamı (raporun en üstündeki özet kutuları, arşivdeki önceki dönem).
+ * Eski arşiv kayıtlarında olmayan alanlar (advanced, returned) bir panoda bile eksikse toplamda da yoktur:
+ * eksik değeri sıfır saymak yanıltıcı değişim okları çizerdi.
+ */
+export function sumTotals(stats: Pick<BoardStats, 'totals'>[]): Totals {
   const t: Totals = { active: 0, done: 0, progressPct: 0, created: 0, completed: 0, overdue: 0, dueSoon: 0, unassigned: 0, stale: 0 };
-  for (const s of stats) {
-    for (const k of Object.keys(t) as (keyof Totals)[]) if (k !== 'progressPct') t[k] += s.totals[k];
+  for (const s of stats) for (const k of SUM_KEYS) t[k] += s.totals[k] ?? 0;
+  for (const k of OPTIONAL_KEYS) {
+    if (stats.length && stats.every((s) => typeof s.totals[k] === 'number')) t[k] = stats.reduce((acc, s) => acc + s.totals[k]!, 0);
   }
   const total = t.active + t.done;
   t.progressPct = total ? Math.round((t.done / total) * 100) : 0;

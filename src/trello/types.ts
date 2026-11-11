@@ -42,6 +42,10 @@ export interface TrelloCard {
   dateLastActivity: string;
   shortUrl: string;
   closed: boolean;
+  /** Şablon kart ("Bu kart bir şablondur"): raporda sayılmaz */
+  isTemplate?: boolean;
+  /** Kapak. size "full" olan, kimseye atanmamış kartlar liste içinde bölüm başlığı olarak kullanılır; sayılmaz. */
+  cover?: { color?: string | null; size?: string | null; idAttachment?: string | null } | null;
 }
 
 interface Ref {
@@ -49,7 +53,10 @@ interface Ref {
   name?: string;
 }
 
-/** Pano hareketi. Rapor yalnızca kart oluşturma ve liste değiştirme hareketlerini kullanır. */
+/**
+ * Pano hareketi. Rapor yalnızca kart oluşturma (createCard, şablondan/kopyalayarak copyCard, başka panodan
+ * moveCardToBoard, maddeden convertToCardFromCheckItem) ve liste değiştirme (updateCard) hareketlerini kullanır.
+ */
 export interface TrelloAction {
   id: string;
   type: string;
@@ -71,7 +78,7 @@ export interface BoardSnapshot {
   members: TrelloMember[];
   /** Açık listelerdeki kartlar + dönem içinde tamamlanıp sonradan arşivlenen kartlar */
   cards: TrelloCard[];
-  /** Dönem başından bu yana: createCard ve updateCard:idList */
+  /** Geçmiş penceresinin başından bu yana (dönemden uzun: aşamada bekleme süresi için) kart oluşturma ve liste değiştirme */
   actions: TrelloAction[];
   fetchedAt: string;
 }

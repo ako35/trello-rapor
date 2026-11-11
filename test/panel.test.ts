@@ -87,6 +87,7 @@ describe('panel ayarları', () => {
       reportTitle: 'Ekip Raporu',
       brandColor: '#0f766e',
       doneListNames: 'Bitti, Yayında',
+      ignoreListNames: 'Onaylanmış Seriler\nFikirler',
       dueSoonDays: '5',
       staleDays: '10',
       ...over,
@@ -100,6 +101,8 @@ describe('panel ayarları', () => {
     assert.deepEqual(errors, {});
     assert.deepEqual(value.recipients, ['a@ornek.com', 'b@ornek.com']);
     assert.deepEqual(value.doneListNames, ['Bitti', 'Yayında']);
+    assert.deepEqual(value.ignoreListNames, ['Onaylanmış Seriler', 'Fikirler']);
+    assert.deepEqual(parseSettingsForm(form({ ignoreListNames: '' }), base).value.ignoreListNames, [], 'rapor dışı liste boş bırakılabilir');
     assert.equal(value.weekday, 3);
     assert.equal(value.enabled, true);
     assert.deepEqual(value.boardIds, base.boardIds, 'pano seçimi bu formdan değişmez');
@@ -162,13 +165,13 @@ describe('zamanlanmış gönderim (panel ayarlarıyla)', () => {
     const trend = await repo.trend(8);
     assert.equal(trend.length, 2);
     assert.ok(trend[0]!.periodEnd < trend[1]!.periodEnd, 'eskiden yeniye');
-    assert.equal(trend[1]!.totals.completed, 5);
+    assert.equal(trend[1]!.totals.completed, 4);
 
     const [latest] = await repo.recentRuns(1);
     const detail = await repo.getRun(latest!.id);
     assert.equal(detail?.status, 'sent');
     assert.match(detail?.html ?? '', /<html lang="tr">/);
-    assert.deepEqual(detail?.boards.map((b) => b.boardName), ['Ürün Geliştirme']);
+    assert.deepEqual(detail?.boards.map((b) => b.boardName), ['Makale Üretim Panosu']);
     assert.equal(await repo.getRun(9999), null);
   });
 });

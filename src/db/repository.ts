@@ -208,7 +208,7 @@ export class Repository {
         id: Number(r.id),
         periodKey: r.period_key,
         periodEnd: iso(r.period_end),
-        totals: sumTotals(jsonValue<Totals[]>(r.totals).map((totals) => ({ totals }) as BoardStats)),
+        totals: sumTotals(jsonValue<Totals[]>(r.totals).map((totals) => ({ totals }))),
       }))
       .reverse();
   }

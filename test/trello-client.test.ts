@@ -112,7 +112,11 @@ describe('Trello istemcisi', () => {
 
     const actionCalls = f.calls.filter((c) => c.url.pathname.endsWith('/actions'));
     assert.equal(actionCalls.length, 2);
-    assert.equal(actionCalls[0]!.url.searchParams.get('filter'), 'createCard,updateCard:idList');
+    // Şablondan oluşturma (copyCard) ve başka panodan taşıma da "yeni kart" sayılır
+    assert.equal(actionCalls[0]!.url.searchParams.get('filter'), 'createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem,updateCard:idList');
+    const cardFields = f.calls.find((c) => c.url.pathname.endsWith('/cards'))!.url.searchParams.get('fields')!;
+    assert.match(cardFields, /isTemplate/);
+    assert.match(cardFields, /cover/);
     assert.equal(actionCalls[0]!.url.searchParams.get('since'), '2026-10-31T09:00:00.000Z');
     assert.equal(actionCalls[1]!.url.searchParams.get('before'), 'a999');
     assert.equal(snap.actions.length, 1003);

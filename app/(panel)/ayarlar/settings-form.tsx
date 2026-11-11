@@ -39,6 +39,7 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
     reportTitle: raw?.reportTitle ?? settings.reportTitle,
     brandColor: raw?.brandColor ?? settings.brandColor,
     doneListNames: raw?.doneListNames ?? settings.doneListNames.join(', '),
+    ignoreListNames: raw?.ignoreListNames ?? settings.ignoreListNames.join(', '),
     dueSoonDays: raw?.dueSoonDays ?? String(settings.dueSoonDays),
     staleDays: raw?.staleDays ?? String(settings.staleDays),
   };
@@ -126,15 +127,30 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
             </div>
           </Field>
           <div className="sm:col-span-2">
-            <Field id="doneListNames" label="Tamamlandı sayılan listeler" hint="Adı bu kelimelerden birini içeren listelerdeki kartlar bitmiş sayılır. Virgülle ayırın." error={errors.doneListNames}>
+            <Field
+              id="doneListNames"
+              label="Yayında sayılan listeler"
+              hint="Hattın sonu: adı bu kelimelerden birini içeren listeye taşınan makale yayına alınmış sayılır (örn. Yayında → “Makale Canlı Yayında”). Virgülle ayırın."
+              error={errors.doneListNames}
+            >
               <input id="doneListNames" name="doneListNames" defaultValue={v.doneListNames} className={field} {...invalid('doneListNames')} />
             </Field>
           </div>
-          <Field id="dueSoonDays" label="Yaklaşan teslim (gün)" hint="Teslimine bu kadar gün kalan kartlar listelenir." error={errors.dueSoonDays}>
-            <input id="dueSoonDays" name="dueSoonDays" type="number" min={1} max={90} defaultValue={v.dueSoonDays} className={field} {...invalid('dueSoonDays')} />
-          </Field>
-          <Field id="staleDays" label="Bekleyen iş (gün)" hint="Bu kadar gündür hareketsiz kartlar listelenir." error={errors.staleDays}>
+          <div className="sm:col-span-2">
+            <Field
+              id="ignoreListNames"
+              label="Rapor dışı listeler"
+              hint="Makale değil katalog tutan listeler (örn. Onaylanmış Seriler). Adı bu kelimelerden birini içeren listeler rapora hiç girmez. Boş bırakılabilir."
+              error={errors.ignoreListNames}
+            >
+              <input id="ignoreListNames" name="ignoreListNames" defaultValue={v.ignoreListNames} className={field} {...invalid('ignoreListNames')} />
+            </Field>
+          </div>
+          <Field id="staleDays" label="Aşamada bekleme sınırı (gün)" hint="Bu kadar gün ya da daha uzun süredir aynı listede duran makaleler “bekleyen” olarak listelenir." error={errors.staleDays}>
             <input id="staleDays" name="staleDays" type="number" min={1} max={365} defaultValue={v.staleDays} className={field} {...invalid('staleDays')} />
+          </Field>
+          <Field id="dueSoonDays" label="Yaklaşan teslim (gün)" hint="Yalnızca kartlarda teslim tarihi kullanılıyorsa: teslimine bu kadar gün kalanlar listelenir." error={errors.dueSoonDays}>
+            <input id="dueSoonDays" name="dueSoonDays" type="number" min={1} max={90} defaultValue={v.dueSoonDays} className={field} {...invalid('dueSoonDays')} />
           </Field>
         </div>
       </Card>

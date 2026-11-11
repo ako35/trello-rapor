@@ -5,12 +5,12 @@ import { useEffect, useRef, useState } from 'react';
 export interface TrendPointView {
   label: string;
   completed: number;
-  overdue: number;
+  advanced: number;
 }
 
 const SERIES = [
-  { key: 'completed', name: 'Tamamlanan', color: 'var(--color-series-1)' },
-  { key: 'overdue', name: 'Geciken', color: 'var(--color-series-2)' },
+  { key: 'completed', name: 'Yayına alınan', color: 'var(--color-series-1)' },
+  { key: 'advanced', name: 'Aşama ilerleyen', color: 'var(--color-series-2)' },
 ] as const;
 
 const HEIGHT = 220;
@@ -30,7 +30,7 @@ function columnPath(x: number, w: number, top: number, base: number): string {
   return `M${x},${base} V${top + r} Q${x},${top} ${x + r},${top} H${x + w - r} Q${x + w},${top} ${x + w},${top + r} V${base} Z`;
 }
 
-/** Son raporlarda tamamlanan ve geciken iş sayısı: gruplanmış sütun grafiği + üzerine gelince ayrıntı + tablo görünümü. */
+/** Son raporlarda yayına alınan ve aşama ilerleyen makale sayısı: gruplanmış sütun grafiği + üzerine gelince ayrıntı + tablo görünümü. */
 export function TrendChart({ points }: { points: TrendPointView[] }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -44,7 +44,7 @@ export function TrendChart({ points }: { points: TrendPointView[] }) {
     return () => ro.disconnect();
   }, []);
 
-  const max = Math.max(1, ...points.flatMap((p) => [p.completed, p.overdue]));
+  const max = Math.max(1, ...points.flatMap((p) => [p.completed, p.advanced]));
   const step = Math.max(1, niceStep(max / 4));
   const top = Math.ceil(max / step) * step;
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
@@ -71,7 +71,7 @@ export function TrendChart({ points }: { points: TrendPointView[] }) {
       </div>
 
       <div ref={box} className="relative">
-        <svg width={width} height={HEIGHT} role="img" aria-label={`Son ${points.length} rapordaki tamamlanan ve geciken iş sayıları`} className="block max-w-full overflow-visible">
+        <svg width={width} height={HEIGHT} role="img" aria-label={`Son ${points.length} rapordaki yayına alınan ve aşama ilerleyen makale sayıları`} className="block max-w-full overflow-visible">
           {ticks.map((t) => (
             <g key={t}>
               <line x1={PAD.left} x2={width - PAD.right} y1={y(t)} y2={y(t)} stroke="var(--color-line)" strokeWidth={1} shapeRendering="crispEdges" />
@@ -83,13 +83,13 @@ export function TrendChart({ points }: { points: TrendPointView[] }) {
 
           {points.map((p, i) => {
             const x0 = groupX(i);
-            const values = [p.completed, p.overdue];
+            const values = [p.completed, p.advanced];
             return (
               <g
                 key={i}
                 tabIndex={0}
                 role="listitem"
-                aria-label={`${p.label}: ${p.completed} tamamlanan, ${p.overdue} geciken`}
+                aria-label={`${p.label}: ${p.completed} yayına alınan, ${p.advanced} aşama ilerleyen`}
                 onMouseEnter={() => setActive(i)}
                 onMouseLeave={() => setActive(null)}
                 onFocus={() => setActive(i)}
@@ -144,8 +144,8 @@ export function TrendChart({ points }: { points: TrendPointView[] }) {
             <thead>
               <tr className="text-xs text-faint">
                 <th className="py-1 pr-4 font-medium">Rapor</th>
-                <th className="py-1 pr-4 font-medium">Tamamlanan</th>
-                <th className="py-1 font-medium">Geciken</th>
+                <th className="py-1 pr-4 font-medium">Yayına alınan</th>
+                <th className="py-1 font-medium">Aşama ilerleyen</th>
               </tr>
             </thead>
             <tbody>
@@ -153,7 +153,7 @@ export function TrendChart({ points }: { points: TrendPointView[] }) {
                 <tr key={i} className="border-t border-line">
                   <td className="py-1 pr-4">{p.label}</td>
                   <td className="py-1 pr-4">{p.completed}</td>
-                  <td className="py-1">{p.overdue}</td>
+                  <td className="py-1">{p.advanced}</td>
                 </tr>
               ))}
             </tbody>

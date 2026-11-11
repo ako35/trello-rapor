@@ -70,7 +70,7 @@ export default async function ArchivedReportPage({ params }: { params: Promise<{
                   <li key={b.boardId}>
                     <p className="font-medium break-words">{b.boardName}</p>
                     <p className="text-xs text-muted tabular-nums">
-                      {b.totals.completed} tamamlandı · {b.totals.overdue} gecikmede · %{b.totals.progressPct} ilerleme
+                      {b.totals.completed} yayına alındı · {b.totals.advanced ?? 0} aşama ilerledi · %{b.totals.progressPct} yayında
                     </p>
                   </li>
                 ))}

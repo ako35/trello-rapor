@@ -1,6 +1,6 @@
 # Trello Rapor
 
-Trello panolarındaki işleri okuyup tamamlanan, geciken ve kişi/etiket bazlı istatistikleri içeren bir HTML raporu üretir. Raporu seçilen gün e-postayla gönderir, Neon'da arşivler ve önceki dönemle karşılaştırır ("geçen haftaya göre ▲3"). Hangi panoların raporlanacağı, gönderim takvimi ve alıcılar **yönetim panelinden** ayarlanır.
+Makale üretim panosunu (transkriptten canlı yayına kadar listeler) okuyup bir HTML raporu üretir: bu dönem yayına alınan, aşama ilerleyen ve revizyona dönen makaleler, aşamalardaki birikme ve bekleme, seri ve kişi bazında durum. Raporu seçilen gün e-postayla gönderir, Neon'da arşivler ve önceki dönemle karşılaştırır ("geçen haftaya göre ▲3"). Hangi panoların raporlanacağı, gönderim takvimi ve alıcılar **yönetim panelinden** ayarlanır.
 
 Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
@@ -12,17 +12,25 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 ## Raporda neler var?
 
+Pano bir **üretim hattı** olarak okunur: listeler soldan sağa aşamalardır, "yayında" listesi (örn. *Makale Canlı Yayında*) hattın sonudur, etiketler serileri gösterir.
+
 | Bölüm | Nasıl hesaplanır |
 |---|---|
-| Bu dönem tamamlanan | Dönem içinde "tamamlandı" listesine taşınan kartlar. Sonradan geri açılanlar sayılmaz; tamamlanıp arşivlenenler sayılır. |
-| Yeni açılan kart | Dönem içinde oluşturulan kartlar |
-| Geciken görevler | Tamamlanmamış listelerde olup teslim tarihi geçmiş, teslimi işaretlenmemiş kartlar |
-| Yaklaşan teslimler | Teslimine "yaklaşan teslim" süresi kadar ya da daha az gün kalan açık kartlar |
-| Bekleyen işler | "Bekleyen iş" süresi kadar gündür hiç hareket görmemiş açık kartlar |
-| Genel ilerleme | Tamamlanan listelerdeki kartlar / panodaki tüm açık kartlar |
-| Listelere / etiketlere göre | Her listedeki ve her etiketteki (Ar-Ge, Destek, Yazılım…) kart sayısı |
-| Kişi bazlı iş yükü | Kişi başına açık, geciken ve dönemde biten kart; atanmamış işler ayrı satırda |
+| Yayına alınan makale | Dönem içinde "yayında" listesine taşınan kartlar. Sonradan yayından geri çekilenler sayılmaz; yayına alınıp arşivlenenler sayılır. |
+| Aşama ilerleyen makale | Dönem içinde en az bir kez sağdaki bir listeye taşınan kartlar (aşama atlasa da bir kez sayılır) |
+| Revizyona dönen | Dönem içinde soldaki bir listeye geri taşınan kartlar; nereden nereye gönderildikleriyle listelenir |
+| Uzun süredir aynı aşamada | "Aşamada bekleme sınırı" (varsayılan 14 gün) kadar ya da daha uzun süredir aynı listede duran makaleler; yayına en yakın aşamadakiler önce. Süre, kartın o listeye girdiği andan hesaplanır (son 90 günün hareketlerinden; daha eskiyse "90+ gün"). |
+| Yayın hattı | Her aşamadaki makale sayısı, dönemde giren / çıkan, aşamada bekleme ortancası ve sınırı aşanlar. En kalabalık ve en uzun bekleyen aşama ayrıca belirtilir. |
+| Seriler | Her etiket için yayındaki ve hattaki makale, yayındaki payı, bu dönem yayına alınan ve hattaki makalelerin en çok biriktiği aşama |
+| Kişi bazında | Kişi başına hattaki, dönemde ilerleyen, yayına alınan ve bekleyen makale; atanmamışlar ayrı satırda |
+| Teslim tarihleri | Yalnızca kartlarda teslim tarihi kullanılıyorsa: teslimi geçenler ve yaklaşanlar |
 | Değişim okları | Önceki rapora göre fark. İyileşme yeşil, kötüleşme kırmızı gösterilir. |
+
+**Sayılmayanlar:**
+- **Rapor dışı listeler** (varsayılan: *Onaylanmış Seriler*): makale değil seri kataloğu tutan listeler. Rapor ayarlarından değiştirilebilir.
+- **Şablon kartlar** ("Bu kart bir şablondur") ve **bölüm başlığı kartları** (tam boy renkli kapaklı, kimseye atanmamış kartlar; örn. listedeki "FIKIH" başlığı).
+
+Şablondan oluşturulan kartlar da "yeni eklenen" sayılır.
 
 **Dönem:** Haftalık raporda son 7 gün, aylık raporda geçen ayın aynı gününden bugüne kadar (28–31 gün).
 
@@ -33,7 +41,7 @@ npm install
 npm run demo
 ```
 
-Örnek bir panoyla rapor üretir ve `reports/` klasörüne yazar. Paneli denemek için `.env` dosyasına yalnızca `ADMIN_PASSWORD` yazıp `npm run dev` çalıştırın, ardından http://localhost:3000 adresini açın. Önizleme sayfasındaki **Örnek veri** sekmesi de hesap gerektirmez.
+Örnek bir makale panosuyla rapor üretir ve `reports/` klasörüne yazar. Paneli denemek için `.env` dosyasına yalnızca `ADMIN_PASSWORD` yazıp `npm run dev` çalıştırın, ardından http://localhost:3000 adresini açın. Önizleme sayfasındaki **Örnek veri** sekmesi de hesap gerektirmez.
 
 ## Kurulum
 
@@ -49,7 +57,7 @@ cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 5. **Kontrol:** `npm run check` çalıştırın. Komut hiçbir şey göndermez; bütün kurulumu denetleyip eksikleri, ne yapılması gerektiğiyle birlikte listeler.
 6. `npm run dev` ile paneli açın. Sonra:
    - **Panolar** sayfasında raporlanacak panoları işaretleyin.
-   - **Rapor ayarları** sayfasında takvimi ve alıcıları girin.
+   - **Rapor ayarları** sayfasında takvimi ve alıcıları girin; "Yayında sayılan listeler" ve "Rapor dışı listeler" alanlarının panonuzla eşleştiğini kontrol edin (varsayılanlar: *Yayında* ve *Onaylanmış Seriler*).
    - **Önizleme** sayfasında raporu kontrol edin, önce **Test e-postası** ile kendinize gönderin, sonra **Şimdi gönder** ile ilk raporu gönderin.
 
 ## Kurulum kontrolü
@@ -60,7 +68,7 @@ cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 |---|---|
 | Panel ve güvenlik | Panel şifresinin uzunluğu, `CRON_SECRET` biçimi |
 | Veritabanı | Neon bağlantısı ve son rapor kaydı |
-| Trello | Anahtarın geçerliliği. Her seçili pano için: liste ve kart sayıları, "tamamlandı" listesinin bulunup bulunmadığı (bulunamazsa panodaki liste adlarını gösterir), teslim tarihi kullanımı, atanmamış iş oranı |
+| Trello | Anahtarın geçerliliği. Her seçili pano için: aşama ve makale sayıları, dönemde yayına alınan / ilerleyen / geri gönderilen, "yayında" listesinin bulunup bulunmadığı (bulunamazsa panodaki liste adlarını gösterir), rapor dışı listeler, sayılmayan şablon ve başlık kartları, atanmamış makale oranı |
 | E-posta | Alıcılar, gönderen adres (gmail.com gibi ücretsiz adresler kullanılamaz), Resend'de alan adının doğrulanma durumu, DKIM ve DMARC kayıtları, raporun boyutu (Gmail 102 KB üstünü kırpar) |
 | Zamanlama | Otomatik gönderim açık mı, sıradaki gönderim günü |
 

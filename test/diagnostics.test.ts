@@ -33,7 +33,11 @@ describe('kurulum kontrolü', () => {
       now: NOW,
     });
     assert.deepEqual(checks.filter((c) => c.status === 'fail').map((c) => c.title), []);
-    assert.match(find(checks, 'Pano: Ürün Geliştirme').detail, /Tamamlandı sayılan: Tamamlandı/);
+    const board = find(checks, 'Pano: Makale Üretim Panosu').detail;
+    assert.match(board, /Yayında sayılan: Makale Canlı Yayında\./);
+    assert.match(board, /4 kart yayına alındı, 13 kart aşama ilerledi, 3 kart geri gönderildi/);
+    assert.match(board, /Rapor dışı: Onaylanmış Seriler\./);
+    assert.match(board, /Sayılmayan: 1 şablon, 2 bölüm başlığı kartı\./);
     assert.match(find(checks, 'Rapor boyutu').detail, /KB/);
     assert.match(find(checks, 'Gönderen alan adı').detail, /doğrulanmış/);
     assert.match(find(checks, 'DMARC').detail, /p=none/);
@@ -81,7 +85,7 @@ describe('kurulum kontrolü', () => {
     assert.equal(find(checks, 'Neon bağlantısı').status, 'warn');
   });
 
-  it('"tamamlandı" listesi bulunamayan panoyu, listelerini sayarak uyarır', async () => {
+  it('"yayında" listesi bulunamayan panoyu, listelerini sayarak uyarır', async () => {
     const checks = await runDiagnostics(sendConfig({ DONE_LIST_NAMES: 'Kapandı' }), {
       env: GOOD_ENV,
       client: fakeTrello(() => NOW),
@@ -89,9 +93,10 @@ describe('kurulum kontrolü', () => {
       dns: dnsWith({}),
       now: NOW,
     });
-    const board = find(checks, 'Pano: Ürün Geliştirme');
+    const board = find(checks, 'Pano: Makale Üretim Panosu');
     assert.equal(board.status, 'warn');
-    assert.match(board.detail, /Yapılacaklar, Devam Eden, İncelemede, Tamamlandı/);
+    assert.match(board.detail, /Makale İç Onay, Görsel Ekleme, .*, Makale Canlı Yayında/);
+    assert.match(board.detail, /"Yayında sayılan listeler"/);
   });
 
   it('gönderen alan adını ve kurumsal alan adını çıkarır', () => {

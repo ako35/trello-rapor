@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS board_stats (
   run_id      BIGINT         NOT NULL REFERENCES report_runs (id) ON DELETE CASCADE,
   board_id    VARCHAR(64)    NOT NULL,                  -- Trello'nun kalıcı pano kimliği
   board_name  TEXT           NOT NULL,
-  totals      JSONB          NOT NULL,                  -- özet sayılar (tamamlanan, geciken, ilerleme...)
+  totals      JSONB          NOT NULL,                  -- özet sayılar (yayına alınan, ilerleyen, bekleyen...)
   stats       JSONB          NOT NULL,                  -- tüm ayrıntı (listeler, etiketler, kişiler, kartlar)
   PRIMARY KEY (run_id, board_id)
 );

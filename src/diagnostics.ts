@@ -1,7 +1,7 @@
 import { resolveCname, resolveTxt } from 'node:dns/promises';
 import type { Config, Env } from './config.ts';
 import type { Repository } from './db/repository.ts';
-import { analyze, makeDoneMatcher, type BoardStats } from './report/analyze.ts';
+import { analyze, analyzeOptions, snapshotOptions, type BoardStats } from './report/analyze.ts';
 import { renderWithinBudget } from './report/html.ts';
 import { describeSchedule, periodDaysFor, upcomingSends } from './schedule.ts';
 import { createTrelloClient, type FetchLike, type TrelloClient } from './trello/client.ts';
@@ -36,7 +36,6 @@ export interface DiagnosticsDeps {
   now?: Date;
 }
 
-const DAY = 86_400_000;
 const GMAIL_CLIP_BYTES = 102_000;
 const FREE_MAIL = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'yandex.com', 'yandex.com.tr', 'proton.me', 'protonmail.com', 'aol.com']);
 const SECOND_LEVEL = new Set(['com', 'net', 'org', 'gov', 'edu', 'gen', 'bel', 'k12', 'av', 'dr', 'co', 'ac']);
@@ -109,19 +108,20 @@ async function databaseChecks(config: Config, deps: DiagnosticsDeps): Promise<Ch
 function boardCheck(s: BoardStats, listNames: string[]): Check {
   const t = s.totals;
   const notes = [
-    `${s.lists.length} liste, ${t.active} açık kart, ${t.done} kart tamamlanan listelerde.`,
-    `Son ${s.period.days} günde ${t.completed} tamamlandı, ${t.created} yeni kart, ${t.overdue} gecikmede.`,
+    `${s.stages.filter((x) => !x.done).length} aşama, hatta ${t.active} kart, yayında ${t.done} kart.`,
+    `Son ${s.period.days} günde ${t.completed} kart yayına alındı, ${t.advanced ?? 0} kart aşama ilerledi, ${t.returned ?? 0} kart geri gönderildi, ${t.created} yeni kart eklendi.`,
   ];
   let status: CheckStatus = 'ok';
   if (!s.doneListNames.length) {
     status = 'warn';
-    notes.push(`Hiçbir liste "tamamlandı" olarak eşleşmedi. Bu panodaki listeler: ${listNames.join(', ') || '—'}. Uygun olanı Rapor ayarları → "Tamamlandı sayılan listeler"e ekleyin.`);
+    notes.push(`Hiçbir liste "yayında/tamamlandı" olarak eşleşmedi. Bu panodaki listeler: ${listNames.join(', ') || '—'}. Hattın son listesini Rapor ayarları → "Yayında sayılan listeler"e ekleyin.`);
   } else {
-    notes.push(`Tamamlandı sayılan: ${s.doneListNames.join(', ')}.`);
+    notes.push(`Yayında sayılan: ${s.doneListNames.join(', ')}.`);
   }
-  const withDue = s.overdue.length + s.dueSoon.length;
-  if (t.active > 0 && withDue === 0) notes.push('Teslim tarihi yakın ya da geçmiş açık kart yok; geciken/yaklaşan bölümleri boş kalabilir.');
-  if (t.active > 4 && t.unassigned / t.active > 0.5) notes.push(`Açık kartların %${Math.round((t.unassigned / t.active) * 100)}'i kimseye atanmamış; kişi bazlı iş yükü eksik görünür.`);
+  if (s.ignoredListNames.length) notes.push(`Rapor dışı: ${s.ignoredListNames.join(', ')}.`);
+  const skipped = [s.excluded.templates && `${s.excluded.templates} şablon`, s.excluded.separators && `${s.excluded.separators} bölüm başlığı kartı`].filter(Boolean);
+  if (skipped.length) notes.push(`Sayılmayan: ${skipped.join(', ')}.`);
+  if (t.active > 4 && t.unassigned / t.active > 0.5) notes.push(`Hattaki kartların %${Math.round((t.unassigned / t.active) * 100)}'i kimseye atanmamış; kişi bazlı tablo eksik görünür.`);
   return { group: 'Trello', title: `Pano: ${s.board.name}`, status, detail: notes.join(' ') };
 }
 
@@ -143,13 +143,12 @@ async function trelloChecks(config: Config, deps: DiagnosticsDeps, now: Date): P
   }
 
   const days = periodDaysFor(config, now);
-  const since = new Date(now.getTime() - days * DAY);
-  const isDone = makeDoneMatcher(config.doneListNames);
+  const opts = analyzeOptions(config, now, days);
   const stats: BoardStats[] = [];
   for (const id of config.boardIds) {
     try {
-      const snap = await client.fetchSnapshot(id, { since, wantsMissingCard: (a) => a.type === 'updateCard' && isDone(a.data.listAfter?.name ?? '') });
-      const s = analyze(snap, { now, periodDays: days, dueSoonDays: config.dueSoonDays, staleDays: config.staleDays, doneListNames: config.doneListNames });
+      const snap = await client.fetchSnapshot(id, snapshotOptions(opts));
+      const s = analyze(snap, opts);
       stats.push(s);
       out.push(boardCheck(s, snap.lists.filter((l) => !l.closed).map((l) => l.name)));
     } catch (err) {

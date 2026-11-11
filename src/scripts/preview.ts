@@ -20,11 +20,11 @@ try {
   const config = applySettings(env, db ? await db.repo.getSettings() : null);
   const result = await runReport({ config, demo, repo: db?.repo });
   const t = result.stats.reduce(
-    (acc, s) => ({ completed: acc.completed + s.totals.completed, overdue: acc.overdue + s.totals.overdue }),
-    { completed: 0, overdue: 0 },
+    (acc, s) => ({ completed: acc.completed + s.totals.completed, advanced: acc.advanced + (s.totals.advanced ?? 0), stale: acc.stale + s.totals.stale }),
+    { completed: 0, advanced: 0, stale: 0 },
   );
   console.log(`\nKonu: ${result.subject}`);
-  console.log(`Tamamlanan: ${t.completed} · Geciken: ${t.overdue} · Önceki dönemle karşılaştırma: ${result.compared ? 'var' : 'yok'}`);
+  console.log(`Yayına alınan: ${t.completed} · Aşama ilerleyen: ${t.advanced} · Uzun bekleyen: ${t.stale} · Önceki dönemle karşılaştırma: ${result.compared ? 'var' : 'yok'}`);
   console.log(`Tarayıcıda açın: ${result.htmlPath}`);
 } catch (err) {
   log.error('Rapor oluşturulamadı', err);

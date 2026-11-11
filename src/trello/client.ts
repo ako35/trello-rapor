@@ -37,7 +37,7 @@ export interface BoardSummary {
 }
 
 export interface SnapshotOptions {
-  /** Dönem başı: hareketler bu tarihten itibaren çekilir. */
+  /** Hareketler bu tarihten itibaren çekilir (dönemden uzun bir geçmiş: aşamada bekleme süresi için). */
   since: Date;
   /**
    * Açık listelerde bulunmayan (arşivlenmiş) kartlardan hangilerinin ayrıca çekileceği.
@@ -48,9 +48,11 @@ export interface SnapshotOptions {
 
 const BASE = 'https://api.trello.com/1';
 /** `dueComplete` Trello'nun fields listesinde belgelenmiyor; `badges.dueComplete` yedek olarak okunur. */
-const CARD_FIELDS = 'name,idList,idLabels,idMembers,due,dueComplete,badges,dateLastActivity,shortUrl,closed';
+const CARD_FIELDS = 'name,idList,idLabels,idMembers,due,dueComplete,badges,dateLastActivity,shortUrl,closed,isTemplate,cover';
 /** Trello `dueComplete`'i reddederse (400) kullanılan yedek: aynı bilgi `badges.dueComplete`'ten okunur. */
-const SAFE_CARD_FIELDS = 'name,idList,idLabels,idMembers,due,badges,dateLastActivity,shortUrl,closed';
+const SAFE_CARD_FIELDS = 'name,idList,idLabels,idMembers,due,badges,dateLastActivity,shortUrl,closed,isTemplate,cover';
+/** Kart oluşturma (şablondan ya da kopyalayarak, başka panodan taşıyarak, maddeden çevirerek) ve liste değiştirme */
+const ACTION_FILTER = 'createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem,updateCard:idList';
 const ACTION_PAGE = 1000; // Trello'nun tek seferde döndürdüğü en fazla hareket
 const MAX_ACTION_PAGES = 20;
 const MISSING_CARD_LIMIT = 300;
@@ -148,7 +150,7 @@ export function createTrelloClient(opts: TrelloClientOptions) {
     let before: string | undefined;
     for (let page = 0; page < MAX_ACTION_PAGES; page++) {
       const batch = await get<TrelloAction[]>(`${board(boardId)}/actions`, {
-        filter: 'createCard,updateCard:idList',
+        filter: ACTION_FILTER,
         since: since.toISOString(),
         before,
         limit: ACTION_PAGE,

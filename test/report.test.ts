@@ -6,11 +6,13 @@ import { after, before, describe, it } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from '../src/demo/fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
-import { analyze } from '../src/report/analyze.ts';
-import { changeBadge, compareLabel, esc, renderReport, textOn } from '../src/report/html.ts';
+import { analyze, analyzeOptions } from '../src/report/analyze.ts';
+import { changeBadge, compareLabel, daysText, esc, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 
 const NOW = new Date('2026-11-07T09:00:00Z');
+/** Varsayılan ayarlarla (Yayında = hattın sonu, Onaylanmış Seriler rapor dışı) örnek panonun analizi */
+const demoStats = (snap = demoSnapshot(NOW)) => [analyze(snap, analyzeOptions(loadConfig({}), NOW, 7))];
 
 describe('ayarlar', () => {
   it('varsayılanları uygular', () => {
@@ -22,6 +24,8 @@ describe('ayarlar', () => {
     assert.equal(c.timezone, 'Europe/Istanbul');
     assert.deepEqual(c.boardIds, []);
     assert.ok(c.doneListNames.includes('Tamamlandı'));
+    assert.ok(c.doneListNames.includes('Yayında'));
+    assert.deepEqual(c.ignoreListNames, ['Onaylanmış Seriler']);
   });
 
   it('hatalı değerleri anlaşılır biçimde reddeder', () => {
@@ -44,18 +48,37 @@ describe('HTML rapor', () => {
   const meta = { title: 'Haftalık Trello Raporu', brandColor: '#1F4ED8', timezone: 'Europe/Istanbul', generatedAt: NOW };
 
   it('konu satırında dönem ve özet sayılar bulunur', () => {
-    const r = renderReport([analyze(demoSnapshot(NOW), { now: NOW, periodDays: 7, dueSoonDays: 7, staleDays: 14, doneListNames: ['Tamamlandı'] })], meta);
-    assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 5 tamamlandı, 3 gecikmede');
+    const r = renderReport(demoStats(), meta);
+    assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 yayına alındı, 13 aşama ilerledi');
     assert.match(r.html, /<html lang="tr">/);
-    assert.match(r.text, /Geciken görev: 3/);
+    assert.match(r.text, /Yayına alınan makale: 4/);
+    assert.match(r.text, /- Uzman Onayı: 4 \(bu dönem \+1 \/ -2, ortanca 35 gün\)/);
+  });
+
+  it('yayın hattını, serileri, kişileri ve makale listelerini gösterir; teslim tarihi yoksa geciken bölümü yok', () => {
+    const html = renderReport(demoStats(), meta).html;
+    for (const part of ['Yayın hattı', 'Seriler', 'Kişi bazında', 'Bu dönem yayına alınanlar (4)', 'Revizyona dönenler (3)', 'Uzun süredir aynı aşamada (12)']) {
+      assert.ok(html.includes(part), part);
+    }
+    assert.match(html, /✓ Makale Canlı Yayında/);
+    assert.match(html, /1 yayından geri çekildi/);
+    assert.match(html, /En kalabalık aşama: <strong[^>]*>Makaleye Başlananlar<\/strong> \(8\)/);
+    assert.match(html, /En uzun bekleyen: <strong[^>]*>Uzman Onayı<\/strong> \(ortanca 35 gün\)/);
+    assert.match(html, /Makale İç Onay → Makale Revize/);
+    assert.match(html, /90\+ gün/);
+    assert.match(html, /Rapor dışı listeler: Onaylanmış Seriler\./);
+    assert.match(html, /Sayılmayan: 1 şablon, 2 bölüm başlığı kartı\./);
+    assert.ok(!html.includes('Teslim tarihi geçenler') && !html.includes('Yaklaşan teslimler'));
+    assert.ok(!html.includes('ONAYLANMIŞ') && !html.includes('ŞABLON'), 'katalog ve şablon kartları listelenmez');
   });
 
   it('kart adlarındaki HTML\'i etkisizleştirir, güvensiz bağlantıyı kullanmaz', () => {
     const snap = demoSnapshot(NOW);
-    snap.cards[0]!.name = '<img src=x onerror=alert(1)>';
-    snap.cards[0]!.shortUrl = 'javascript:alert(1)';
+    const published = snap.cards.find((c) => c.name === 'Fıkıh 12')!;
+    published.name = '<img src=x onerror=alert(1)>';
+    published.shortUrl = 'javascript:alert(1)';
     snap.board.name = 'Pano "A" & <B>';
-    const html = renderReport([analyze(snap, { now: NOW, periodDays: 7, dueSoonDays: 7, staleDays: 14, doneListNames: ['Tamamlandı'] })], meta).html;
+    const html = renderReport(demoStats(snap), meta).html;
     assert.ok(!html.includes('<img src=x'));
     assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
     assert.ok(!html.includes('javascript:'));
@@ -63,18 +86,30 @@ describe('HTML rapor', () => {
   });
 
   it('önceki dönem varsa değişim oklarını iyi/kötü rengine göre çizer', () => {
-    const stats = [analyze(demoSnapshot(NOW), { now: NOW, periodDays: 7, dueSoonDays: 7, staleDays: 14, doneListNames: ['Tamamlandı'] })];
-    const prev = { active: 15, done: 4, progressPct: 21, created: 6, completed: 3, overdue: 5, dueSoon: 4, unassigned: 3, stale: 3 };
+    const stats = demoStats();
+    const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 14, advanced: 13, returned: 5 };
     const r = renderReport(stats, { ...meta, previous: prev, periodDays: 7 });
-    assert.match(r.html, /color:#067647[^>]*>▲ 2</); // tamamlanan 3 -> 5: yeşil artış
-    assert.match(r.html, /color:#067647[^>]*>▼ 2</); // geciken 5 -> 3: yeşil düşüş
-    assert.match(r.html, /▲ 9 puan/); // ilerleme %21 -> %30
-    assert.match(r.html, /= değişmedi/); // yeni açılan 6 -> 6
+    assert.match(r.html, /color:#067647[^>]*>▲ 2</); // yayına alınan 2 -> 4: yeşil artış
+    assert.match(r.html, /color:#067647[^>]*>▼ 2</); // bekleyen 14 -> 12: yeşil düşüş
+    assert.match(r.html, /color:#5B6576[^>]*>▼ 2</); // revizyona dönen 5 -> 3: nötr
+    assert.match(r.html, /= değişmedi/); // aşama ilerleyen 13 -> 13
     assert.match(r.html, /Oklar geçen haftaya göre değişimi gösterir/);
-    assert.match(r.text, /Bu dönem tamamlanan: 5 \(önceki dönem: 3\)/);
+    assert.match(r.text, /Yayına alınan makale: 4 \(önceki dönem: 2\)/);
 
     const without = renderReport(stats, meta).html;
     assert.ok(!without.includes('▲') && !without.includes('Oklar'));
+  });
+
+  it('eski arşiv kaydıyla karşılaştırırken kayıtta olmayan sayıya ok çizmez', () => {
+    const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 14 };
+    const html = renderReport(demoStats(), { ...meta, previous: prev, periodDays: 7 }).html;
+    assert.equal(html.match(/[▲▼] \d/g)?.length, 2, 'yalnızca yayına alınan ve bekleyen');
+    assert.ok(!html.includes('= değişmedi'));
+  });
+
+  it('bekleme süresini "90+ gün" biçiminde yazar', () => {
+    assert.equal(daysText(12), '12 gün');
+    assert.equal(daysText(90, true), '90+ gün');
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {
@@ -111,7 +146,7 @@ describe('çalıştırma akışı', () => {
     assert.equal(mailer.sent.length, 0);
     assert.ok(r.htmlPath!.endsWith(`rapor-${fileStamp(NOW, 'Europe/Istanbul')}-ornek.html`));
     const saved = JSON.parse(await readFile(r.jsonPath!, 'utf8'));
-    assert.equal(saved.stats[0].totals.completed, 5);
+    assert.equal(saved.stats[0].totals.completed, 4);
     assert.equal(r.periodKey, '2026-11-07~7g');
   });
 
@@ -123,8 +158,8 @@ describe('çalıştırma akışı', () => {
     assert.equal(r.messageId, 'msg_1');
     assert.equal(r.htmlPath, undefined);
     assert.deepEqual(mailer.sent[0]!.to, ['ekip@ornek.com']);
-    assert.match(mailer.sent[0]!.html, /Geciken görevler/);
-    assert.match(mailer.sent[0]!.text, /Genel ilerleme: %30/);
+    assert.match(mailer.sent[0]!.html, /Yayın hattı/);
+    assert.match(mailer.sent[0]!.text, /Aşama ilerleyen makale: 13/);
   });
 
   it('e-posta ayarı eksikse Trello\'yu sorgulamadan durur', async () => {

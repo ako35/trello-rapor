@@ -49,7 +49,7 @@ describe('farklı pano türleri', () => {
     assert.deepEqual(s.members, []);
     const html = renderReport([s], META).html;
     assert.match(html, /Panoda açık liste yok/);
-    assert.match(html, /Geciken görev yok/);
+    assert.match(html, /Bu dönemde yayına alınan makale yok/);
   });
 
   it('"tamamlandı" listesi olmayan pano: tamamlanan sıfır ve raporda uyarı', () => {
@@ -58,7 +58,8 @@ describe('farklı pano türleri', () => {
     const s = analyze(board({ lists: [todo, doing], cards: [card('c1', 'l1'), card('c2', 'l2')], actions: [move('a1', 'c1', doing, todo, 1)] }), OPTS);
     assert.equal(s.totals.completed, 0);
     assert.equal(s.totals.active, 2);
-    assert.match(renderReport([s], META).html, /hiçbir liste &quot;tamamlandı&quot; olarak eşleşmedi|hiçbir liste "tamamlandı" olarak eşleşmedi/);
+    assert.match(renderReport([s], META).html, /hiçbir liste "yayında\/tamamlandı" olarak eşleşmedi/);
+    assert.equal(s.totals.returned, 1, 'Sprint → Backlog geri gidiş');
   });
 
   it('İngilizce ve emojili liste adlarını tanır', () => {
@@ -69,7 +70,7 @@ describe('farklı pano türleri', () => {
     assert.deepEqual(s.doneListNames, ['✅ DONE (Q4)']);
   });
 
-  it('adsız ve silinmiş etiketler: renk adıyla ya da "Etiketsiz" olarak sayılır', () => {
+  it('adsız ve silinmiş etiketler: renk adıyla ya da "Serisiz" olarak sayılır', () => {
     const l = list('l1', 'Yapılacak', 1);
     const s = analyze(
       board({
@@ -82,7 +83,7 @@ describe('farklı pano türleri', () => {
       }),
       OPTS,
     );
-    assert.deepEqual(s.labels.map((x) => [x.name, x.open]).sort(), [['Adsız etiket', 1], ['Etiketsiz', 1], ['Yeşil', 1]]);
+    assert.deepEqual(s.series.map((x) => [x.name, x.active]).sort(), [['Adsız etiket', 1], ['Serisiz', 1], ['Yeşil', 1]]);
   });
 
   it('panodan ayrılmış üye: kartları kaybolmaz', () => {
@@ -105,7 +106,7 @@ describe('farklı pano türleri', () => {
     );
     assert.equal(s.totals.active, 1);
     assert.equal(s.totals.completed, 1);
-    assert.deepEqual(s.lists.map((x) => x.name), ['Devam'], 'arşivlenmiş listeler dağılımda yok');
+    assert.deepEqual(s.stages.map((x) => x.name), ['Devam'], 'arşivlenmiş listeler hatta yok');
   });
 
   it('bir bitti listesinden diğerine taşınan kart bir kez sayılır', () => {
@@ -149,7 +150,7 @@ describe('farklı pano türleri', () => {
     assert.equal(s.totals.active + s.totals.done, 3000);
     const r = renderWithinBudget([s], META);
     assert.ok(r.bytes <= MAX_EMAIL_BYTES, `rapor ${r.bytes} bayt`);
-    assert.match(r.html, /kart daha/);
+    assert.match(r.html, /makale daha/);
   });
 
   it('çok pano seçildiğinde e-posta özet hâline geçer ve sınıra sığar', () => {
@@ -169,5 +170,83 @@ describe('farklı pano türleri', () => {
     assert.match(r.html, /Ayrıntılar panoda/);
     assert.match(r.html, /Departman 24/);
     assert.match(r.html, /kısaltıldı/);
+  });
+});
+
+describe('üretim hattı', () => {
+  const catalog = list('l0', 'Onaylanmış Seriler', 0);
+  const write = list('l1', 'Yazım', 1);
+  const review = list('l2', 'Onay', 2);
+  const live = list('l3', 'Canlı Yayında', 3);
+  const lists = [catalog, write, review, live];
+  const PIPE: AnalyzeOptions = { ...OPTS, doneListNames: ['Yayında'], ignoreListNames: ['Onaylanmış Seriler'] };
+  /** Trello biçiminde, verilen gün önce oluşturulmuş kart kimliği */
+  const oid = (daysAgo: number, n: number): string =>
+    Math.floor((NOW.getTime() - daysAgo * DAY) / 1000).toString(16).padStart(8, '0') + n.toString(16).padStart(16, '0');
+
+  it('katalog listesinden hatta alınan kart ilerleme sayılmaz; kataloğun kartları hiç sayılmaz', () => {
+    const s = analyze(
+      board({ lists, cards: [card('c1', 'l1'), card('c2', 'l0'), card('c3', 'l0')], actions: [move('a1', 'c1', catalog, write, 1)] }),
+      PIPE,
+    );
+    assert.equal(s.totals.active, 1);
+    assert.equal(s.totals.advanced, 0);
+    assert.equal(s.stages.find((x) => x.name === 'Yazım')!.entered, 1, 'aşamaya giriş yine de görünür');
+    assert.deepEqual(s.stages.map((x) => x.name), ['Yazım', 'Onay', 'Canlı Yayında']);
+  });
+
+  it('aşama atlayan kart bir kez ilerlemiş sayılır; ileri-geri giden kart hem ilerleyen hem geri dönen olur', () => {
+    const s = analyze(
+      board({
+        lists,
+        cards: [card('c1', 'l3'), card('c2', 'l1')],
+        actions: [move('a1', 'c1', write, review, 5), move('a2', 'c1', review, live, 2), move('a3', 'c2', write, review, 4), move('a4', 'c2', review, write, 1)],
+      }),
+      PIPE,
+    );
+    assert.equal(s.totals.advanced, 2);
+    assert.equal(s.totals.returned, 1);
+    assert.equal(s.totals.completed, 1);
+    assert.deepEqual(s.returned.map((c) => [c.id, c.returnedFrom, c.listName]), [['c2', 'Onay', 'Yazım']]);
+  });
+
+  it('şablondan oluşturulan (copyCard) kart yeni sayılır ve bekleme o günden başlar', () => {
+    const s = analyze(
+      board({
+        lists,
+        cards: [card('c1', 'l1')],
+        actions: [{ id: 'a1', type: 'copyCard', date: at(-3), data: { card: { id: 'c1', name: 'Kart c1' }, list: { id: 'l1', name: 'Yazım' } } }],
+      }),
+      PIPE,
+    );
+    assert.equal(s.totals.created, 1);
+    assert.equal(s.stages[0]!.medianDays, 3);
+  });
+
+  it('hareketi olmayan kartın bekleme süresi kimliğindeki oluşturulma anından, o da yoksa alt sınırla hesaplanır', () => {
+    const recent = oid(20, 1);
+    const old = oid(300, 2);
+    const s = analyze(board({ lists, cards: [card(recent, 'l2'), card(old, 'l1')] }), PIPE);
+    assert.deepEqual(
+      s.stale.map((c) => [c.id, c.daysInStage, !!c.daysInStageAtLeast]),
+      [
+        [recent, 20, false],
+        [old, 90, true],
+      ],
+    );
+    assert.equal(s.stages[0]!.medianAtLeast, true);
+  });
+
+  it('şablon ve bölüm başlığı kartları sayılmaz, raporun altında belirtilir', () => {
+    const s = analyze(
+      board({
+        lists,
+        cards: [card('c1', 'l1'), card('t', 'l1', { isTemplate: true }), card('h', 'l1', { cover: { color: 'purple', size: 'full' } })],
+      }),
+      PIPE,
+    );
+    assert.equal(s.totals.active, 1);
+    assert.deepEqual(s.excluded, { templates: 1, separators: 1 });
+    assert.match(renderReport([s], META).html, /Sayılmayan: 1 şablon, 1 bölüm başlığı kartı/);
   });
 });

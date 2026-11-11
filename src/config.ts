@@ -7,8 +7,10 @@ export interface Config {
   trelloToken: string | undefined;
   /** Pano kimlikleri ya da kısa kodları (trello.com/b/<KOD>/...). */
   boardIds: string[];
-  /** Adı bu kelimelerden birini içeren listeler "tamamlandı" sayılır. */
+  /** Adı bu kelimelerden birini içeren listeler "tamamlandı" (yayında) sayılır: üretim hattının sonu. */
   doneListNames: string[];
+  /** Adı bu kelimelerden birini içeren listeler rapora hiç girmez (örn. seri kataloğu). */
+  ignoreListNames: string[];
   /** Otomatik gönderim açık mı (panelden duraklatılabilir) */
   enabled: boolean;
   /** weekly: her hafta `weekday` günü · monthly: her ay `monthDay` günü */
@@ -20,6 +22,7 @@ export interface Config {
   /** Yerel çalışmada (npm start) gönderim saati. Vercel'de saat vercel.json'daki Cron'dadır. */
   sendHour: number;
   dueSoonDays: number;
+  /** Aynı aşamada bu kadar gün ya da daha uzun duran kartlar "bekleyen" sayılır. */
   staleDays: number;
   reportTitle: string;
   brandColor: string;
@@ -29,6 +32,11 @@ export interface Config {
   mailFrom: string | undefined;
   mailTo: string[];
 }
+
+/** "Makale Canlı Yayında" gibi yayın listeleri de tamamlanmış sayılır ("Yayına Hazır" eşleşmez). */
+export const DEFAULT_DONE_LIST_NAMES = 'Yayında,Yayınlandı,Done,Bitti,Tamamlandı,Tamamlanan,Yapıldı,Kapandı';
+/** Kart değil katalog tutan liste: her kartı bir seri olan "Onaylanmış Seriler". */
+export const DEFAULT_IGNORE_LIST_NAMES = 'Onaylanmış Seriler';
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 export const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -89,7 +97,8 @@ export function loadConfig(env: Env = process.env): Config {
     trelloKey: text('TRELLO_API_KEY'),
     trelloToken: text('TRELLO_TOKEN'),
     boardIds: list('TRELLO_BOARD_IDS'),
-    doneListNames: list('DONE_LIST_NAMES', 'Done,Bitti,Tamamlandı,Tamamlanan,Yapıldı,Kapandı'),
+    doneListNames: list('DONE_LIST_NAMES', DEFAULT_DONE_LIST_NAMES),
+    ignoreListNames: list('IGNORE_LIST_NAMES', DEFAULT_IGNORE_LIST_NAMES),
     enabled: bool('REPORT_ENABLED', true),
     frequency,
     weekday: int('REPORT_WEEKDAY', 1, 1, 7),
