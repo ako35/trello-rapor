@@ -11,6 +11,11 @@ export interface Config {
   doneListNames: string[];
   /** Adı bu kelimelerden birini içeren listeler rapora hiç girmez (örn. seri kataloğu). */
   ignoreListNames: string[];
+  /**
+   * Adı bu kelimelerden birini içeren listeler revize sayılır: kart buradayken süre "revizede" işler,
+   * sorumlunun süresi durur ve kart revizeden çıkınca kaldığı yerden devam eder.
+   */
+  reviseListNames: string[];
   /** Otomatik gönderim açık mı (panelden duraklatılabilir) */
   enabled: boolean;
   /** weekly: her hafta `weekday` günü · monthly: her ay `monthDay` günü */
@@ -37,6 +42,8 @@ export interface Config {
 export const DEFAULT_DONE_LIST_NAMES = 'Yayında,Yayınlandı,Done,Bitti,Tamamlandı,Tamamlanan,Yapıldı,Kapandı';
 /** Kart değil katalog tutan liste: her kartı bir seri olan "Onaylanmış Seriler". */
 export const DEFAULT_IGNORE_LIST_NAMES = 'Onaylanmış Seriler';
+/** "Makale Revize" gibi listeler: sorumlunun süresini durdurur, süre revizeye yazılır. */
+export const DEFAULT_REVISE_LIST_NAMES = 'Revize,Revizyon,Düzeltme';
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 export const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -99,6 +106,7 @@ export function loadConfig(env: Env = process.env): Config {
     boardIds: list('TRELLO_BOARD_IDS'),
     doneListNames: list('DONE_LIST_NAMES', DEFAULT_DONE_LIST_NAMES),
     ignoreListNames: list('IGNORE_LIST_NAMES', DEFAULT_IGNORE_LIST_NAMES),
+    reviseListNames: list('REVISE_LIST_NAMES', DEFAULT_REVISE_LIST_NAMES),
     enabled: bool('REPORT_ENABLED', true),
     frequency,
     weekday: int('REPORT_WEEKDAY', 1, 1, 7),

@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from '../src/demo/fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions } from '../src/report/analyze.ts';
-import { changeBadge, compareLabel, daysText, esc, renderReport, textOn } from '../src/report/html.ts';
+import { changeBadge, compareLabel, daysText, durationText, esc, renderReport, textOn, timesText } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 
 const NOW = new Date('2026-11-07T09:00:00Z');
@@ -26,6 +26,7 @@ describe('ayarlar', () => {
     assert.ok(c.doneListNames.includes('Tamamlandı'));
     assert.ok(c.doneListNames.includes('Yayında'));
     assert.deepEqual(c.ignoreListNames, ['Onaylanmış Seriler']);
+    assert.deepEqual(c.reviseListNames, ['Revize', 'Revizyon', 'Düzeltme']);
   });
 
   it('hatalı değerleri anlaşılır biçimde reddeder', () => {
@@ -110,6 +111,22 @@ describe('HTML rapor', () => {
   it('bekleme süresini "90+ gün" biçiminde yazar', () => {
     assert.equal(daysText(12), '12 gün');
     assert.equal(daysText(90, true), '90+ gün');
+    assert.equal(durationText(0.4), '1 günden az');
+    assert.equal(durationText(33.6), '34 gün');
+    assert.equal(timesText({ ownerDays: 90, reviseDays: 0, reviseCount: 0, waitDays: 0.3, atLeast: 'owner' }), 'sorumluda 90+ gün');
+  });
+
+  it('makale başına sorumluda ve revizede geçen süreyi gösterir', () => {
+    const r = renderReport(demoStats(), meta);
+    assert.ok(r.html.includes('Sorumluda geçen süre (21)'));
+    assert.match(r.html, /Mehmet Kaya, Can Öztürk · sorumluda 59 gün · revizede 8 gün \(2 kez\) · atanmadan 2 gün/);
+    assert.match(r.html, /Ortalama: sorumluda 37 gün, revizede 2 gün · 1 \/ 4 makale revizeye girdi/);
+    // Sorumlu süresi rozette, altında aşama, kişiler ve revize; ilk 15 makale gösterilir
+    assert.match(r.html, /Makale Revize · Zeynep Demir, Can Öztürk · revizede 16 gün \(1 kez\)/);
+    assert.match(r.html, />90\+ gün<\/span>/);
+    assert.match(r.html, /\+ 6 makale daha/);
+    assert.match(r.html, /Revize sayılan listeler: Makale Revize\./);
+    assert.match(r.text, /- Siyer 10 - Nadr bin Haris — Makale Revize, sorumluda 30 gün · revizede 16 gün \(1 kez\) \(Zeynep Demir, Can Öztürk\)/);
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {

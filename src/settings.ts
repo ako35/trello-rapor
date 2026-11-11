@@ -16,6 +16,7 @@ export interface ReportSettings {
   brandColor: string;
   doneListNames: string[];
   ignoreListNames: string[];
+  reviseListNames: string[];
   dueSoonDays: number;
   staleDays: number;
 }
@@ -32,6 +33,7 @@ export function settingsFromConfig(c: Config): ReportSettings {
     brandColor: c.brandColor,
     doneListNames: c.doneListNames,
     ignoreListNames: c.ignoreListNames,
+    reviseListNames: c.reviseListNames,
     dueSoonDays: c.dueSoonDays,
     staleDays: c.staleDays,
   };
@@ -52,6 +54,7 @@ export function applySettings(c: Config, s: Partial<ReportSettings> | null | und
     brandColor: s.brandColor ?? c.brandColor,
     doneListNames: s.doneListNames ?? c.doneListNames,
     ignoreListNames: s.ignoreListNames ?? c.ignoreListNames,
+    reviseListNames: s.reviseListNames ?? c.reviseListNames,
     dueSoonDays: s.dueSoonDays ?? c.dueSoonDays,
     staleDays: s.staleDays ?? c.staleDays,
   };
@@ -93,6 +96,8 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
   if (!doneListNames.length) errors.doneListNames = 'En az bir liste adı girin (örn. Yayında).';
   // Boş bırakılabilir: hiçbir liste rapor dışı tutulmaz
   const ignoreListNames = items('ignoreListNames');
+  // Boş bırakılabilir: revize ayrı tutulmaz, tüm süre sorumluya yazılır
+  const reviseListNames = items('reviseListNames');
 
   const value: ReportSettings = {
     enabled: form.get('enabled') === 'on',
@@ -105,6 +110,7 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
     brandColor: errors.brandColor ? current.brandColor : brandColor,
     doneListNames: doneListNames.length ? doneListNames : current.doneListNames,
     ignoreListNames,
+    reviseListNames,
     dueSoonDays: int('dueSoonDays', 1, 90, 'Yaklaşan teslim süresi'),
     staleDays: int('staleDays', 1, 365, 'Aşamada bekleme sınırı'),
   };

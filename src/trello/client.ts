@@ -44,6 +44,11 @@ export interface SnapshotOptions {
    * Verilmezse hareketlerde geçen tüm eksik kartlar çekilir.
    */
   wantsMissingCard?: (action: TrelloAction) => boolean;
+  /**
+   * Kartlar okunduktan sonra geçmişin daha geriye uzatılması gerekiyorsa en erken tarih (örn. hattaki en eski
+   * kartın oluşturulduğu gün: sorumlu ve revize süreleri kartın ilk gününden hesaplanabilsin diye).
+   */
+  historyFrom?: (cards: TrelloCard[], lists: TrelloList[]) => Date | null;
 }
 
 const BASE = 'https://api.trello.com/1';
@@ -51,8 +56,8 @@ const BASE = 'https://api.trello.com/1';
 const CARD_FIELDS = 'name,idList,idLabels,idMembers,due,dueComplete,badges,dateLastActivity,shortUrl,closed,isTemplate,cover';
 /** Trello `dueComplete`'i reddederse (400) kullanılan yedek: aynı bilgi `badges.dueComplete`'ten okunur. */
 const SAFE_CARD_FIELDS = 'name,idList,idLabels,idMembers,due,badges,dateLastActivity,shortUrl,closed,isTemplate,cover';
-/** Kart oluşturma (şablondan ya da kopyalayarak, başka panodan taşıyarak, maddeden çevirerek) ve liste değiştirme */
-const ACTION_FILTER = 'createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem,updateCard:idList';
+/** Kart oluşturma (şablondan ya da kopyalayarak, başka panodan taşıyarak, maddeden çevirerek), liste değiştirme, üye ekleme/çıkarma */
+const ACTION_FILTER = 'createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem,updateCard:idList,addMemberToCard,removeMemberFromCard';
 const ACTION_PAGE = 1000; // Trello'nun tek seferde döndürdüğü en fazla hareket
 const MAX_ACTION_PAGES = 20;
 const MISSING_CARD_LIMIT = 300;
@@ -178,7 +183,9 @@ export function createTrelloClient(opts: TrelloClientOptions) {
         get<TrelloMember[]>(`${board(boardId)}/members`, { fields: 'fullName,username' }),
         getCards<TrelloCard[]>(`${board(boardId)}/cards`, { filter: 'visible' }),
       ]);
-      const actions = await fetchActions(boardId, options.since);
+      const extended = options.historyFrom?.(cards, lists);
+      const since = extended && extended < options.since ? extended : options.since;
+      const actions = await fetchActions(boardId, since);
 
       // Dönem içinde tamamlanıp sonra arşivlenen kartlar açık kart listesinde yoktur: tek tek çekilir.
       const known = new Set(cards.map((c) => c.id));
@@ -206,6 +213,7 @@ export function createTrelloClient(opts: TrelloClientOptions) {
         members,
         cards: [...cards, ...extra.filter((c): c is TrelloCard => c !== null)].map(normalizeCard),
         actions,
+        actionsSince: since.toISOString(),
         fetchedAt: new Date().toISOString(),
       };
     },

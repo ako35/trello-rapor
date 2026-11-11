@@ -46,7 +46,19 @@ const MEMBERS = [
   { id: 'm-can', fullName: 'Can Öztürk', username: 'canozturk' },
 ];
 
-type Extra = { create?: 'createCard' | 'copyCard'; closed?: boolean; template?: boolean; cover?: string };
+type Extra = {
+  create?: 'createCard' | 'copyCard';
+  closed?: boolean;
+  template?: boolean;
+  cover?: string;
+  /**
+   * Kartın tüm yolculuğu: [kaç gün önce, liste]. İlki şablondan oluşturulduğu liste, sonrakiler taşımalar;
+   * sonuncusu kartın bulunduğu liste ve inStage ile aynıdır.
+   */
+  path?: [daysAgo: number, list: ListKey][];
+  /** Karta sonradan eklenen üyeler: [kaç gün önce, üye]. Eklenmeden önce kart o kişide değildi. */
+  joins?: [daysAgo: number, member: string][];
+};
 type Spec = [
   name: string,
   list: ListKey,
@@ -87,7 +99,7 @@ const CARDS: Spec[] = [
   ['Siyer 17 - Miraç', 'yazim', ['siyer'], ['zeynep'], 25, 'transkript'],
 
   ['Dua Penceresi', 'revize', ['pencereler'], ['mehmet', 'can'], 9, 'yazim'],
-  ['Siyer 10 - Nadr bin Haris', 'revize', ['siyer'], ['zeynep', 'can'], 16, 'yazim'],
+  ['Siyer 10 - Nadr bin Haris', 'revize', ['siyer'], ['zeynep', 'can'], 16, 'yazim', { joins: [[16, 'can']] }],
   ['Tesettür Risalesi 7', 'revize', ['tesettur'], ['mehmet', 'can'], 2.5, 'icOnay'], // iç onaydan geri döndü
   ['Fıkıh 18', 'revize', ['fikih'], ['mehmet', 'can'], 4, 'uzman'], // uzman onayından geri döndü
   ['Namaza Başla 7', 'revize', ['namaz'], ['mehmet'], 1, 'yazim'],
@@ -95,7 +107,19 @@ const CARDS: Spec[] = [
   ['Evliya Enbiya Asfiya Penceresi', 'icOnay', ['pencereler'], ['ayse', 'can'], 22, 'revize'],
   ['Asr Suresi', 'icOnay', ['sureler'], [], 5, 'revize'],
   ['Fil Suresi', 'icOnay', ['sureler'], [], 18, 'revize'],
-  ['Fıkıh 10 / Rüya Çeşitleri', 'icOnay', ['fikih'], ['ayse', 'can'], 3, 'revize'],
+  // İki kez revizeye gidip yazara döndü: sorumluda 28 gün, revizede 10 gün, atanmadan 2 gün
+  [
+    'Fıkıh 10 / Rüya Çeşitleri',
+    'icOnay',
+    ['fikih'],
+    ['ayse', 'can'],
+    3,
+    'revize',
+    {
+      path: [[40, 'transkript'], [35, 'yazim'], [20, 'revize'], [15, 'yazim'], [8, 'revize'], [3, 'icOnay']],
+      joins: [[38, 'ayse'], [20, 'can']],
+    },
+  ],
 
   ['Fıkıh 5', 'uzman', ['fikih'], ['mehmet'], 35, 'icOnay'],
   ['Fıkıh 4', 'uzman', ['fikih'], ['ayse', 'can'], 15, 'icOnay'],
@@ -109,7 +133,32 @@ const CARDS: Spec[] = [
   ['Namaz (9. Söz) 4', 'seoSon', ['namaz'], ['mehmet', 'can'], 2, 'yayinda'], // yayına alındı sanıldı, geri çekildi
 
   // Bu dönem yayına alınanlar
-  ['Fıkıh 12', 'yayinda', ['fikih'], ['mehmet', 'can'], 1, 'seoSon'],
+  // Baştan sona: sorumluda 59 gün, revizede 8 gün (2 kez), atanmadan 2 gün
+  [
+    'Fıkıh 12',
+    'yayinda',
+    ['fikih'],
+    ['mehmet', 'can'],
+    1,
+    'seoSon',
+    {
+      path: [
+        [70, 'transkript'],
+        [60, 'yazim'],
+        [40, 'revize'],
+        [36, 'yazim'],
+        [30, 'revize'],
+        [26, 'icOnay'],
+        [22, 'gorsel'],
+        [20, 'seo'],
+        [18, 'uzman'],
+        [10, 'hazir'],
+        [8, 'seoSon'],
+        [1, 'yayinda'],
+      ],
+      joins: [[68, 'mehmet'], [40, 'can']],
+    },
+  ],
   ['Siyer 6 Şemail-i Şerif', 'yayinda', ['siyer'], ['zeynep', 'can'], 3, 'seoSon'],
   ['Fıkıh 9 - Kurban', 'yayinda', ['fikih'], ['ayse'], 3.5, 'seoSon', { closed: true }], // sonradan arşivlendi
   ['Hastalar Risalesi 22', 'yayinda', ['hastalar'], ['mehmet', 'can'], 4, 'hazir'],
@@ -142,7 +191,7 @@ export function demoSnapshot(now: Date): BoardSnapshot {
 
   CARDS.forEach(([name, list, labels, members, inStage, from, extra = {}], i) => {
     // Geçmişten eski kartlar 200 gün önce; listede oluşturulanlar o gün; taşınanlar taşınmadan 30 gün önce oluşturuldu
-    const createdDaysAgo = inStage === null ? 200 : from ? inStage + 30 : inStage;
+    const createdDaysAgo = extra.path ? extra.path[0]![0] : inStage === null ? 200 : from ? inStage + 30 : inStage;
     const id = objectId(now.getTime() - createdDaysAgo * DAY, i + 1);
     cards.push({
       id,
@@ -158,6 +207,17 @@ export function demoSnapshot(now: Date): BoardSnapshot {
       isTemplate: extra.template ?? false,
       cover: extra.cover ? { color: extra.cover, size: 'full' } : { color: null, size: 'normal' },
     });
+    for (const [daysAgo, member] of extra.joins ?? []) action('addMemberToCard', daysAgo, { card: { id, name }, idMember: `m-${member}` });
+    if (extra.path) {
+      const [createdAgo, first] = extra.path[0]!;
+      action('copyCard', createdAgo, { card: { id, name }, list: ref(first) });
+      let prev = first;
+      for (const [daysAgo, to] of extra.path.slice(1)) {
+        action('updateCard', daysAgo, { card: { id, name }, listBefore: ref(prev), listAfter: ref(to) });
+        prev = to;
+      }
+      return;
+    }
     if (inStage === null) return;
     if (from) action('updateCard', inStage, { card: { id, name }, listBefore: ref(from), listAfter: ref(list) });
     else action(extra.create ?? 'createCard', inStage, { card: { id, name }, list: ref(list) });

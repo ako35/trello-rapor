@@ -19,7 +19,8 @@ Pano bir **üretim hattı** olarak okunur: listeler soldan sağa aşamalardır, 
 | Yayına alınan makale | Dönem içinde "yayında" listesine taşınan kartlar. Sonradan yayından geri çekilenler sayılmaz; yayına alınıp arşivlenenler sayılır. |
 | Aşama ilerleyen makale | Dönem içinde en az bir kez sağdaki bir listeye taşınan kartlar (aşama atlasa da bir kez sayılır) |
 | Revizyona dönen | Dönem içinde soldaki bir listeye geri taşınan kartlar; nereden nereye gönderildikleriyle listelenir |
-| Uzun süredir aynı aşamada | "Aşamada bekleme sınırı" (varsayılan 14 gün) kadar ya da daha uzun süredir aynı listede duran makaleler; yayına en yakın aşamadakiler önce. Süre, kartın o listeye girdiği andan hesaplanır (son 90 günün hareketlerinden; daha eskiyse "90+ gün"). |
+| Uzun süredir aynı aşamada | "Aşamada bekleme sınırı" (varsayılan 14 gün) kadar ya da daha uzun süredir aynı listede duran makaleler; yayına en yakın aşamadakiler önce. Süre, kartın o listeye girdiği andan hesaplanır; giriş okunan hareket geçmişinden eskiyse alt sınırla gösterilir (örn. "90+ gün"). |
+| Sorumluda geçen süre | Her makalenin, kart bir kişiye atanmışken revize ve yayın listeleri dışında geçirdiği toplam süre. Makale revize listesine (varsayılan: adında *Revize* geçen liste) girince sorumlunun süresi durur ve süre "revizede" işler; revizeden çıkınca sorumlunun süresi kaldığı yerden devam eder. Yayına alınınca süreler durur. Hattaki makaleler en uzun sorumluda kalandan başlayarak listelenir; yayına alınanlarda da makale başına ve ortalama süre gösterilir. Kimseye atanmamışken (örn. sıra beklerken) geçen süre "atanmadan" olarak ayrı yazılır. Süreler kartların liste ve üye hareketlerinden hesaplanır; hattaki en eski kartın oluşturulduğu güne kadar (en fazla 2 yıl) geriye bakılır. |
 | Yayın hattı | Her aşamadaki makale sayısı, dönemde giren / çıkan, aşamada bekleme ortancası ve sınırı aşanlar. En kalabalık ve en uzun bekleyen aşama ayrıca belirtilir. |
 | Seriler | Her etiket için yayındaki ve hattaki makale, yayındaki payı, bu dönem yayına alınan ve hattaki makalelerin en çok biriktiği aşama |
 | Kişi bazında | Kişi başına hattaki, dönemde ilerleyen, yayına alınan ve bekleyen makale; atanmamışlar ayrı satırda |
@@ -57,7 +58,7 @@ cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 5. **Kontrol:** `npm run check` çalıştırın. Komut hiçbir şey göndermez; bütün kurulumu denetleyip eksikleri, ne yapılması gerektiğiyle birlikte listeler.
 6. `npm run dev` ile paneli açın. Sonra:
    - **Panolar** sayfasında raporlanacak panoları işaretleyin.
-   - **Rapor ayarları** sayfasında takvimi ve alıcıları girin; "Yayında sayılan listeler" ve "Rapor dışı listeler" alanlarının panonuzla eşleştiğini kontrol edin (varsayılanlar: *Yayında* ve *Onaylanmış Seriler*).
+   - **Rapor ayarları** sayfasında takvimi ve alıcıları girin; "Yayında sayılan listeler", "Rapor dışı listeler" ve "Revize listeleri" alanlarının panonuzla eşleştiğini kontrol edin (varsayılanlar: *Yayında*, *Onaylanmış Seriler* ve *Revize*).
    - **Önizleme** sayfasında raporu kontrol edin, önce **Test e-postası** ile kendinize gönderin, sonra **Şimdi gönder** ile ilk raporu gönderin.
 
 ## Kurulum kontrolü

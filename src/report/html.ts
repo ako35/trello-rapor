@@ -1,4 +1,4 @@
-import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type StageStat, type Totals } from './analyze.ts';
+import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type CardTimes, type StageStat, type Totals } from './analyze.ts';
 
 /**
  * E-posta şablonu. E-posta istemcileri (Gmail, Outlook, iOS Mail) dış CSS, web fontu ve SVG'yi
@@ -6,7 +6,8 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type St
  * çizilen çubuk grafikler kullanılır. Görsel dosya üretmeye gerek kalmaz.
  *
  * Rapor bir makale üretim hattını anlatır: yayına alınanlar, aşama ilerlemeleri, revizyona dönenler,
- * aşamalardaki birikme ve bekleme, seri (etiket) ve kişi bazında durum.
+ * aşamalardaki birikme ve bekleme, seri (etiket) ve kişi bazında durum, makale başına sorumluda ve
+ * revizede geçen süre.
  */
 export interface RenderMeta {
   title: string;
@@ -48,6 +49,8 @@ const FONT = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 /** Kart listelerinde gösterilecek en fazla kart sayısı; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
 export interface ListLimits {
   completed: number;
+  /** Sorumluda geçen süre listesi */
+  durations: number;
   returned: number;
   stale: number;
   overdue: number;
@@ -59,14 +62,14 @@ export interface ListLimits {
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { completed: 15, returned: 10, stale: 12, overdue: 10, dueSoon: 10, labels: true, sections: 'full' },
-  { completed: 8, returned: 6, stale: 8, overdue: 6, dueSoon: 6, labels: true, sections: 'full' },
-  { completed: 5, returned: 4, stale: 5, overdue: 4, dueSoon: 4, labels: false, sections: 'full' },
-  { completed: 3, returned: 3, stale: 3, overdue: 3, dueSoon: 2, labels: false, sections: 'full' },
+  { completed: 15, durations: 15, returned: 10, stale: 12, overdue: 10, dueSoon: 10, labels: true, sections: 'full' },
+  { completed: 8, durations: 10, returned: 6, stale: 8, overdue: 6, dueSoon: 6, labels: true, sections: 'full' },
+  { completed: 5, durations: 6, returned: 4, stale: 5, overdue: 4, dueSoon: 4, labels: false, sections: 'full' },
+  { completed: 3, durations: 4, returned: 3, stale: 3, overdue: 3, dueSoon: 2, labels: false, sections: 'full' },
   // Kart adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
-  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, labels: false, sections: 'full' },
+  { completed: 0, durations: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, labels: false, sections: 'full' },
   // Son kademe (çok pano): pano başına özet; ayrıntı panelde ve Trello'da
-  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, labels: false, sections: 'summary' },
+  { completed: 0, durations: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, labels: false, sections: 'summary' },
 ];
 
 /** Gmail 102 KB'ı aşan iletileri "kırpılmış" gösterir; pay bırakılarak bu sınırın altında kalınır. */
@@ -116,6 +119,35 @@ const nf = new Intl.NumberFormat('tr-TR');
 const n = (v: number): string => nf.format(v);
 /** "12 gün", geçmişten eskiyse "90+ gün" */
 export const daysText = (days: number, atLeast = false): string => `${n(days)}${atLeast ? '+' : ''} gün`;
+
+/** Ondalıklı süre: "34 gün", bir günden kısaysa "1 günden az", alt sınırsa "90+ gün" */
+export function durationText(days: number, atLeast = false): string {
+  const d = Math.round(days);
+  return d < 1 && !atLeast ? '1 günden az' : daysText(d, atLeast);
+}
+
+/** "sorumluda 34 gün · revizede 6 gün (2 kez) · atanmadan 3 gün": olmayan kalemler yazılmaz */
+export function timesText(t: CardTimes | undefined): string {
+  if (!t) return '';
+  return [
+    t.ownerDays > 0 || t.atLeast === 'owner' ? `sorumluda ${durationText(t.ownerDays, t.atLeast === 'owner')}` : '',
+    t.reviseCount > 0 || t.reviseDays > 0 ? `revizede ${durationText(t.reviseDays, t.atLeast === 'revise')} (${n(t.reviseCount)} kez)` : '',
+    t.waitDays >= 1 || t.atLeast === 'wait' ? `atanmadan ${durationText(t.waitDays, t.atLeast === 'wait')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Yayına alınanların ortalaması: "Ortalama: sorumluda 34 gün, revizede 6 gün · 3 / 4 makale revizeye girdi" */
+export function averageTimes(cards: CardRef[]): string {
+  const timed = cards.map((c) => c.times).filter((t): t is CardTimes => !!t);
+  if (!timed.length) return '';
+  const avg = (f: (t: CardTimes) => number): number => timed.reduce((a, t) => a + f(t), 0) / timed.length;
+  const owner = durationText(avg((t) => t.ownerDays), timed.some((t) => t.atLeast === 'owner'));
+  const revise = durationText(avg((t) => t.reviseDays), timed.some((t) => t.atLeast === 'revise'));
+  const revised = timed.filter((t) => t.reviseCount > 0).length;
+  return `Ortalama: sorumluda ${owner}, revizede ${revise} · ${n(revised)} / ${n(timed.length)} makale revizeye girdi`;
+}
 
 function dates(timezone: string) {
   const day = new Intl.DateTimeFormat('tr-TR', { timeZone: timezone, day: 'numeric', month: 'short' });
@@ -416,12 +448,28 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
 
   list(
     'Bu dönem yayına alınanlar',
-    undefined,
+    s.completed.length ? averageTimes(s.completed) : undefined,
     s.completed,
     limits.completed,
     (c) => chip(c.completedAt ? d.day(c.completedAt) : 'Yayında', C.green, C.greenSoft),
-    people,
+    (c) => [people(c), timesText(c.times)].filter(Boolean).join(' · '),
     'Bu dönemde yayına alınan makale yok.',
+  );
+  list(
+    'Sorumluda geçen süre',
+    `Hattaki makaleler · kart kişiye atanmışken geçen toplam süre, en uzun önce · ${
+      s.reviseListNames.length ? 'revizede geçen süre sayılmaz; kart revizeden dönünce süre kaldığı yerden devam eder' : 'revize listesi tanımlı değil'
+    }`,
+    s.durations,
+    limits.durations,
+    (c) => chip(durationText(c.times?.ownerDays ?? 0, c.times?.atLeast === 'owner'), C.ink, C.slateSoft),
+    (c) => {
+      const t = c.times;
+      // Sorumlu süresi rozette; altta revize ve atanmadan geçen süre
+      const rest = t ? timesText({ ...t, ownerDays: 0, atLeast: t.atLeast === 'owner' ? undefined : t.atLeast }) : '';
+      return [c.listName, people(c), rest].filter(Boolean).join(' · ');
+    },
+    'Hatta sorumluya atanmış makale yok.',
   );
   list(
     'Revizyona dönenler',
@@ -486,7 +534,15 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     }
     if (s.completed.length) {
       lines.push('', 'Bu dönem yayına alınanlar:');
-      for (const c of s.completed.slice(0, LIMIT_LEVELS[0]!.completed)) lines.push(`- ${c.name} (${people(c)}) ${c.url}`.trimEnd());
+      for (const c of s.completed.slice(0, LIMIT_LEVELS[0]!.completed)) {
+        lines.push(`- ${c.name} (${[people(c), timesText(c.times)].filter(Boolean).join(' · ')}) ${c.url}`.trimEnd());
+      }
+    }
+    if (s.durations.length) {
+      lines.push('', 'Sorumluda geçen süre (hattaki makaleler, revize hariç):');
+      for (const c of s.durations.slice(0, LIMIT_LEVELS[0]!.durations)) {
+        lines.push(`- ${c.name} — ${c.listName}, ${timesText(c.times)} (${people(c)}) ${c.url}`.trimEnd());
+      }
     }
     if (s.stale.length) {
       lines.push('', `${s.staleDays}+ gündür aynı aşamada:`);
@@ -533,6 +589,8 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
   const preheader = `${t.completed} makale yayına alındı, ${t.advanced ?? 0} makale aşama ilerledi, ${t.returned ?? 0} makale revizyona döndü. Hatta ${t.active} makale var.`;
   const doneNames = [...new Set(stats.flatMap((s) => s.doneListNames))];
   const ignoredNames = [...new Set(stats.flatMap((s) => s.ignoredListNames))];
+  // Eski arşiv kayıtlarında revize listesi bilgisi yoktur
+  const reviseNames = [...new Set(stats.flatMap((s) => s.reviseListNames ?? []))];
   const templates = stats.reduce((a, s) => a + s.excluded.templates, 0);
   const separators = stats.reduce((a, s) => a + s.excluded.separators, 0);
   const skipped = [templates && `${n(templates)} şablon`, separators && `${n(separators)} bölüm başlığı kartı`].filter(Boolean);
@@ -571,7 +629,9 @@ ${table(`<tr><td align="center" style="padding:24px 12px">
       ${doneNames.length ? `Yayında sayılan listeler: ${esc(doneNames.join(', '))}.` : 'Uyarı: hiçbir liste "yayında/tamamlandı" olarak eşleşmedi; Rapor ayarlarındaki "Yayında sayılan listeler"i kontrol edin.'}
       ${ignoredNames.length ? `Rapor dışı listeler: ${esc(ignoredNames.join(', '))}.` : ''}
       ${skipped.length ? `Sayılmayan: ${skipped.join(', ')}.` : ''}
-      Aşamada bekleme süreleri son ${n(first?.historyDays ?? 90)} günün kart hareketlerinden hesaplanır.
+      Süreler son ${n(first?.historyDays ?? 90)} günün kart hareketlerinden hesaplanır; daha eskiye uzananlar "+" ile alt sınır olarak gösterilir.
+      Sorumluda geçen süre: kart bir kişiye atanmışken revize ve yayın listeleri dışında geçen süre.
+      ${reviseNames.length ? `Revize sayılan listeler: ${esc(reviseNames.join(', '))}.` : 'Revize sayılan liste yok; Rapor ayarlarındaki "Revize listeleri"ni kontrol edin.'}
       ${level > 0 ? 'E-posta boyut sınırı nedeniyle makale listeleri kısaltıldı; tamamı Trello panolarında.' : ''}
     </td></tr>
   </table>

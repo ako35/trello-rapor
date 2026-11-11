@@ -40,6 +40,7 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
     brandColor: raw?.brandColor ?? settings.brandColor,
     doneListNames: raw?.doneListNames ?? settings.doneListNames.join(', '),
     ignoreListNames: raw?.ignoreListNames ?? settings.ignoreListNames.join(', '),
+    reviseListNames: raw?.reviseListNames ?? settings.reviseListNames.join(', '),
     dueSoonDays: raw?.dueSoonDays ?? String(settings.dueSoonDays),
     staleDays: raw?.staleDays ?? String(settings.staleDays),
   };
@@ -144,6 +145,16 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
               error={errors.ignoreListNames}
             >
               <input id="ignoreListNames" name="ignoreListNames" defaultValue={v.ignoreListNames} className={field} {...invalid('ignoreListNames')} />
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field
+              id="reviseListNames"
+              label="Revize listeleri"
+              hint="Makale bu listelerdeyken süre “revizede” işler ve sorumlunun süresi durur; revizeden çıkınca sorumlunun süresi kaldığı yerden devam eder (örn. Revize → “Makale Revize”). Boş bırakılırsa tüm süre sorumluya yazılır."
+              error={errors.reviseListNames}
+            >
+              <input id="reviseListNames" name="reviseListNames" defaultValue={v.reviseListNames} className={field} {...invalid('reviseListNames')} />
             </Field>
           </div>
           <Field id="staleDays" label="Aşamada bekleme sınırı (gün)" hint="Bu kadar gün ya da daha uzun süredir aynı listede duran makaleler “bekleyen” olarak listelenir." error={errors.staleDays}>

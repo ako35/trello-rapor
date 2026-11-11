@@ -112,8 +112,11 @@ describe('Trello istemcisi', () => {
 
     const actionCalls = f.calls.filter((c) => c.url.pathname.endsWith('/actions'));
     assert.equal(actionCalls.length, 2);
-    // Şablondan oluşturma (copyCard) ve başka panodan taşıma da "yeni kart" sayılır
-    assert.equal(actionCalls[0]!.url.searchParams.get('filter'), 'createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem,updateCard:idList');
+    // Şablondan oluşturma (copyCard) ve başka panodan taşıma da "yeni kart" sayılır; üye hareketleri sorumlu süresi için
+    assert.equal(
+      actionCalls[0]!.url.searchParams.get('filter'),
+      'createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem,updateCard:idList,addMemberToCard,removeMemberFromCard',
+    );
     const cardFields = f.calls.find((c) => c.url.pathname.endsWith('/cards'))!.url.searchParams.get('fields')!;
     assert.match(cardFields, /isTemplate/);
     assert.match(cardFields, /cover/);
@@ -125,5 +128,34 @@ describe('Trello istemcisi', () => {
     assert.deepEqual(snap.cards[0]!.idLabels, []); // eksik diziler tamamlanır
     assert.ok(!f.calls.some((c) => c.url.pathname === '/1/cards/other'), 'tamamlanmayan arşiv kartı çekilmemeli');
     assert.equal(f.calls.find((c) => c.url.pathname.endsWith('/cards'))!.url.searchParams.get('filter'), 'visible');
+    assert.equal(snap.actionsSince, '2026-10-31T09:00:00.000Z');
+  });
+
+  it('kartlara bakıp geçmişi daha geriye uzatabilir; daha yakın bir tarih geçmişi kısaltmaz', async () => {
+    const route = (url: URL): Response => {
+      const p = url.pathname;
+      if (p.endsWith('/cards')) return json([{ id: 'c1', name: 'Kart', idList: 'l1', due: null, dateLastActivity: '2026-11-05T10:00:00Z', shortUrl: '' }]);
+      if (p.endsWith('/lists')) return json([{ id: 'l1', name: 'Yazım', closed: false, pos: 1 }]);
+      if (p.endsWith('/actions') || p.endsWith('/labels') || p.endsWith('/members')) return json([]);
+      return json({ id: 'b', name: 'Pano', url: '' });
+    };
+    const since = new Date('2026-08-01T00:00:00Z');
+    for (const [from, expected] of [
+      ['2026-01-15T00:00:00Z', '2026-01-15T00:00:00.000Z'],
+      ['2026-10-01T00:00:00Z', '2026-08-01T00:00:00.000Z'],
+    ] as const) {
+      const f = fakeFetch(route);
+      let seen: string[] = [];
+      const snap = await createTrelloClient({ key: 'k', token: 't', fetch: f.fetch, sleep: noSleep }).fetchSnapshot('b', {
+        since,
+        historyFrom: (cards, lists) => {
+          seen = [...cards.map((c) => c.id), ...lists.map((l) => l.id)];
+          return new Date(from);
+        },
+      });
+      assert.deepEqual(seen, ['c1', 'l1'], 'kartlar ve listeler okunduktan sonra sorulur');
+      assert.equal(f.calls.find((c) => c.url.pathname.endsWith('/actions'))!.url.searchParams.get('since'), expected);
+      assert.equal(snap.actionsSince, expected);
+    }
   });
 });

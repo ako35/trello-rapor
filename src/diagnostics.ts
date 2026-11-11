@@ -119,6 +119,12 @@ function boardCheck(s: BoardStats, listNames: string[]): Check {
     notes.push(`Yayında sayılan: ${s.doneListNames.join(', ')}.`);
   }
   if (s.ignoredListNames.length) notes.push(`Rapor dışı: ${s.ignoredListNames.join(', ')}.`);
+  notes.push(
+    s.reviseListNames.length
+      ? `Revize sayılan: ${s.reviseListNames.join(', ')} (sorumlunun süresi burada durur).`
+      : 'Revize sayılan liste yok: tüm süre sorumluya yazılır.',
+  );
+  notes.push(`Süreler son ${s.historyDays} günün hareketlerinden hesaplanıyor.`);
   const skipped = [s.excluded.templates && `${s.excluded.templates} şablon`, s.excluded.separators && `${s.excluded.separators} bölüm başlığı kartı`].filter(Boolean);
   if (skipped.length) notes.push(`Sayılmayan: ${skipped.join(', ')}.`);
   if (t.active > 4 && t.unassigned / t.active > 0.5) notes.push(`Hattaki kartların %${Math.round((t.unassigned / t.active) * 100)}'i kimseye atanmamış; kişi bazlı tablo eksik görünür.`);

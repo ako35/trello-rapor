@@ -37,6 +37,7 @@ describe('kurulum kontrolü', () => {
     assert.match(board, /Yayında sayılan: Makale Canlı Yayında\./);
     assert.match(board, /4 kart yayına alındı, 13 kart aşama ilerledi, 3 kart geri gönderildi/);
     assert.match(board, /Rapor dışı: Onaylanmış Seriler\./);
+    assert.match(board, /Revize sayılan: Makale Revize \(sorumlunun süresi burada durur\)\./);
     assert.match(board, /Sayılmayan: 1 şablon, 2 bölüm başlığı kartı\./);
     assert.match(find(checks, 'Rapor boyutu').detail, /KB/);
     assert.match(find(checks, 'Gönderen alan adı').detail, /doğrulanmış/);

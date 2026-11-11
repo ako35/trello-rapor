@@ -88,6 +88,7 @@ describe('panel ayarları', () => {
       brandColor: '#0f766e',
       doneListNames: 'Bitti, Yayında',
       ignoreListNames: 'Onaylanmış Seriler\nFikirler',
+      reviseListNames: 'Revize, Düzeltme',
       dueSoonDays: '5',
       staleDays: '10',
       ...over,
@@ -103,6 +104,8 @@ describe('panel ayarları', () => {
     assert.deepEqual(value.doneListNames, ['Bitti', 'Yayında']);
     assert.deepEqual(value.ignoreListNames, ['Onaylanmış Seriler', 'Fikirler']);
     assert.deepEqual(parseSettingsForm(form({ ignoreListNames: '' }), base).value.ignoreListNames, [], 'rapor dışı liste boş bırakılabilir');
+    assert.deepEqual(value.reviseListNames, ['Revize', 'Düzeltme']);
+    assert.deepEqual(parseSettingsForm(form({ reviseListNames: '' }), base).value.reviseListNames, [], 'revize listesi boş bırakılabilir');
     assert.equal(value.weekday, 3);
     assert.equal(value.enabled, true);
     assert.deepEqual(value.boardIds, base.boardIds, 'pano seçimi bu formdan değişmez');

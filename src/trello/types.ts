@@ -55,7 +55,8 @@ interface Ref {
 
 /**
  * Pano hareketi. Rapor yalnızca kart oluşturma (createCard, şablondan/kopyalayarak copyCard, başka panodan
- * moveCardToBoard, maddeden convertToCardFromCheckItem) ve liste değiştirme (updateCard) hareketlerini kullanır.
+ * moveCardToBoard, maddeden convertToCardFromCheckItem), liste değiştirme (updateCard) ve karta üye ekleme/çıkarma
+ * (addMemberToCard, removeMemberFromCard: sorumlu süresi için) hareketlerini kullanır.
  */
 export interface TrelloAction {
   id: string;
@@ -67,6 +68,9 @@ export interface TrelloAction {
     list?: Ref;
     listBefore?: Ref;
     listAfter?: Ref;
+    /** Üye hareketlerinde eklenen/çıkarılan üye */
+    idMember?: string;
+    member?: Ref;
   };
 }
 
@@ -78,7 +82,9 @@ export interface BoardSnapshot {
   members: TrelloMember[];
   /** Açık listelerdeki kartlar + dönem içinde tamamlanıp sonradan arşivlenen kartlar */
   cards: TrelloCard[];
-  /** Geçmiş penceresinin başından bu yana (dönemden uzun: aşamada bekleme süresi için) kart oluşturma ve liste değiştirme */
+  /** Geçmiş penceresinin başından bu yana kart oluşturma, liste değiştirme ve üye hareketleri */
   actions: TrelloAction[];
+  /** Hareketlerin hangi tarihten itibaren okunduğu. Yoksa analiz varsayılan geçmiş penceresini kullanır. */
+  actionsSince?: string;
   fetchedAt: string;
 }

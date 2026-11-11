@@ -9,6 +9,7 @@ import {
   isSeparator,
   labelName,
   makeDoneMatcher,
+  MAX_HISTORY_DAYS,
   snapshotOptions,
   sumTotals,
   type AnalyzeOptions,
@@ -186,6 +187,86 @@ describe('analyze (örnek makale panosu)', () => {
   });
 });
 
+describe('sorumluda ve revizede geçen süre', () => {
+  const OPTS_REVISE: AnalyzeOptions = { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'] };
+  const s = analyze(demoSnapshot(NOW), OPTS_REVISE);
+  const times = (cards: { name: string; times?: unknown }[], name: string) => cards.find((c) => c.name === name)?.times;
+
+  it('yayına alınan makalede yayın anına kadar: revizedeyken sorumlunun süresi durur, dönünce devam eder', () => {
+    assert.deepEqual(s.reviseListNames, ['Makale Revize']);
+    // 70 gün önce oluşturuldu, 68 gün önce yazara atandı; 40-36 ve 30-26 gün önce revizede; 1 gün önce yayında
+    assert.deepEqual(times(s.completed, 'Fıkıh 12'), { ownerDays: 59, reviseDays: 8, reviseCount: 2, waitDays: 2 });
+    assert.deepEqual(times(s.completed, 'Siyer 6 Şemail-i Şerif'), { ownerDays: 30, reviseDays: 0, reviseCount: 0, waitDays: 0 });
+  });
+
+  it('hattaki makaleleri sorumluda en uzun kalandan başlayarak verir; kimseye atanmamışları almaz', () => {
+    assert.deepEqual(names(s.durations).slice(0, 3), ['Fıkıh 21', 'Fıkıh 5', 'Fıkıh 14']);
+    assert.deepEqual(times(s.durations, 'Fıkıh 21'), { ownerDays: 90, reviseDays: 0, reviseCount: 0, waitDays: 0, atLeast: 'owner' });
+    assert.deepEqual(times(s.durations, 'Fıkıh 10 / Rüya Çeşitleri'), { ownerDays: 28, reviseDays: 10, reviseCount: 2, waitDays: 2 });
+    // Şu an revizede: sorumlunun 30 günü korunur, revize süresi işlemeye devam eder
+    assert.deepEqual(times(s.durations, 'Siyer 10 - Nadr bin Haris'), { ownerDays: 30, reviseDays: 16, reviseCount: 1, waitDays: 0 });
+    for (const name of ['Kevser Suresi', 'Hastalar Risalesi 9', 'Tesettür Risalesi 3']) assert.ok(!names(s.durations).includes(name), name);
+    assert.equal(s.durations.length, 21);
+  });
+
+  it('revize listesi tanımlı değilse tüm süre sorumluya yazılır', () => {
+    const r = analyze(demoSnapshot(NOW), { ...OPTS_REVISE, reviseListNames: [] });
+    assert.deepEqual(r.reviseListNames, []);
+    assert.deepEqual(times(r.completed, 'Fıkıh 12'), { ownerDays: 67, reviseDays: 0, reviseCount: 0, waitDays: 2 });
+  });
+
+  it('yayından geri çekilince süre devam eder; üye çıkarılınca süre "atanmadan" işler', () => {
+    const at = (daysAgo: number): string => new Date(NOW.getTime() - daysAgo * DAY).toISOString();
+    const id = Math.floor((NOW.getTime() - 20 * DAY) / 1000).toString(16) + '0000000000000001';
+    const L = {
+      yazim: { id: 'l1', name: 'Yazım', closed: false, pos: 1 },
+      revize: { id: 'l2', name: 'Makale Revize', closed: false, pos: 2 },
+      onay: { id: 'l3', name: 'Onay', closed: false, pos: 3 },
+      yayinda: { id: 'l4', name: 'Yayında', closed: false, pos: 4 },
+    };
+    const card = { id, name: 'Makale' };
+    const move = (daysAgo: number, from: keyof typeof L, to: keyof typeof L): TrelloAction => ({
+      id: `m${daysAgo}`,
+      type: 'updateCard',
+      date: at(daysAgo),
+      data: { card, listBefore: L[from], listAfter: L[to] },
+    });
+    const member = (daysAgo: number, type: string, who: string): TrelloAction => ({ id: `u${daysAgo}`, type, date: at(daysAgo), data: { card, idMember: who } });
+    const r = analyze(
+      {
+        board: { id: 'b', name: 'Pano', url: '' },
+        lists: Object.values(L),
+        labels: [],
+        members: [{ id: 'm1', fullName: 'Yazar', username: 'yazar' }],
+        cards: [{ ...card, idList: 'l3', idLabels: [], idMembers: [], due: null, dateLastActivity: at(0), shortUrl: '', closed: false }],
+        actions: [
+          { id: 'c', type: 'createCard', date: at(20), data: { card, list: L.yazim } },
+          member(18, 'addMemberToCard', 'm1'),
+          move(12, 'yazim', 'revize'),
+          move(10, 'revize', 'yazim'),
+          move(6, 'yazim', 'yayinda'),
+          move(4, 'yayinda', 'onay'), // geri çekildi
+          member(3, 'addMemberToCard', 'm2'),
+          member(2, 'removeMemberFromCard', 'm2'),
+          member(1, 'removeMemberFromCard', 'm1'),
+        ],
+        fetchedAt: at(0),
+      },
+      OPTS_REVISE,
+    );
+    // atanmadan: 20-18 ve son gün · sorumluda: 18-12, 10-6, 4-1 · revizede: 12-10 · yayında geçen 6-4 sayılmaz
+    assert.deepEqual(r.durations[0]!.times, { ownerDays: 13, reviseDays: 2, reviseCount: 1, waitDays: 3 });
+  });
+
+  it('okunan geçmişten eski kartın süresini alt sınır olarak işaretler; geçmiş başlangıcını görüntüden alır', () => {
+    const snap = demoSnapshot(NOW);
+    snap.actionsSince = new Date(NOW.getTime() - 120 * DAY).toISOString();
+    const r = analyze(snap, OPTS_REVISE);
+    assert.equal(r.historyDays, 120);
+    assert.deepEqual(times(r.durations, 'Fıkıh 21'), { ownerDays: 120, reviseDays: 0, reviseCount: 0, waitDays: 0, atLeast: 'owner' });
+  });
+});
+
 describe('teslim tarihleri (kullanılıyorsa)', () => {
   const snap = demoSnapshot(NOW);
   const card = (name: string): TrelloCard => snap.cards.find((c) => c.name === name)!;
@@ -246,5 +327,16 @@ describe('yardımcılar', () => {
     assert.equal(o.wantsMissingCard!(move(2, 'Makale Canlı Yayında')), true);
     assert.equal(o.wantsMissingCard!(move(20, 'Makale Canlı Yayında')), false);
     assert.equal(o.wantsMissingCard!(move(2, 'Makale Revize')), false);
+  });
+
+  it('süreler için geçmişi hattaki en eski kartın oluşturulduğu güne uzatır (en fazla 2 yıl)', () => {
+    const o = snapshotOptions(OPTS);
+    const snap = demoSnapshot(NOW);
+    // Hattaki en eski kartlar 200 gün önce oluşturuldu; katalog, şablon ve eski yayınlar hesaba girmez
+    assert.equal(o.historyFrom!(snap.cards, snap.lists)!.toISOString(), new Date(NOW.getTime() - 201 * DAY).toISOString());
+    const old = { ...snap.cards.find((c) => c.name === 'Fıkıh 21')!, id: Math.floor((NOW.getTime() - 900 * DAY) / 1000).toString(16) + '0000000000000099' };
+    assert.equal(o.historyFrom!([old], snap.lists)!.toISOString(), new Date(NOW.getTime() - MAX_HISTORY_DAYS * DAY).toISOString());
+    const catalog = snap.cards.filter((c) => c.idList === 'l-seriler');
+    assert.equal(o.historyFrom!(catalog, snap.lists), null);
   });
 });

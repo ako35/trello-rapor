@@ -6,6 +6,10 @@ import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloLabel } from '../tr
  * Pano bir üretim hattı olarak okunur: listeler soldan sağa aşamalardır, "tamamlandı" listesi (örn.
  * "Makale Canlı Yayında") hattın sonudur, etiketler serileri gösterir. Kart bir aşamadan sağdaki bir
  * aşamaya taşınınca "ilerledi", soldaki bir aşamaya taşınınca "revizyona döndü" sayılır.
+ *
+ * Her makale için süre tutulur: kart bir kişiye atanmışken revize ve yayın listeleri dışında geçen süre
+ * "sorumluda", revize listelerinde geçen süre "revizede" sayılır. Revizeden çıkan kartta sorumlunun süresi
+ * kaldığı yerden devam eder; kart yayına alınınca süreler durur.
  */
 export interface AnalyzeOptions {
   now: Date;
@@ -16,11 +20,30 @@ export interface AnalyzeOptions {
   doneListNames: string[];
   /** Adı bu kelimelerden birini içeren listeler rapora hiç girmez (örn. seri kataloğu "Onaylanmış Seriler") */
   ignoreListNames?: string[];
+  /** Adı bu kelimelerden birini içeren listeler revize sayılır (örn. "Makale Revize") */
+  reviseListNames?: string[];
 }
 
 export interface LabelTag {
   name: string;
   color: string | null;
+}
+
+/** Bir makalenin hatta geçirdiği süre (gün, ondalıklı), kartın oluşturulduğu andan yayına alınana ya da bugüne kadar. */
+export interface CardTimes {
+  /** Kart bir kişiye atanmışken revize ve yayın listeleri dışında geçen süre */
+  ownerDays: number;
+  /** Revize listelerinde geçen süre */
+  reviseDays: number;
+  /** Revizeye kaç kez girdi */
+  reviseCount: number;
+  /** Kimseye atanmamışken (örn. sıra beklerken) geçen süre */
+  waitDays: number;
+  /**
+   * Kart okunan hareket geçmişinden eski: başlangıçtaki süre bilinmez, bu kalemdeki değer bir alt sınırdır
+   * ("90+ gün" gibi gösterilir).
+   */
+  atLeast?: 'owner' | 'revise' | 'wait';
 }
 
 export interface CardRef {
@@ -44,6 +67,8 @@ export interface CardRef {
   /** Revizyona dönen: geri gönderildiği aşama (listName: gönderildiği aşama) */
   returnedFrom?: string;
   returnedAt?: string;
+  /** Sorumluda ve revizede geçen süre (yayına alınanlarda yayın anına kadar) */
+  times?: CardTimes;
 }
 
 export interface StageStat {
@@ -123,11 +148,13 @@ export interface BoardStats {
   doneListNames: string[];
   /** Rapora alınmayan listeler (ignoreListNames ile eşleşen) */
   ignoredListNames: string[];
+  /** Revize sayılan listeler (reviseListNames ile eşleşen) */
+  reviseListNames: string[];
   /** Sayılmayan kartlar: şablonlar ve bölüm başlığı (tam kapaklı) kartlar */
   excluded: { templates: number; separators: number };
   /** Panoda teslim tarihi kullanılıyor mu; kullanılmıyorsa geciken/yaklaşan bölümleri gösterilmez */
   usesDue: boolean;
-  /** Bekleme sınırı (gün) ve aşamada bekleme süresinin hesaplandığı hareket geçmişi (gün) */
+  /** Bekleme sınırı (gün) ve sürelerin hesaplandığı hareket geçmişi (gün) */
   staleDays: number;
   historyDays: number;
   totals: Totals;
@@ -135,6 +162,8 @@ export interface BoardStats {
   series: SeriesStat[];
   members: MemberStat[];
   completed: CardRef[];
+  /** Hattaki makaleler, sorumluda geçen süreye göre (en uzun önce); hiç kimseye atanmamış olanlar hariç */
+  durations: CardRef[];
   stale: CardRef[];
   returned: CardRef[];
   overdue: CardRef[];
@@ -142,6 +171,9 @@ export interface BoardStats {
 }
 
 const DAY = 86_400_000;
+/** Süreler için hareket geçmişi en fazla bu kadar geriye uzatılır */
+export const MAX_HISTORY_DAYS = 730;
+const MEMBER_ACTIONS = new Set(['addMemberToCard', 'removeMemberFromCard']);
 export const NO_LABEL = '__none__';
 export const UNASSIGNED = '__none__';
 /** Kart oluşturan hareketler (data.list: oluşturulduğu liste) */
@@ -177,7 +209,7 @@ export function historyDaysFor(periodDays: number, staleDays: number): number {
 
 /** Yapılandırmadan analiz seçenekleri (rapor, önizleme ve kurulum kontrolü aynı hesabı kullanır). */
 export function analyzeOptions(
-  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames'>,
+  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames'>,
   now: Date,
   periodDays: number,
 ): AnalyzeOptions {
@@ -188,18 +220,41 @@ export function analyzeOptions(
     staleDays: config.staleDays,
     doneListNames: config.doneListNames,
     ignoreListNames: config.ignoreListNames,
+    reviseListNames: config.reviseListNames,
   };
 }
 
-/** Trello'dan bu analiz için ne çekileceği: geçmiş penceresi ve gereken arşivlenmiş kartlar. */
-export function snapshotOptions(o: Pick<AnalyzeOptions, 'now' | 'periodDays' | 'staleDays' | 'doneListNames'>): SnapshotOptions {
+/**
+ * Trello'dan bu analiz için ne çekileceği: geçmiş penceresi ve gereken arşivlenmiş kartlar.
+ * Geçmiş, hattaki (ve dönemde yayına alınmış olabilecek) en eski kartın oluşturulduğu güne kadar uzatılır
+ * (en fazla MAX_HISTORY_DAYS): sorumlu ve revize süreleri kartın ilk gününden hesaplanabilsin diye.
+ */
+export function snapshotOptions(
+  o: Pick<AnalyzeOptions, 'now' | 'periodDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames'>,
+): SnapshotOptions {
   const now = o.now.getTime();
   const periodStart = now - o.periodDays * DAY;
   const isDone = makeNameMatcher(o.doneListNames);
+  const isIgnored = makeNameMatcher(o.ignoreListNames ?? []);
   return {
     since: new Date(now - historyDaysFor(o.periodDays, o.staleDays) * DAY),
     // Arşivlenmiş kartlardan yalnızca dönem içinde tamamlanan listeye taşınanlar gerekir
     wantsMissingCard: (a) => a.type === 'updateCard' && Date.parse(a.date) >= periodStart && isDone(a.data.listAfter?.name ?? ''),
+    historyFrom: (cards, lists) => {
+      const listById = new Map(lists.map((l) => [l.id, l]));
+      let earliest = Number.POSITIVE_INFINITY;
+      for (const c of cards) {
+        const list = listById.get(c.idList);
+        if (!list || list.closed || c.closed || c.isTemplate || isSeparator(c)) continue;
+        // Yayındaki kartlardan yalnızca dönem içinde hareket görmüş olanlar (yayına alınmış olabilir)
+        if (isDone(list.name) ? Date.parse(c.dateLastActivity) < periodStart : isIgnored(list.name)) continue;
+        const created = createdAtFromId(c.id);
+        if (created < earliest) earliest = created;
+      }
+      if (!Number.isFinite(earliest)) return null;
+      // Oluşturma hareketi de gelsin diye bir gün pay bırakılır
+      return new Date(Math.max(earliest - DAY, now - MAX_HISTORY_DAYS * DAY));
+    },
   };
 }
 
@@ -237,7 +292,9 @@ const time = (iso: string | null | undefined): number => (iso ? Date.parse(iso) 
 export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const now = o.now.getTime();
   const start = now - o.periodDays * DAY;
-  const historyStart = now - historyDaysFor(o.periodDays, o.staleDays) * DAY;
+  // Hareketlerin okunduğu ilk an: bundan eski girişler ve süreler alt sınırla ("90+ gün") gösterilir
+  const fetchedFrom = time(snap.actionsSince);
+  const historyStart = Number.isFinite(fetchedFrom) ? Math.min(fetchedFrom, now) : now - historyDaysFor(o.periodDays, o.staleDays) * DAY;
   const inPeriod = (iso: string): boolean => {
     const t = time(iso);
     return t >= start && t <= now;
@@ -245,6 +302,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
 
   const isDoneName = makeNameMatcher(o.doneListNames);
   const isIgnoredName = makeNameMatcher(o.ignoreListNames ?? []);
+  const isReviseName = makeNameMatcher(o.reviseListNames ?? []);
   const listById = new Map(snap.lists.map((l) => [l.id, l]));
   const doneListIds = new Set(snap.lists.filter((l) => isDoneName(l.name)).map((l) => l.id));
   const ignoredListIds = new Set(snap.lists.filter((l) => !doneListIds.has(l.id) && isIgnoredName(l.name)).map((l) => l.id));
@@ -332,6 +390,103 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     stageAge.set(c.id, { days: Math.max(0, Math.floor((now - since) / DAY)), atLeast });
   }
   const ageOf = (c: TrelloCard): { days: number; atLeast: boolean } => stageAge.get(c.id) ?? { days: 0, atLeast: false };
+
+  // --- Sorumluda ve revizede geçen süre: kartın tüm liste ve üye hareketleri baştan sona yürünür ---
+  type Kind = 'work' | 'revise' | 'done' | 'off';
+  /** Liste türü; panoda artık olmayan listeler hareketteki adıyla sınıflanır */
+  const kindOf = (l: { id: string; name?: string } | undefined): Kind => {
+    if (!l) return 'off';
+    const name = listById.get(l.id)?.name ?? l.name ?? '';
+    if (doneListIds.has(l.id) || isDoneName(name)) return 'done';
+    if (ignoredListIds.has(l.id) || isIgnoredName(name)) return 'off';
+    return isReviseName(name) ? 'revise' : 'work';
+  };
+  const isMove = (a: TrelloAction): boolean => a.type === 'updateCard' && !!a.data.listAfter;
+  const memberOf = (a: TrelloAction): string | undefined => a.data.idMember ?? a.data.member?.id;
+  const historyOf = new Map<string, TrelloAction[]>();
+  for (const a of actions) {
+    const id = a.data.card?.id;
+    if (!id || !(CREATE_ACTIONS.has(a.type) || isMove(a) || MEMBER_ACTIONS.has(a.type))) continue;
+    let list = historyOf.get(id);
+    if (!list) historyOf.set(id, (list = []));
+    list.push(a);
+  }
+  const roundDays = (ms: number): number => Math.round((ms / DAY) * 10) / 10;
+  const timesCache = new Map<string, CardTimes>();
+  /** Kartın sorumluda / revizede / atanmadan geçirdiği süre. card yoksa (silinmiş) yalnızca hareketlerden. */
+  const timesOf = (cardId: string, card: TrelloCard | undefined): CardTimes => {
+    const cached = timesCache.get(cardId);
+    if (cached) return cached;
+    const events = historyOf.get(cardId) ?? [];
+    // Üyeler bugünkü hâlinden geriye doğru kurulur: eklenen üye eklenmeden önce yoktu, çıkarılan vardı
+    const members = new Set(card?.idMembers ?? []);
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i]!;
+      const m = memberOf(e);
+      if (!m) continue;
+      if (e.type === 'addMemberToCard') members.delete(m);
+      else if (e.type === 'removeMemberFromCard') members.add(m);
+    }
+    // Başlangıç: oluşturma hareketi; yoksa kimlikteki oluşturma anı; o da okunan geçmişten eskiyse geçmişin başı
+    const create = events.find((e) => CREATE_ACTIONS.has(e.type));
+    const firstMove = events.find(isMove);
+    let list: { id: string; name?: string } | undefined =
+      create?.data.list ?? firstMove?.data.listBefore ?? (card ? { id: card.idList } : firstMove?.data.listAfter);
+    let t: number;
+    let open = false;
+    const created = createdAtFromId(cardId);
+    if (create && Number.isFinite(time(create.date))) t = time(create.date);
+    else if (Number.isFinite(created) && created >= historyStart) t = created;
+    else {
+      t = historyStart;
+      open = true; // geçmişten önceki süre bilinmiyor
+    }
+    const start = t;
+    const ms = { owner: 0, revise: 0, wait: 0 };
+    const bucket = (): keyof typeof ms | null => {
+      const k = kindOf(list);
+      if (k === 'revise') return 'revise';
+      if (k === 'work') return members.size ? 'owner' : 'wait';
+      return null; // yayında ya da rapor dışı listede süre işlemez
+    };
+    const atLeast = open ? (bucket() ?? undefined) : undefined;
+    let reviseCount = kindOf(list) === 'revise' ? 1 : 0;
+    const advance = (until: number): void => {
+      if (until <= t) return;
+      const b = bucket();
+      if (b) ms[b] += until - t;
+      t = until;
+    };
+    for (const e of events) {
+      if (e === create) continue;
+      const et = time(e.date);
+      if (!Number.isFinite(et)) continue;
+      advance(Math.max(et, start));
+      if (isMove(e)) {
+        const wasRevise = kindOf(list) === 'revise';
+        list = e.data.listAfter;
+        if (!wasRevise && kindOf(list) === 'revise') reviseCount++;
+      } else {
+        const m = memberOf(e);
+        if (m && e.type === 'addMemberToCard') members.add(m);
+        else if (m && e.type === 'removeMemberFromCard') members.delete(m);
+      }
+    }
+    advance(now);
+    const result: CardTimes = {
+      ownerDays: roundDays(ms.owner),
+      reviseDays: roundDays(ms.revise),
+      reviseCount,
+      waitDays: roundDays(ms.wait),
+      ...(atLeast ? { atLeast } : {}),
+    };
+    timesCache.set(cardId, result);
+    return result;
+  };
+  const durationCards = active
+    .map((c) => ({ c, t: timesOf(c.id, c) }))
+    .filter(({ t }) => t.ownerDays > 0 || t.atLeast === 'owner')
+    .sort((a, b) => b.t.ownerDays - a.t.ownerDays || b.t.reviseDays - a.t.reviseDays || a.c.name.localeCompare(b.c.name, 'tr'));
   const staleCards = active
     .filter((c) => ageOf(c).days >= o.staleDays)
     // Yayına en yakın aşamadakiler önce (en değerli tıkanıklık), aynı aşamada en uzun bekleyen önce
@@ -392,11 +547,12 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     // Tamamlandıktan sonra yeniden açılmış (hâlâ görünür ve tamamlanmamış bir listede) ise sayılmaz.
     if (card && isVisible(card) && !doneListIds.has(card.idList)) continue;
     completedInto.set(after.id, (completedInto.get(after.id) ?? 0) + 1);
+    const times = timesOf(cardId, card);
     completed.push({
       card,
       ref: card
-        ? ref(card, { completedAt: a.date, listName: after.name ?? listById.get(card.idList)?.name ?? '' })
-        : refFromAction(a, { completedAt: a.date, listName: after.name ?? '' }),
+        ? ref(card, { completedAt: a.date, listName: after.name ?? listById.get(card.idList)?.name ?? '', times })
+        : refFromAction(a, { completedAt: a.date, listName: after.name ?? '', times }),
     });
   }
   completed.sort((x, y) => time(y.ref.completedAt) - time(x.ref.completedAt));
@@ -503,10 +659,11 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     period: { start: new Date(start).toISOString(), end: new Date(now).toISOString(), days: o.periodDays },
     doneListNames: snap.lists.filter((l) => doneListIds.has(l.id) && !l.closed).map((l) => l.name),
     ignoredListNames: snap.lists.filter((l) => ignoredListIds.has(l.id) && !l.closed).map((l) => l.name),
+    reviseListNames: stageLists.filter((l) => kindOf(l) === 'revise').map((l) => l.name),
     excluded,
     usesDue,
     staleDays: o.staleDays,
-    historyDays: historyDaysFor(o.periodDays, o.staleDays),
+    historyDays: Math.round((now - historyStart) / DAY),
     totals: {
       active: active.length,
       done: doneNow.length,
@@ -524,6 +681,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     series,
     members,
     completed: completed.map((x) => x.ref),
+    durations: durationCards.map(({ c, t }) => ref(c, { times: t })),
     stale: staleCards.map((c) => ref(c, { daysInStage: ageOf(c).days, daysInStageAtLeast: ageOf(c).atLeast })),
     returned,
     overdue: overdueCards.map((c) => ref(c, { daysLate: Math.floor((now - time(c.due)) / DAY) })),
