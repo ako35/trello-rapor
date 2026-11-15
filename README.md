@@ -6,7 +6,7 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 | Parça | Ne yapar |
 |---|---|
-| **Yönetim paneli** (Next.js) | Pano seçimi, gönderim takvimi, alıcılar, rapor görünümü, önizleme, "Şimdi gönder", arşiv |
+| **Yönetim paneli** (Next.js) | Genel bakışta raporun önizlemesi, "Şimdi gönder" ve test e-postası; gönderim takvimi, alıcılar, rapor görünümü, arşiv |
 | **`/api/report`** | Vercel Cron her gün 09:00'da (İstanbul) çağırır. Gün paneldeki takvime uyuyorsa raporu gönderir. |
 | **Worker** (isteğe bağlı) | Vercel yerine kendi sunucunuzda: `npm run start:worker` |
 
@@ -43,7 +43,7 @@ npm install
 npm run demo
 ```
 
-Örnek bir makale panosuyla rapor üretir ve `reports/` klasörüne yazar. Paneli denemek için `.env` dosyasına yalnızca `ADMIN_PASSWORD` yazıp `npm run dev` çalıştırın, ardından http://localhost:3000 adresini açın. Önizleme sayfasındaki **Örnek veri** sekmesi de hesap gerektirmez.
+Örnek bir makale panosuyla rapor üretir ve `reports/` klasörüne yazar. Paneli denemek için `.env` dosyasına yalnızca `ADMIN_PASSWORD` yazıp `npm run dev` çalıştırın, ardından http://localhost:3000 adresini açın. Genel bakış sayfasındaki **Örnek veri** sekmesi de hesap gerektirmez.
 
 ## Kurulum
 
@@ -59,7 +59,7 @@ cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 5. **Kontrol:** `npm run check` çalıştırın. Komut hiçbir şey göndermez; bütün kurulumu denetleyip eksikleri, ne yapılması gerektiğiyle birlikte listeler.
 6. `npm run dev` ile paneli açın. Sonra:
    - **Rapor ayarları** sayfasında takvimi ve alıcıları girin; "Yayında sayılan listeler", "Rapor dışı listeler" ve "Revize listeleri" alanlarının panonuzla eşleştiğini kontrol edin (varsayılanlar: *Yayında*, *Onaylanmış Seriler* ve *Revize*).
-   - **Önizleme** sayfasında raporu kontrol edin, önce **Test e-postası** ile kendinize gönderin, sonra **Şimdi gönder** ile ilk raporu gönderin.
+   - **Genel bakış** sayfasında raporu kontrol edin, önce **Test e-postası** ile kendinize gönderin, sonra **Şimdi gönder** ile ilk raporu gönderin.
 
 ## Kurulum kontrolü
 
@@ -79,7 +79,7 @@ Bir hata varsa komutun çıkış kodu 1 olur.
 
 1. **Kendi alan adınızdan gönderin.** Resend → Domains'te alan adınızı ekleyip verilen DNS kayıtlarının tamamını girin. Resend genellikle `updates.sirketiniz.com` gibi bir alt alan adı önerir.
 2. **DMARC kaydı ekleyin.** Gmail ve Yahoo, DMARC kaydı olmayan alan adlarından gelen e-postaları spam'e atabilir. Başlangıç için `_dmarc` adında bir TXT kaydı: `v=DMARC1; p=none;`. Teslimler düzgün gittiğinde `p=quarantine` yapılabilir.
-3. **Test edin.** Önizleme sayfasındaki **Test e-postası** (ya da `npm run send -- --test adres@ornek.com`) raporu yalnızca o adrese, konusu "[Test]" ile gönderir; arşive girmez. Şunları deneyin:
+3. **Test edin.** Genel bakış sayfasındaki **Test e-postası** (ya da `npm run send -- --test adres@ornek.com`) raporu yalnızca o adrese, konusu "[Test]" ile gönderir; arşive girmez. Şunları deneyin:
    - Kendi Gmail ve Outlook kutunuz, ve telefonunuz.
    - https://www.mail-tester.com: sayfadaki adrese test gönderip spam puanını görün (10/10 hedefleyin).
 4. **Alıcılara "güvenilir gönderen" ekletin.** İlk raporlarda alıcıların gönderen adresi kişilerine eklemesi teslimi iyileştirir.
@@ -166,7 +166,7 @@ Elle kurmak isterseniz:
 ```
 app/                     Next.js yönetim paneli
   giris/                 Giriş sayfası
-  (panel)/               Genel bakış, rapor ayarları, önizleme, arşiv + sunucu eylemleri (actions.ts)
+  (panel)/               Genel bakış (önizleme ve gönderim dahil), rapor ayarları, arşiv + sunucu eylemleri (actions.ts)
   api/report/route.ts    Otomatik gönderim uç noktası (Vercel Cron)
   api/health/route.ts    Ayar durumu (hangi ortam değişkenleri tanımlı)
   _components/ _lib/     Ortak bileşenler, oturum ve panel yardımcıları

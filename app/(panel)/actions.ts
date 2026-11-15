@@ -39,7 +39,7 @@ export async function saveSettingsAction(prev: SettingsState, form: FormData): P
 
 export type SendState = { tone: 'good' | 'warn' | 'bad'; message: string } | null;
 
-/** Raporu gerçek Trello verisiyle hemen gönderir (Önizleme sayfası). */
+/** Raporu gerçek Trello verisiyle hemen gönderir (Genel bakış). */
 export async function sendNowAction(_prev: SendState, form: FormData): Promise<SendState> {
   const p = await panel();
   if (!p.ok) return { tone: 'bad', message: p.error };

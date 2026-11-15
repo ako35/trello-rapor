@@ -1,9 +1,9 @@
 'use client';
 
 import { useActionState } from 'react';
-import { SubmitButton } from '../../_components/submit-button.tsx';
-import { btn, field, Notice } from '../../_components/ui.tsx';
-import { sendTestAction, type SendState } from '../actions.ts';
+import { SubmitButton } from '../_components/submit-button.tsx';
+import { btn, field, Notice } from '../_components/ui.tsx';
+import { sendTestAction, type SendState } from './actions.ts';
 
 /** Raporu yalnızca bir adrese göndererek gelen kutusunda (Gmail, Outlook, telefon) görünümünü denemek için. */
 export function TestPanel({ demo, ready }: { demo: boolean; ready: boolean }) {

@@ -1,9 +1,9 @@
 'use client';
 
 import { useActionState, useState } from 'react';
-import { SubmitButton } from '../../_components/submit-button.tsx';
-import { btn, Notice } from '../../_components/ui.tsx';
-import { sendNowAction, type SendState } from '../actions.ts';
+import { SubmitButton } from '../_components/submit-button.tsx';
+import { btn, Notice } from '../_components/ui.tsx';
+import { sendNowAction, type SendState } from './actions.ts';
 
 /** "Şimdi gönder": önce alıcıları gösterip onay ister; gönderim sonucu aynı yerde görünür. */
 export function SendPanel({ recipients, missing, archived }: { recipients: string[]; missing: string[]; archived: boolean }) {
