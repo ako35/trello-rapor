@@ -258,6 +258,43 @@ describe('sorumluda ve revizede geçen süre', () => {
     assert.deepEqual(r.durations[0]!.times, { ownerDays: 13, reviseDays: 2, reviseCount: 1, waitDays: 3 });
   });
 
+  it('panodan ayrılan üye kayıtsız çıkarılır: süresi panoda en son görüldüğü anda kesilir', () => {
+    const at = (daysAgo: number): string => new Date(NOW.getTime() - daysAgo * DAY).toISOString();
+    const id = Math.floor((NOW.getTime() - 30 * DAY) / 1000).toString(16) + '0000000000000002';
+    const card = { id, name: 'Eski yazarın makalesi' };
+    const yazim = { id: 'l1', name: 'Yazım', closed: false, pos: 1 };
+    const r = analyze(
+      {
+        board: { id: 'b', name: 'Pano', url: '' },
+        lists: [yazim, { id: 'l9', name: 'Yayında', closed: false, pos: 9 }],
+        labels: [],
+        members: [], // "eski" artık panoda değil; kart bugün kimseye atanmamış
+        cards: [{ ...card, idList: 'l1', idLabels: [], idMembers: [], due: null, dateLastActivity: at(0), shortUrl: '', closed: false }],
+        actions: [
+          { id: 'c', type: 'createCard', date: at(30), data: { card, list: yazim } },
+          { id: 'u', type: 'addMemberToCard', date: at(25), data: { card, idMember: 'eski' } },
+          // Panoda en son 10 gün önce başka bir kartta görüldü
+          { id: 'x', type: 'updateCard', date: at(10), idMemberCreator: 'eski', data: { card: { id: 'baska' }, listBefore: yazim, listAfter: yazim } },
+        ],
+        fetchedAt: at(0),
+      },
+      OPTS_REVISE,
+    );
+    assert.deepEqual(r.durations[0]!.times, { ownerDays: 15, reviseDays: 0, reviseCount: 0, waitDays: 15 });
+  });
+
+  it('geri gönderilen makalede gönderildiği aşamayı ve şu anki aşamasını ayrı verir', () => {
+    const snap = demoSnapshot(NOW);
+    const card = snap.cards.find((c) => c.name === 'Tesettür Risalesi 7')!;
+    const uzman = snap.lists.find((l) => l.name === 'Uzman Onayı')!;
+    const revize = snap.lists.find((l) => l.name === 'Makale Revize')!;
+    // Revizeye gönderildikten sonra ilerledi
+    snap.actions.push({ id: 'ileri', type: 'updateCard', date: new Date(NOW.getTime() - DAY).toISOString(), data: { card: { id: card.id }, listBefore: revize, listAfter: uzman } });
+    card.idList = uzman.id;
+    const r = analyze(snap, OPTS_REVISE).returned.find((c) => c.name === 'Tesettür Risalesi 7')!;
+    assert.deepEqual([r.returnedFrom, r.returnedTo, r.listName], ['Makale İç Onay', 'Makale Revize', 'Uzman Onayı']);
+  });
+
   it('okunan geçmişten eski kartın süresini alt sınır olarak işaretler; geçmiş başlangıcını görüntüden alır', () => {
     const snap = demoSnapshot(NOW);
     snap.actionsSince = new Date(NOW.getTime() - 120 * DAY).toISOString();

@@ -64,8 +64,10 @@ export interface CardRef {
   daysInStage?: number;
   /** true: aşamaya giriş, okunan hareket geçmişinden eski; gerçek süre daysInStage'den uzun */
   daysInStageAtLeast?: boolean;
-  /** Revizyona dönen: geri gönderildiği aşama (listName: gönderildiği aşama) */
+  /** Geri gönderilen: hangi aşamadan geri gönderildiği */
   returnedFrom?: string;
+  /** Geri gönderilen: hangi aşamaya gönderildiği (kart sonradan ilerlemiş olabilir; şu anki aşaması listName) */
+  returnedTo?: string;
   returnedAt?: string;
   /** Sorumluda ve revizede geçen süre (yayına alınanlarda yayın anına kadar) */
   times?: CardTimes;
@@ -411,22 +413,58 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     if (!list) historyOf.set(id, (list = []));
     list.push(a);
   }
+  // Panodan ayrılan üye Trello'da kartlardan hareket kaydı düşülmeden çıkarılır. Böyle bir üye, panoda en son
+  // görüldüğü an (yaptığı ya da kendisiyle ilgili son hareket) kartlardan ayrılmış sayılır.
+  const onBoard = new Set(snap.members.map((m) => m.id));
+  const lastSeen = new Map<string, number>();
+  for (const a of actions) {
+    const t = time(a.date);
+    if (!Number.isFinite(t)) continue;
+    for (const id of [a.idMemberCreator, memberOf(a)]) {
+      if (id && !onBoard.has(id) && t > (lastSeen.get(id) ?? Number.NEGATIVE_INFINITY)) lastSeen.set(id, t);
+    }
+  }
   const roundDays = (ms: number): number => Math.round((ms / DAY) * 10) / 10;
   const timesCache = new Map<string, CardTimes>();
   /** Kartın sorumluda / revizede / atanmadan geçirdiği süre. card yoksa (silinmiş) yalnızca hareketlerden. */
   const timesOf = (cardId: string, card: TrelloCard | undefined): CardTimes => {
     const cached = timesCache.get(cardId);
     if (cached) return cached;
-    const events = historyOf.get(cardId) ?? [];
-    // Üyeler bugünkü hâlinden geriye doğru kurulur: eklenen üye eklenmeden önce yoktu, çıkarılan vardı
-    const members = new Set(card?.idMembers ?? []);
-    for (let i = events.length - 1; i >= 0; i--) {
-      const e = events[i]!;
-      const m = memberOf(e);
-      if (!m) continue;
-      if (e.type === 'addMemberToCard') members.delete(m);
-      else if (e.type === 'removeMemberFromCard') members.add(m);
+    const real = historyOf.get(cardId) ?? [];
+    const current = new Set(card?.idMembers ?? []);
+    /** Üyeler bugünkü hâlinden geriye doğru kurulur (eklenen üye eklenmeden önce yoktu, çıkarılan vardı); sonra ileri oynatılır. */
+    const replay = (evs: TrelloAction[]): { initial: Set<string>; final: Set<string> } => {
+      const initial = new Set(current);
+      for (let i = evs.length - 1; i >= 0; i--) {
+        const e = evs[i]!;
+        const m = memberOf(e);
+        if (!m) continue;
+        if (e.type === 'addMemberToCard') initial.delete(m);
+        else if (e.type === 'removeMemberFromCard') initial.add(m);
+      }
+      const final = new Set(initial);
+      for (const e of evs) {
+        const m = memberOf(e);
+        if (m && e.type === 'addMemberToCard') final.add(m);
+        else if (m && e.type === 'removeMemberFromCard') final.delete(m);
+      }
+      return { initial, final };
+    };
+    // Kayıtsız çıkarma: hareketlere göre hâlâ kartta olan ama bugün kartta olmayan üye; panodan ayrıldıysa en son
+    // görüldüğü an, ayrılmadıysa kartın son hareketinde çıkarılmış sayılır (eklendiği andan önce değil).
+    let events = real;
+    if (card) {
+      const lastEventAt = real.length ? time(real[real.length - 1]!.date) : now;
+      const synthetic = [...replay(real).final]
+        .filter((m) => !current.has(m))
+        .map((m): TrelloAction => {
+          const addedAt = Math.max(...real.filter((e) => e.type === 'addMemberToCard' && memberOf(e) === m).map((e) => time(e.date)), Number.NEGATIVE_INFINITY);
+          const at = Math.min(now, Math.max(lastSeen.get(m) ?? lastEventAt, addedAt));
+          return { id: `cikarma-${m}`, type: 'removeMemberFromCard', date: new Date(at).toISOString(), data: { card: { id: cardId }, idMember: m } };
+        });
+      if (synthetic.length) events = [...real, ...synthetic].sort((x, y) => time(x.date) - time(y.date));
     }
+    const members = replay(events).initial;
     // Başlangıç: oluşturma hareketi; yoksa kimlikteki oluşturma anı; o da okunan geçmişten eskiyse geçmişin başı
     const create = events.find((e) => CREATE_ACTIONS.has(e.type));
     const firstMove = events.find(isMove);
@@ -560,7 +598,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const returned = [...returnedBy.entries()]
     .map(([cardId, a]) => {
       const card = cardById.get(cardId);
-      const extra = { returnedFrom: a.data.listBefore?.name ?? '', returnedAt: a.date };
+      const extra = { returnedFrom: a.data.listBefore?.name ?? '', returnedTo: a.data.listAfter?.name ?? '', returnedAt: a.date };
       return card && isVisible(card) ? ref(card, extra) : refFromAction(a, { ...extra, listName: a.data.listAfter?.name ?? '' });
     })
     .sort((x, y) => time(y.returnedAt) - time(x.returnedAt));

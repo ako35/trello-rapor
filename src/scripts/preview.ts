@@ -24,7 +24,7 @@ try {
     { completed: 0, advanced: 0, stale: 0 },
   );
   console.log(`\nKonu: ${result.subject}`);
-  console.log(`Yayına alınan: ${t.completed} · Aşama ilerleyen: ${t.advanced} · Uzun bekleyen: ${t.stale} · Önceki dönemle karşılaştırma: ${result.compared ? 'var' : 'yok'}`);
+  console.log(`Yayına alınan: ${t.completed} · İlerleyen: ${t.advanced} · Uzun süredir bekleyen: ${t.stale} · Önceki dönemle karşılaştırma: ${result.compared ? 'var' : 'yok'}`);
   console.log(`Tarayıcıda açın: ${result.htmlPath}`);
 } catch (err) {
   log.error('Rapor oluşturulamadı', err);

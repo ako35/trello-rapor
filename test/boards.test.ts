@@ -49,7 +49,7 @@ describe('farklı pano türleri', () => {
     assert.deepEqual(s.members, []);
     const html = renderReport([s], META).html;
     assert.match(html, /Panoda açık liste yok/);
-    assert.match(html, /Bu dönemde yayına alınan makale yok/);
+    assert.match(html, /Bu hafta yayına alınan makale yok/);
   });
 
   it('"tamamlandı" listesi olmayan pano: tamamlanan sıfır ve raporda uyarı', () => {
@@ -151,6 +151,9 @@ describe('farklı pano türleri', () => {
     const r = renderWithinBudget([s], META);
     assert.ok(r.bytes <= MAX_EMAIL_BYTES, `rapor ${r.bytes} bayt`);
     assert.match(r.html, /makale daha/);
+    // 40 kişi ve 30 seri: tablolar da kısaltılır, kalanı için panoya bağlantı
+    assert.match(r.html, /\+ \d+ kişi daha — panoda görün/);
+    assert.match(r.html, /\+ \d+ seri daha — panoda görün/);
   });
 
   it('çok pano seçildiğinde e-posta özet hâline geçer ve sınıra sığar', () => {
@@ -247,6 +250,6 @@ describe('üretim hattı', () => {
     );
     assert.equal(s.totals.active, 1);
     assert.deepEqual(s.excluded, { templates: 1, separators: 1 });
-    assert.match(renderReport([s], META).html, /Sayılmayan: 1 şablon, 1 bölüm başlığı kartı/);
+    assert.match(renderReport([s], META).html, /Rapora alınmayanlar: .*1 şablon, 1 bölüm başlığı kartı\./);
   });
 });

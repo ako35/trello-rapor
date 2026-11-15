@@ -14,18 +14,19 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 Pano bir **üretim hattı** olarak okunur: listeler soldan sağa aşamalardır, "yayında" listesi (örn. *Makale Canlı Yayında*) hattın sonudur, etiketler serileri gösterir.
 
-| Bölüm | Nasıl hesaplanır |
+Rapor yedi numaralı bölümden oluşur; en üstte içindekiler satırı, her bölümün başında o bölümün yanıtladığı soru yazar.
+
+| Bölüm | Ne gösterir, nasıl hesaplanır |
 |---|---|
-| Yayına alınan makale | Dönem içinde "yayında" listesine taşınan kartlar. Sonradan yayından geri çekilenler sayılmaz; yayına alınıp arşivlenenler sayılır. |
-| Aşama ilerleyen makale | Dönem içinde en az bir kez sağdaki bir listeye taşınan kartlar (aşama atlasa da bir kez sayılır) |
-| Revizyona dönen | Dönem içinde soldaki bir listeye geri taşınan kartlar; nereden nereye gönderildikleriyle listelenir |
-| Uzun süredir aynı aşamada | "Aşamada bekleme sınırı" (varsayılan 14 gün) kadar ya da daha uzun süredir aynı listede duran makaleler; yayına en yakın aşamadakiler önce. Süre, kartın o listeye girdiği andan hesaplanır; giriş okunan hareket geçmişinden eskiyse alt sınırla gösterilir (örn. "90+ gün"). |
-| Sorumluda geçen süre | Her makalenin, kart bir kişiye atanmışken revize ve yayın listeleri dışında geçirdiği toplam süre. Makale revize listesine (varsayılan: adında *Revize* geçen liste) girince sorumlunun süresi durur ve süre "revizede" işler; revizeden çıkınca sorumlunun süresi kaldığı yerden devam eder. Yayına alınınca süreler durur. Hattaki makaleler en uzun sorumluda kalandan başlayarak listelenir; yayına alınanlarda da makale başına ve ortalama süre gösterilir. Kimseye atanmamışken (örn. sıra beklerken) geçen süre "atanmadan" olarak ayrı yazılır. Süreler kartların liste ve üye hareketlerinden hesaplanır; hattaki en eski kartın oluşturulduğu güne kadar (en fazla 2 yıl) geriye bakılır. |
-| Yayın hattı | Her aşamadaki makale sayısı, dönemde giren / çıkan, aşamada bekleme ortancası ve sınırı aşanlar. En kalabalık ve en uzun bekleyen aşama ayrıca belirtilir. |
-| Seriler | Her etiket için yayındaki ve hattaki makale, yayındaki payı, bu dönem yayına alınan ve hattaki makalelerin en çok biriktiği aşama |
-| Kişi bazında | Kişi başına hattaki, dönemde ilerleyen, yayına alınan ve bekleyen makale; atanmamışlar ayrı satırda |
-| Teslim tarihleri | Yalnızca kartlarda teslim tarihi kullanılıyorsa: teslimi geçenler ve yaklaşanlar |
-| Değişim okları | Önceki rapora göre fark. İyileşme yeşil, kötüleşme kırmızı gösterilir. |
+| 1. Özet | Dört sayı: **Yayına alındı** (dönemde "yayında" listesine taşınan; sonradan geri çekilen sayılmaz, yayına alınıp arşivlenen sayılır), **İlerledi** (en az bir kez sağdaki bir listeye taşınan; aşama atlasa da bir kez sayılır), **Geri gönderildi** (soldaki bir listeye taşınan), **Uzun süredir bekliyor** ("Aşamada bekleme sınırı", varsayılan 14 gün, kadar ya da daha uzun süredir aynı listede duran). Altında yayındaki pay ve sade cümlelerle "Öne çıkanlar": en kalabalık ve en uzun bekleyen aşama, yayına alınanların ortalama süresi, yeni ve atanmamış makaleler. Oklar önceki rapora göre farkı gösterir; iyileşme yeşil, kötüleşme kırmızı. |
+| 2. Yayına alınanlar | Dönemde yayına alınan makaleler, kimde olduğu ve ne kadar sürdüğü (sorumluda ve revizede geçen süre), ayrıca ortalama süre |
+| 3. Makaleler nerede? | Her aşamadaki makale sayısı; aşamadaki makalelerin genelde ne kadardır orada beklediği (ortanca) ve bekleme sınırını aşanlar |
+| 4. Dikkat gerekenler | Uzun süredir aynı aşamada bekleyenler (yayına en yakın olanlar önce) ve dönemde geri gönderilenler (nereden nereye). Kartlarda teslim tarihi kullanılıyorsa teslimi geçenler ve yaklaşanlar da burada. |
+| 5. Kişiler | Kişi başına üzerindeki, dönemde ilerleyen, yayınlanan ve bekleyen makale; atanmamışlar ayrı satırda |
+| 6. Makale süreleri | Her makalenin, kart bir kişiye atanmışken revize ve yayın listeleri dışında geçirdiği toplam süre; en uzun önce. Makale revize listesine (varsayılan: adında *Revize* geçen liste) girince sorumlunun süresi durur ve süre "revizede" işler; revizeden çıkınca kaldığı yerden devam eder. Kimseye atanmamışken geçen süre sayılmaz. Süreler kartların liste ve üye hareketlerinden hesaplanır; hattaki en eski kartın oluşturulduğu güne kadar (en fazla 2 yıl) geriye bakılır, daha eskiyse alt sınırla gösterilir (örn. "90+ gün"). |
+| 7. Seriler | Her etiket için kaç makalenin yayında olduğu ve dönemde yayına alınanlar |
+
+Uzun listeler ve tablolar e-posta boyut sınırına (Gmail 102 KB'ı aşan iletiyi kırpar) sığacak kadar kısaltılır; kalanı için "+ N makale daha — panoda görün" bağlantısı verilir.
 
 **Sayılmayanlar:**
 - **Rapor dışı listeler** (varsayılan: *Onaylanmış Seriler*): makale değil seri kataloğu tutan listeler. Rapor ayarlarından değiştirilebilir.

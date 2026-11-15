@@ -139,10 +139,10 @@ export default async function OverviewPage() {
           <section aria-label="Son raporun özeti">
             <h2 className="mb-3 text-sm font-semibold">Son rapor</h2>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Stat label="Yayına alınan" value={String(latest.completed)} current={latest.completed} previous={before?.completed} good="up" />
-              <Stat label="Aşama ilerleyen" value={latest.advanced === undefined ? '—' : String(latest.advanced)} current={latest.advanced} previous={before?.advanced} good="up" />
-              <Stat label="Revizyona dönen" value={latest.returned === undefined ? '—' : String(latest.returned)} current={latest.returned} previous={before?.returned} good="none" />
-              <Stat label="Uzun süredir aynı aşamada" value={String(latest.stale)} current={latest.stale} previous={before?.stale} good="down" />
+              <Stat label="Yayına alındı" value={String(latest.completed)} current={latest.completed} previous={before?.completed} good="up" />
+              <Stat label="İlerledi" value={latest.advanced === undefined ? '—' : String(latest.advanced)} current={latest.advanced} previous={before?.advanced} good="up" />
+              <Stat label="Geri gönderildi" value={latest.returned === undefined ? '—' : String(latest.returned)} current={latest.returned} previous={before?.returned} good="none" />
+              <Stat label="Uzun süredir bekliyor" value={String(latest.stale)} current={latest.stale} previous={before?.stale} good="down" />
             </div>
           </section>
         ) : null}

@@ -10,7 +10,7 @@ export interface TrendPointView {
 
 const SERIES = [
   { key: 'completed', name: 'Yayına alınan', color: 'var(--color-series-1)' },
-  { key: 'advanced', name: 'Aşama ilerleyen', color: 'var(--color-series-2)' },
+  { key: 'advanced', name: 'İlerleyen', color: 'var(--color-series-2)' },
 ] as const;
 
 const HEIGHT = 220;
@@ -145,7 +145,7 @@ export function TrendChart({ points }: { points: TrendPointView[] }) {
               <tr className="text-xs text-faint">
                 <th className="py-1 pr-4 font-medium">Rapor</th>
                 <th className="py-1 pr-4 font-medium">Yayına alınan</th>
-                <th className="py-1 font-medium">Aşama ilerleyen</th>
+                <th className="py-1 font-medium">İlerleyen</th>
               </tr>
             </thead>
             <tbody>

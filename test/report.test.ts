@@ -50,25 +50,33 @@ describe('HTML rapor', () => {
 
   it('konu satırında dönem ve özet sayılar bulunur', () => {
     const r = renderReport(demoStats(), meta);
-    assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 yayına alındı, 13 aşama ilerledi');
+    assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
-    assert.match(r.text, /Yayına alınan makale: 4/);
-    assert.match(r.text, /- Uzman Onayı: 4 \(bu dönem \+1 \/ -2, ortanca 35 gün\)/);
+    assert.match(r.text, /1\. ÖZET\nYayına alındı: 4/);
+    assert.match(r.text, /- Uzman Onayı: 4 makale · genelde 35 gündür burada · 3 makale 14\+ gündür bekliyor/);
   });
 
-  it('yayın hattını, serileri, kişileri ve makale listelerini gösterir; teslim tarihi yoksa geciken bölümü yok', () => {
+  it('raporu sırasıyla numaralı bölümlere ayırır, başta içindekiler; teslim tarihi yoksa geciken bölümü yok', () => {
     const html = renderReport(demoStats(), meta).html;
-    for (const part of ['Yayın hattı', 'Seriler', 'Kişi bazında', 'Bu dönem yayına alınanlar (4)', 'Revizyona dönenler (3)', 'Uzun süredir aynı aşamada (12)']) {
-      assert.ok(html.includes(part), part);
-    }
+    const titles = ['Özet', 'Yayına alınanlar', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler'];
+    assert.match(html, /Bu raporda:.*1&nbsp;Özet.*7&nbsp;Seriler/);
+    let last = html.indexOf('Bu raporda:');
+    titles.forEach((title, i) => {
+      const at = html.indexOf(`>${i + 1}</div>`, last);
+      assert.ok(at > last, `${i + 1}. bölüm numarası sırada değil`);
+      assert.ok(html.slice(at, at + 400).includes(`>${title}</div>`), `${i + 1}. bölüm: ${title}`);
+      last = at;
+    });
+    for (const part of ['Uzun süredir bekleyenler (12)', 'Geri gönderilenler (3)', 'Öne çıkanlar', 'Bu rapor nasıl hazırlandı?']) assert.ok(html.includes(part), part);
     assert.match(html, /✓ Makale Canlı Yayında/);
-    assert.match(html, /1 yayından geri çekildi/);
-    assert.match(html, /En kalabalık aşama: <strong[^>]*>Makaleye Başlananlar<\/strong> \(8\)/);
-    assert.match(html, /En uzun bekleyen: <strong[^>]*>Uzman Onayı<\/strong> \(ortanca 35 gün\)/);
+    assert.match(html, /bu hafta 4 makale eklendi · 1 makale yayından geri çekildi/);
+    assert.match(html, /En çok makale <strong[^>]*>Makaleye Başlananlar<\/strong> aşamasında: 8 makale\./);
+    assert.match(html, /En uzun bekleme <strong[^>]*>Uzman Onayı<\/strong> aşamasında: makaleler genelde <strong[^>]*>35 gündür<\/strong> orada\./);
+    assert.match(html, /genelde 20 gündür burada<br><span[^>]*>4 makale 14\+ gündür bekliyor/);
     assert.match(html, /Makale İç Onay → Makale Revize/);
     assert.match(html, /90\+ gün/);
-    assert.match(html, /Rapor dışı listeler: Onaylanmış Seriler\./);
-    assert.match(html, /Sayılmayan: 1 şablon, 2 bölüm başlığı kartı\./);
+    assert.match(html, /Rapora alınmayanlar: Onaylanmış Seriler listesi; 1 şablon, 2 bölüm başlığı kartı\./);
+    for (const jargon of ['ortanca', 'bu dönem +', 'Hatta ']) assert.ok(!html.includes(jargon), `teknik ifade kalmamalı: ${jargon}`);
     assert.ok(!html.includes('Teslim tarihi geçenler') && !html.includes('Yaklaşan teslimler'));
     assert.ok(!html.includes('ONAYLANMIŞ') && !html.includes('ŞABLON'), 'katalog ve şablon kartları listelenmez');
   });
@@ -95,7 +103,7 @@ describe('HTML rapor', () => {
     assert.match(r.html, /color:#5B6576[^>]*>▼ 2</); // revizyona dönen 5 -> 3: nötr
     assert.match(r.html, /= değişmedi/); // aşama ilerleyen 13 -> 13
     assert.match(r.html, /Oklar geçen haftaya göre değişimi gösterir/);
-    assert.match(r.text, /Yayına alınan makale: 4 \(önceki dönem: 2\)/);
+    assert.match(r.text, /Yayına alındı: 4 \(önceki dönem: 2\)/);
 
     const without = renderReport(stats, meta).html;
     assert.ok(!without.includes('▲') && !without.includes('Oklar'));
@@ -118,15 +126,17 @@ describe('HTML rapor', () => {
 
   it('makale başına sorumluda ve revizede geçen süreyi gösterir', () => {
     const r = renderReport(demoStats(), meta);
-    assert.ok(r.html.includes('Sorumluda geçen süre (21)'));
-    assert.match(r.html, /Mehmet Kaya, Can Öztürk · sorumluda 59 gün · revizede 8 gün \(2 kez\) · atanmadan 2 gün/);
-    assert.match(r.html, /Ortalama: sorumluda 37 gün, revizede 2 gün · 1 \/ 4 makale revizeye girdi/);
-    // Sorumlu süresi rozette, altında aşama, kişiler ve revize; ilk 15 makale gösterilir
-    assert.match(r.html, /Makale Revize · Zeynep Demir, Can Öztürk · revizede 16 gün \(1 kez\)/);
+    // Yayına alınanlar: kişiler bir satırda, süreler altında
+    assert.match(r.html, /Mehmet Kaya, Can Öztürk<\/div><div[^>]*>sorumluda 59 gün · revizede 8 gün \(2 kez\)<\/div>/);
+    assert.match(r.html, /Ortalama süre: sorumluda 37 gün, revizede 2 gün · revizeye giren: 1 \/ 4 makale/);
+    assert.ok(!r.html.includes('atanmadan'), 'atanmadan geçen süre gösterilmez');
+    // Makale süreleri: sorumlu süresi rozette, altında aşama ve kişiler, sonra revize; ilk 15 makale gösterilir
+    assert.match(r.html, /Makale Revize · Zeynep Demir, Can Öztürk<\/div><div[^>]*>revizede 16 gün \(1 kez\)<\/div>/);
     assert.match(r.html, />90\+ gün<\/span>/);
     assert.match(r.html, /\+ 6 makale daha/);
-    assert.match(r.html, /Revize sayılan listeler: Makale Revize\./);
-    assert.match(r.text, /- Siyer 10 - Nadr bin Haris — Makale Revize, sorumluda 30 gün · revizede 16 gün \(1 kez\) \(Zeynep Demir, Can Öztürk\)/);
+    assert.match(r.html, /Revize listesi: Makale Revize\. Burada geçen süre "revizede" sayılır/);
+    assert.match(r.text, /6\. MAKALE SÜRELERİ/);
+    assert.match(r.text, /- Siyer 10 - Nadr bin Haris — Makale Revize · sorumluda 30 gün · revizede 16 gün \(1 kez\) \(Zeynep Demir, Can Öztürk\)/);
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {
@@ -175,8 +185,8 @@ describe('çalıştırma akışı', () => {
     assert.equal(r.messageId, 'msg_1');
     assert.equal(r.htmlPath, undefined);
     assert.deepEqual(mailer.sent[0]!.to, ['ekip@ornek.com']);
-    assert.match(mailer.sent[0]!.html, /Yayın hattı/);
-    assert.match(mailer.sent[0]!.text, /Aşama ilerleyen makale: 13/);
+    assert.match(mailer.sent[0]!.html, /Makaleler nerede\?/);
+    assert.match(mailer.sent[0]!.text, /İlerledi \(sonraki aşamaya geçti\): 13/);
   });
 
   it('e-posta ayarı eksikse Trello\'yu sorgulamadan durur', async () => {
