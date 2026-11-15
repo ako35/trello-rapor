@@ -5,7 +5,7 @@ import type { Repository } from './db/repository.ts';
 import { log } from './log.ts';
 import { createResendMailer, type Mailer } from './mail/resend.ts';
 import { analyze, analyzeOptions, snapshotOptions, sumTotals, type AnalyzeOptions, type BoardStats, type Totals } from './report/analyze.ts';
-import { renderWithinBudget } from './report/html.ts';
+import { renderPanelHtml, renderWithinBudget } from './report/html.ts';
 import { isDue, periodDaysFor } from './schedule.ts';
 import { applySettings } from './settings.ts';
 import { createTrelloClient, type TrelloClient } from './trello/client.ts';
@@ -33,6 +33,8 @@ export interface RunOptions {
   now?: Date;
   client?: TrelloClient;
   mailer?: Mailer;
+  /** Raporun panelde sayfaya gömülen sürümünü de üret (RunResult.panelHtml) */
+  panel?: boolean;
 }
 
 export interface RunResult {
@@ -46,6 +48,8 @@ export interface RunResult {
   periodKey: string;
   subject?: string;
   html?: string;
+  /** Panelde sayfaya gömülen sürüm (yalnızca panel: true istendiyse) */
+  panelHtml?: string;
   htmlPath?: string;
   jsonPath?: string;
   stats: BoardStats[];
@@ -170,20 +174,22 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
     const snapshots = await loadSnapshots(o, opts);
     const stats = snapshots.map((s) => analyze(s, opts));
     const previous = await previousTotals(o, stats, since, days);
-    const report = renderWithinBudget(stats, {
+    const meta = {
       title: config.reportTitle,
       brandColor: config.brandColor,
       timezone: config.timezone,
       generatedAt: now,
       previous,
       periodDays: days,
-    });
+    };
+    const report = renderWithinBudget(stats, meta);
 
     const result: RunResult = {
       status: 'generated',
       periodKey: key,
       subject: report.subject,
       html: report.html,
+      ...(o.panel ? { panelHtml: renderPanelHtml(stats, meta) } : {}),
       stats,
       compared: previous !== null,
       runId,

@@ -27,7 +27,8 @@ export interface RenderedReport {
   text: string;
 }
 
-const C = {
+/** E-posta renkleri (sabit; e-posta istemcileri CSS değişkeni desteklemez) */
+const EMAIL_COLORS = {
   page: '#F2F4F7',
   card: '#FFFFFF',
   ink: '#172033',
@@ -43,7 +44,35 @@ const C = {
   greenSoft: '#DCFAE6',
   slateSoft: '#EEF0F4',
 };
-const FONT = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
+type Palette = Record<keyof typeof EMAIL_COLORS, string>;
+
+/** Panelde sayfaya gömülü rapor: panelin tema değişkenleri (açık/koyu temaya kendiliğinden uyar) */
+const PANEL_COLORS: Palette = {
+  page: 'var(--color-page)',
+  card: 'var(--color-surface)',
+  ink: 'var(--color-ink)',
+  muted: 'var(--color-muted)',
+  faint: 'var(--color-faint)',
+  rule: 'var(--color-line)',
+  track: 'var(--color-line)',
+  red: 'var(--color-bad)',
+  redSoft: 'var(--color-bad-soft)',
+  amber: 'var(--color-warn)',
+  amberSoft: 'var(--color-warn-soft)',
+  green: 'var(--color-good)',
+  greenSoft: 'var(--color-good-soft)',
+  slateSoft: 'var(--color-sunken)',
+};
+
+/**
+ * Geçerli renk takımı. Bölüm parçaları bunu okur; panel sürümü üretilirken kısa süreliğine PANEL_COLORS olur.
+ * Üretim tamamen eşzamanlı olduğundan iki üretim birbirine karışmaz.
+ */
+let C: Palette = EMAIL_COLORS;
+
+/** Vurgu renginin üzerindeki yazı rengi: sabit renkte hesaplanır, panelde tema değişkeni kullanılır */
+const onColor = (color: string): string => (color.startsWith('#') ? textOn(color) : 'var(--color-accent-ink)');
+const FONT ="-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 
 /** Kart listelerinde gösterilecek en fazla kart sayısı; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
 export interface ListLimits {
@@ -197,7 +226,7 @@ function sectionHead(num: number, id: string, title: string, question: string, b
   const spacer = num > 1 ? `<tr><td style="height:26px;font-size:0;line-height:0">&nbsp;</td></tr>` : '';
   return `${spacer}<tr><td id="${id}" style="padding:${num > 1 ? '24px' : '18px'} 0 8px;${num > 1 ? `border-top:1px solid ${C.rule}` : ''}">
     ${table(`<tr>
-      <td width="36" valign="top" style="padding-top:1px"><div style="width:26px;height:26px;border-radius:13px;background:${brand};color:${textOn(brand)};font:700 13px/26px ${FONT};text-align:center">${num}</div></td>
+      <td width="36" valign="top" style="padding-top:1px"><div style="width:26px;height:26px;border-radius:13px;background:${brand};color:${onColor(brand)};font:700 13px/26px ${FONT};text-align:center">${num}</div></td>
       <td valign="top">
         <div style="font:700 17px/1.3 ${FONT};color:${C.ink}">${esc(title)}</div>
         <div style="font:400 13px/1.45 ${FONT};color:${C.muted};padding-top:2px">${question}</div>
@@ -730,11 +759,10 @@ export function renderWithinBudget(stats: BoardStats[], meta: RenderMeta, maxByt
   return last;
 }
 
-export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): RenderedReport {
+/** E-posta ve panel sürümünün ortak içeriği: konu, içindekiler, bölümler ve "nasıl hazırlandı" notları */
+function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand: string) {
   const limits = LIMIT_LEVELS[Math.min(level, LIMIT_LEVELS.length - 1)]!;
   const d = dates(meta.timezone);
-  const brand = meta.brandColor;
-  const onBrand = textOn(brand);
   const t = sumTotals(stats);
   const first = stats[0];
   const days = meta.periodDays ?? first?.period.days ?? 7;
@@ -776,6 +804,20 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
     level > 0 ? 'E-posta boyut sınırı nedeniyle makale listeleri kısaltıldı; tamamı Trello panosunda.' : '',
   ].filter(Boolean);
 
+  const body = `${table(summarySection(stats, t, meta.previous ?? null, days, when, brand))}
+      ${stats.map((s) => boardSection(s, brand, d, multi, limits, when)).join('')}`;
+  const footer = `<div style="font:700 12px/1.4 ${FONT};color:${C.muted};padding-bottom:4px">Bu rapor nasıl hazırlandı?</div>
+      ${howTo.map((h) => `<div style="padding:2px 0 2px 12px;text-indent:-12px">•&nbsp;${h}</div>`).join('')}
+      <div style="padding-top:8px">${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu · Dönem: ${esc(range)} (${n(first?.period.days ?? 0)} gün).</div>`;
+
+  return { t, when, range, boards, subject, preheader, toc, body, footer };
+}
+
+export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): RenderedReport {
+  const brand = meta.brandColor;
+  const onBrand = textOn(brand);
+  const p = reportParts(stats, meta, level, brand);
+
   const html = `<!doctype html>
 <html lang="tr">
 <head>
@@ -792,28 +834,55 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
 </style>
 </head>
 <body style="margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.page}">${esc(preheader)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.page}">${esc(p.preheader)}</div>
 ${table(`<tr><td align="center" style="padding:24px 12px">
   <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:separate;background:${C.card};border-radius:12px;overflow:hidden">
     <tr><td bgcolor="${brand}" style="background:${brand};padding:24px 28px" class="wrap">
-      <div style="font:600 12px/1.3 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${onBrand};opacity:.85">${esc(range)}</div>
+      <div style="font:600 12px/1.3 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${onBrand};opacity:.85">${esc(p.range)}</div>
       <div style="font:700 24px/1.25 ${FONT};color:${onBrand};padding-top:6px">${esc(meta.title)}</div>
-      <div style="font:400 14px/1.4 ${FONT};color:${onBrand};opacity:.9;padding-top:4px">${esc(boards)}</div>
+      <div style="font:400 14px/1.4 ${FONT};color:${onBrand};opacity:.9;padding-top:4px">${esc(p.boards)}</div>
     </td></tr>
-    ${toc ? `<tr><td class="wrap" style="padding:12px 28px;background:${C.slateSoft};font:400 12px/1.6 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${toc}</td></tr>` : ''}
+    ${p.toc ? `<tr><td class="wrap" style="padding:12px 28px;background:${C.slateSoft};font:400 12px/1.6 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</td></tr>` : ''}
     <tr><td class="wrap" style="padding:8px 28px 28px">
-      ${table(summarySection(stats, t, meta.previous ?? null, days, when, brand))}
-      ${stats.map((s) => boardSection(s, brand, d, multi, limits, when)).join('')}
+      ${p.body}
     </td></tr>
     <tr><td class="wrap" style="padding:18px 28px 24px;border-top:1px solid ${C.rule};font:400 12px/1.55 ${FONT};color:${C.faint}">
-      <div style="font:700 12px/1.4 ${FONT};color:${C.muted};padding-bottom:4px">Bu rapor nasıl hazırlandı?</div>
-      ${howTo.map((h) => `<div style="padding:2px 0 2px 12px;text-indent:-12px">•&nbsp;${h}</div>`).join('')}
-      <div style="padding-top:8px">${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu · Dönem: ${esc(range)} (${n(first?.period.days ?? 0)} gün).</div>
+      ${p.footer}
     </td></tr>
   </table>
 </td></tr>`, `background:${C.page}`)}
 </body>
 </html>`;
 
-  return { subject, html: minifyHtml(html), text: textVersion(stats, meta, t, range, when) };
+  return { subject: p.subject, html: minifyHtml(html), text: textVersion(stats, meta, p.t, p.range, p.when) };
+}
+
+/**
+ * Panelde sayfaya gömülen rapor: e-postayla aynı bölümler, ama ayrı bir belge değil bir HTML parçası.
+ * Panelin tema renklerini (açık/koyu) kullanır; çerçeve, gri kenar boşluğu ve renkli başlık bandı yoktur.
+ * Trello'dan gelen tüm metinler esc() ile kaçışlıdır; dış bağlantılar yeni sekmede açılır.
+ */
+export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
+  const previous = C;
+  C = PANEL_COLORS;
+  try {
+    const p = reportParts(stats, meta, 0, 'var(--color-accent)');
+    const html = `<div class="tr-rapor" style="font:400 14px/1.5 ${FONT};color:${C.ink}">
+  <style>
+    @media (max-width: 540px) {
+      .tr-rapor .kpi { display: inline-block !important; width: 50% !important; box-sizing: border-box !important; vertical-align: top; }
+    }
+  </style>
+  <div style="font:600 12px/1.4 ${FONT};letter-spacing:.06em;text-transform:uppercase;color:${C.muted}">${esc(p.range)} · ${esc(p.boards)}</div>
+  ${p.toc ? `<div style="padding-top:6px;font:400 12px/1.6 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</div>` : ''}
+  ${p.body}
+  <div style="margin-top:32px;padding-top:18px;border-top:1px solid ${C.rule};font:400 12px/1.55 ${FONT};color:${C.faint}">
+    ${p.footer}
+  </div>
+</div>`;
+    // Kart ve pano bağlantıları paneli terk etmesin: yeni sekmede açılır (içindekiler bağlantıları sayfa içidir)
+    return minifyHtml(html).replace(/<a href="http/g, '<a target="_blank" rel="noopener noreferrer" href="http');
+  } finally {
+    C = previous;
+  }
 }

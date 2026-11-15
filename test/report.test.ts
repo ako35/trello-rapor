@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions } from '../src/report/analyze.ts';
-import { changeBadge, compareLabel, daysText, durationText, esc, renderReport, textOn, timesText } from '../src/report/html.ts';
+import { changeBadge, compareLabel, daysText, durationText, esc, renderPanelHtml, renderReport, textOn, timesText } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { fakeTrello } from './helpers.ts';
 
@@ -115,6 +115,24 @@ describe('HTML rapor', () => {
     const html = renderReport(demoStats(), { ...meta, previous: prev, periodDays: 7 }).html;
     assert.equal(html.match(/[▲▼] \d/g)?.length, 2, 'yalnızca yayına alınan ve bekleyen');
     assert.ok(!html.includes('= değişmedi'));
+  });
+
+  it('panel sürümü sayfaya gömülür: ayrı belge değil, panelin tema renkleriyle; e-posta sürümünü etkilemez', () => {
+    const snap = demoSnapshot(NOW);
+    const card = snap.cards.find((c) => c.name === 'Fıkıh 12')!;
+    card.name = '<img src=x onerror=alert(1)>';
+    card.shortUrl = 'https://trello.com/c/abc';
+    const html = renderPanelHtml(demoStats(snap), meta);
+    assert.match(html, /^<div class="tr-rapor"/);
+    assert.ok(!/<html|<body|<!doctype/i.test(html), 'tam belge değil, HTML parçası');
+    assert.ok(html.includes('var(--color-ink)') && html.includes('var(--color-accent)'), 'panel renkleri');
+    assert.ok(!html.includes('#F2F4F7') && !html.includes('#1F4ED8'), 'e-postanın gri kenarı ve renkli bandı yok');
+    for (const title of ['Özet', 'Yayına alınanlar', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
+    assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'kart adı kaçışlı');
+    assert.match(html, /<a target="_blank" rel="noopener noreferrer" href="https:\/\/trello\.com\/c\/abc"/);
+    assert.match(html, /<a href="#ozet"/, 'içindekiler sayfa içinde kalır');
+    // Panel sürümünden sonra e-posta yine sabit renklerle üretilir
+    assert.match(renderReport(demoStats(), meta).html, /background:#F2F4F7/);
   });
 
   it('bekleme süresini "90+ gün" biçiminde yazar', () => {
