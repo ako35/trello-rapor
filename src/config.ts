@@ -131,7 +131,7 @@ export function requireTrello(config: Config): { key: string; token: string; boa
     !config.trelloToken && 'TRELLO_TOKEN',
   ].filter(Boolean);
   if (missing.length) {
-    throw new Error(`${missing.join(' ve ')} tanımlı değil. .env dosyasına ekleyin (bkz. .env.example) ya da örnek veriyle denemek için: npm run demo`);
+    throw new Error(`${missing.join(' ve ')} tanımlı değil. .env dosyasına ekleyin (bkz. .env.example).`);
   }
   return { key: config.trelloKey!, token: config.trelloToken!, boardIds: config.boardIds };
 }

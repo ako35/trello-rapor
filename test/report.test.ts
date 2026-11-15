@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { loadConfig } from '../src/config.ts';
-import { demoSnapshot } from '../src/demo/fixture.ts';
+import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions } from '../src/report/analyze.ts';
 import { changeBadge, compareLabel, daysText, durationText, esc, renderReport, textOn, timesText } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
+import { fakeTrello } from './helpers.ts';
 
 const NOW = new Date('2026-11-07T09:00:00Z');
 /** Varsayılan ayarlarla (Yayında = hattın sonu, Onaylanmış Seriler rapor dışı) örnek panonun analizi */
@@ -166,12 +167,14 @@ describe('çalıştırma akışı', () => {
     return { live: true, sent, send: async (m) => (sent.push(m), { id: 'msg_1' }) };
   };
 
-  it('örnek veriyle raporu ve istatistikleri arşive yazar, göndermez', async () => {
+  const TRELLO = { TRELLO_API_KEY: 'k', TRELLO_TOKEN: 't', TRELLO_BOARD_IDS: 'demo' };
+
+  it('raporu ve istatistikleri dosyaya yazar, göndermez', async () => {
     const mailer = fakeMailer();
-    const r = await runReport({ config: loadConfig({ REPORT_OUT_DIR: dir }), demo: true, now: NOW, mailer });
+    const r = await runReport({ config: loadConfig({ REPORT_OUT_DIR: dir, ...TRELLO }), client: fakeTrello(() => NOW), now: NOW, mailer });
     assert.equal(r.status, 'generated');
     assert.equal(mailer.sent.length, 0);
-    assert.ok(r.htmlPath!.endsWith(`rapor-${fileStamp(NOW, 'Europe/Istanbul')}-ornek.html`));
+    assert.ok(r.htmlPath!.endsWith(`rapor-${fileStamp(NOW, 'Europe/Istanbul')}.html`));
     const saved = JSON.parse(await readFile(r.jsonPath!, 'utf8'));
     assert.equal(saved.stats[0].totals.completed, 4);
     assert.equal(r.periodKey, '2026-11-07~7g');
@@ -179,8 +182,8 @@ describe('çalıştırma akışı', () => {
 
   it('gönderimde HTML ve düz metni birlikte yollar', async () => {
     const mailer = fakeMailer();
-    const config = loadConfig({ REPORT_OUT_DIR: dir, RESEND_API_KEY: 're_test', REPORT_FROM: 'Rapor <rapor@ornek.com>', REPORT_TO: 'ekip@ornek.com' });
-    const r = await runReport({ config, demo: true, send: true, now: NOW, mailer, writeFiles: false });
+    const config = loadConfig({ REPORT_OUT_DIR: dir, ...TRELLO, RESEND_API_KEY: 're_test', REPORT_FROM: 'Rapor <rapor@ornek.com>', REPORT_TO: 'ekip@ornek.com' });
+    const r = await runReport({ config, client: fakeTrello(() => NOW), send: true, now: NOW, mailer, writeFiles: false });
     assert.equal(r.status, 'sent');
     assert.equal(r.messageId, 'msg_1');
     assert.equal(r.htmlPath, undefined);
@@ -196,8 +199,8 @@ describe('çalıştırma akışı', () => {
     );
   });
 
-  it('Trello bilgisi yoksa demo modunu önerir', async () => {
-    await assert.rejects(runReport({ config: loadConfig({ REPORT_OUT_DIR: dir }) }), /npm run demo/);
+  it('Trello bilgisi yoksa eksik ayarı söyler', async () => {
+    await assert.rejects(runReport({ config: loadConfig({ REPORT_OUT_DIR: dir }) }), /TRELLO_API_KEY ve TRELLO_TOKEN tanımlı değil/);
   });
 });
 

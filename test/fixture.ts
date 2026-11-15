@@ -1,16 +1,9 @@
-import type { Totals } from '../report/analyze.ts';
-import type { BoardSnapshot, TrelloAction, TrelloCard } from '../trello/types.ts';
-
-/** Örnek raporda karşılaştırma oklarını göstermek için uydurma "geçen hafta" değerleri. */
-export function demoPreviousTotals(): Totals {
-  return { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 14, advanced: 9, returned: 3 };
-}
+import type { BoardSnapshot, TrelloAction, TrelloCard } from '../src/trello/types.ts';
 
 /**
- * Trello'ya bağlanmadan raporu denemek için örnek makale panosu (npm run demo).
- * Liste düzeni gerçek kullanımı örnekler: seri kataloğu, yazımdan yayına aşamalar, şablon ve bölüm
- * başlığı kartları. Kişiler kurgusaldır; tarihler verilen `now` anına göre üretilir.
- * Testler de bu veriyi kullanır: beklenen sayılar test/analyze.test.ts içinde.
+ * Testlerde Trello'ya bağlanmadan kullanılan makale panosu. Liste düzeni gerçek kullanımı örnekler:
+ * seri kataloğu, yazımdan yayına aşamalar, şablon ve bölüm başlığı kartları. Kişiler kurgusaldır;
+ * tarihler verilen `now` anına göre üretilir. Beklenen sayılar test/analyze.test.ts içinde.
  */
 const DAY = 86_400_000;
 

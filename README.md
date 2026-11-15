@@ -6,7 +6,7 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 | Parça | Ne yapar |
 |---|---|
-| **Yönetim paneli** (Next.js) | Genel bakışta raporun önizlemesi, "Şimdi gönder" ve test e-postası; gönderim takvimi, alıcılar, rapor görünümü, arşiv |
+| **Yönetim paneli** (Next.js) | Genel bakışta raporun gerçek veriyle güncel hâli; rapor ayarları (gönderim takvimi, alıcılar, liste adları); arşiv |
 | **`/api/report`** | Vercel Cron her gün 09:00'da (İstanbul) çağırır. Gün paneldeki takvime uyuyorsa raporu gönderir. |
 | **Worker** (isteğe bağlı) | Vercel yerine kendi sunucunuzda: `npm run start:worker` |
 
@@ -29,21 +29,12 @@ Rapor yedi numaralı bölümden oluşur; en üstte içindekiler satırı, her b�
 Uzun listeler ve tablolar e-posta boyut sınırına (Gmail 102 KB'ı aşan iletiyi kırpar) sığacak kadar kısaltılır; kalanı için "+ N makale daha — panoda görün" bağlantısı verilir.
 
 **Sayılmayanlar:**
-- **Rapor dışı listeler** (varsayılan: *Onaylanmış Seriler*): makale değil seri kataloğu tutan listeler. Rapor ayarlarından değiştirilebilir.
+- **Rapor dışı listeler** (varsayılan: *Onaylanmış Seriler*): makale değil seri kataloğu tutan listeler. `IGNORE_LIST_NAMES` ortam değişkeninden değiştirilebilir.
 - **Şablon kartlar** ("Bu kart bir şablondur") ve **bölüm başlığı kartları** (tam boy renkli kapaklı, kimseye atanmamış kartlar; örn. listedeki "FIKIH" başlığı).
 
 Şablondan oluşturulan kartlar da "yeni eklenen" sayılır.
 
 **Dönem:** Haftalık raporda son 7 gün, aylık raporda geçen ayın aynı gününden bugüne kadar (28–31 gün).
-
-## Hızlı deneme (hiçbir hesap gerekmez)
-
-```bash
-npm install
-npm run demo
-```
-
-Örnek bir makale panosuyla rapor üretir ve `reports/` klasörüne yazar. Paneli denemek için `.env` dosyasına yalnızca `ADMIN_PASSWORD` yazıp `npm run dev` çalıştırın, ardından http://localhost:3000 adresini açın. Genel bakış sayfasındaki **Örnek veri** sekmesi de hesap gerektirmez.
 
 ## Kurulum
 
@@ -58,8 +49,8 @@ cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 4. **Resend:** Alan adınızı doğrulayıp bir API anahtarı oluşturun. `RESEND_API_KEY` ve `REPORT_FROM` (doğrulanmış alan adından bir adres) satırlarını doldurun.
 5. **Kontrol:** `npm run check` çalıştırın. Komut hiçbir şey göndermez; bütün kurulumu denetleyip eksikleri, ne yapılması gerektiğiyle birlikte listeler.
 6. `npm run dev` ile paneli açın. Sonra:
-   - **Rapor ayarları** sayfasında takvimi ve alıcıları girin; "Yayında sayılan listeler", "Rapor dışı listeler" ve "Revize listeleri" alanlarının panonuzla eşleştiğini kontrol edin (varsayılanlar: *Yayında*, *Onaylanmış Seriler* ve *Revize*).
-   - **Genel bakış** sayfasında raporu kontrol edin, önce **Test e-postası** ile kendinize gönderin, sonra **Şimdi gönder** ile ilk raporu gönderin.
+   - **Rapor ayarları** sayfasında takvimi ve alıcıları girin. Liste adları ortam değişkenlerindedir: `DONE_LIST_NAMES`, `IGNORE_LIST_NAMES`, `REVISE_LIST_NAMES` (varsayılanlar: *Yayında*, *Onaylanmış Seriler* ve *Revize*); panonuzla eşleşmiyorsa bunları değiştirin.
+   - **Genel bakış** sayfasında raporu kontrol edin. Kendinize test göndermek için `npm run send -- --test adres@ornek.com`, ilk raporu hemen göndermek için `npm run send` çalıştırın (ya da takvimi bekleyin).
 
 ## Kurulum kontrolü
 
@@ -79,7 +70,7 @@ Bir hata varsa komutun çıkış kodu 1 olur.
 
 1. **Kendi alan adınızdan gönderin.** Resend → Domains'te alan adınızı ekleyip verilen DNS kayıtlarının tamamını girin. Resend genellikle `updates.sirketiniz.com` gibi bir alt alan adı önerir.
 2. **DMARC kaydı ekleyin.** Gmail ve Yahoo, DMARC kaydı olmayan alan adlarından gelen e-postaları spam'e atabilir. Başlangıç için `_dmarc` adında bir TXT kaydı: `v=DMARC1; p=none;`. Teslimler düzgün gittiğinde `p=quarantine` yapılabilir.
-3. **Test edin.** Genel bakış sayfasındaki **Test e-postası** (ya da `npm run send -- --test adres@ornek.com`) raporu yalnızca o adrese, konusu "[Test]" ile gönderir; arşive girmez. Şunları deneyin:
+3. **Test edin.** `npm run send -- --test adres@ornek.com` raporu yalnızca o adrese, konusu "[Test]" ile gönderir; arşive girmez. Şunları deneyin:
    - Kendi Gmail ve Outlook kutunuz, ve telefonunuz.
    - https://www.mail-tester.com: sayfadaki adrese test gönderip spam puanını görün (10/10 hedefleyin).
 4. **Alıcılara "güvenilir gönderen" ekletin.** İlk raporlarda alıcıların gönderen adresi kişilerine eklemesi teslimi iyileştirir.
@@ -123,7 +114,7 @@ Elle kurmak isterseniz:
 - Cron yalnızca **Production** deploy'unda çalışır.
 - Vercel bir Cron olayını nadiren iki kez iletebilir. Aynı günün raporu Neon'daki kayıt ve kilit sayesinde ikinci kez gönderilmez.
 
-**Hata olursa:** Uç nokta 500 döner ve hata Vercel'in Cron günlüklerinde görünür. Arşivde o gönderim "Hata" olarak, nedeniyle birlikte listelenir. Panelden **Şimdi gönder** ile yeniden denenebilir.
+**Hata olursa:** Uç nokta 500 döner ve hata Vercel'in Cron günlüklerinde görünür. Arşivde o gönderim "Hata" olarak, nedeniyle birlikte listelenir. Bu bilgisayardan `npm run send` ile yeniden denenebilir.
 
 ## Güvenlik
 
@@ -138,10 +129,9 @@ Elle kurmak isterseniz:
 |---|---|
 | `npm run dev` | Paneli geliştirme modunda açar (http://localhost:3000) |
 | `npm run build` / `npm start` | Paneli üretim için derler / çalıştırır |
-| `npm run demo` | Örnek veriyle rapor dosyası üretir (göndermez, arşivlemez) |
 | `npm run preview` | Gerçek veriyle rapor dosyası üretir (göndermez, arşivlemez) |
 | `npm run send` | Raporu hemen gönderir ve arşivler (`-- --force`: aynı günü yeniden gönderir) |
-| `npm run send -- --test adres@ornek.com` | Yalnızca o adrese "[Test]" konusuyla gönderir; arşivlenmez (`--demo` ile örnek veriyle) |
+| `npm run send -- --test adres@ornek.com` | Yalnızca o adrese "[Test]" konusuyla gönderir; arşivlenmez |
 | `npm run check` | Kurulum kontrolü (Trello, Resend + DNS, Neon, şifreler, takvim) |
 | `npm run setup:vercel` | Vercel ortam değişkenlerini sorarak kaydeder ve siteyi yeniden yayınlar |
 | `npm run boards` | Token'ın erişebildiği panoları ve kodlarını listeler |
@@ -182,7 +172,7 @@ src/                     Rapor motoru (panelden ve komut satırından kullanıl�
   serverless.ts          /api/report mantığı (CRON_SECRET doğrulaması)
   web/session.ts         Panel oturumu (imzalı çerez)
   index.ts               Worker (node-cron)
-test/                    node:test testleri (PGlite ile gerçek SQL)
+test/                    node:test testleri (PGlite ile gerçek SQL; fixture.ts: test için kurgusal makale panosu)
 ```
 
 ## Yol haritası
@@ -201,7 +191,7 @@ test/                    node:test testleri (PGlite ile gerçek SQL)
 2. [ ] Trello API anahtarı ve token alındı.
 3. [ ] Resend'de alan adı eklendi ve **Verified** durumunda; DMARC kaydı eklendi.
 4. [ ] Yerelde `.env` dolduruldu, `npm run check` hatasız (uyarılar okundu).
-5. [ ] Yerelde panelden pano ve alıcılar seçildi; test e-postası Gmail, Outlook ve telefonda kontrol edildi; mail-tester puanı alındı.
+5. [ ] Panelden takvim ve alıcılar girildi; test e-postası Gmail, Outlook ve telefonda kontrol edildi; mail-tester puanı alındı.
 6. [ ] Kod özel bir GitHub deposuna gönderildi.
 7. [ ] Vercel'de proje içe aktarıldı ve ortam değişkenleri girildi: `ADMIN_PASSWORD`, `DATABASE_URL`, `CRON_SECRET`, `TRELLO_API_KEY`, `TRELLO_TOKEN`, `RESEND_API_KEY`, `REPORT_FROM`.
 8. [ ] `https://<proje>.vercel.app/api/health` adresinde tüm değerler `true`.

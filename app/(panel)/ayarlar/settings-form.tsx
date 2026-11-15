@@ -36,16 +36,8 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
     weekday: raw?.weekday ?? String(settings.weekday),
     monthDay: raw?.monthDay ?? String(settings.monthDay),
     recipients: raw?.recipients ?? settings.recipients.join('\n'),
-    reportTitle: raw?.reportTitle ?? settings.reportTitle,
-    brandColor: raw?.brandColor ?? settings.brandColor,
-    doneListNames: raw?.doneListNames ?? settings.doneListNames.join(', '),
-    ignoreListNames: raw?.ignoreListNames ?? settings.ignoreListNames.join(', '),
-    reviseListNames: raw?.reviseListNames ?? settings.reviseListNames.join(', '),
-    dueSoonDays: raw?.dueSoonDays ?? String(settings.dueSoonDays),
-    staleDays: raw?.staleDays ?? String(settings.staleDays),
   };
   const [frequency, setFrequency] = useState(v.frequency);
-  const [color, setColor] = useState(v.brandColor);
   const hour = `${String(sendHour).padStart(2, '0')}:00`;
   const invalid = (k: keyof ReportSettings) => (errors[k] ? { 'aria-invalid': true, 'aria-describedby': `${k}-error` } : {});
 
@@ -61,7 +53,7 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
             <input type="checkbox" name="enabled" defaultChecked={v.enabled} className="mt-0.5 h-4 w-4 accent-[var(--color-accent)]" />
             <span>
               <span className="block text-sm font-medium">Otomatik gönderim açık</span>
-              <span className="block text-xs text-muted">Kapatırsanız takvim duraklar; önizleme sayfasından elle gönderim yine yapılabilir.</span>
+              <span className="block text-xs text-muted">Kapatırsanız takvim duraklar ve rapor otomatik gönderilmez.</span>
             </span>
           </label>
 
@@ -114,56 +106,6 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
         <Field id="recipients" label="E-posta adresleri" hint="Her satıra bir adres yazın." error={errors.recipients}>
           <textarea id="recipients" name="recipients" rows={4} defaultValue={v.recipients} className={`${field} font-mono`} spellCheck={false} {...invalid('recipients')} />
         </Field>
-      </Card>
-
-      <Card title="Rapor içeriği">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field id="reportTitle" label="Rapor başlığı" hint="E-postanın konusunda ve raporun başında görünür." error={errors.reportTitle}>
-            <input id="reportTitle" name="reportTitle" defaultValue={v.reportTitle} maxLength={80} className={field} {...invalid('reportTitle')} />
-          </Field>
-          <Field id="brandColor" label="Kurumsal renk" hint="Rapor başlığı, çubuklar ve bağlantılar bu renkte olur." error={errors.brandColor}>
-            <div className="flex gap-2">
-              <input type="color" aria-label="Renk seçici" value={/^#[0-9a-f]{6}$/i.test(color) ? color : '#1f4ed8'} onChange={(e) => setColor(e.target.value)} className="h-9 w-12 shrink-0 cursor-pointer rounded-lg border border-line bg-sunken p-1" />
-              <input id="brandColor" name="brandColor" value={color} onChange={(e) => setColor(e.target.value)} className={`${field} font-mono`} {...invalid('brandColor')} />
-            </div>
-          </Field>
-          <div className="sm:col-span-2">
-            <Field
-              id="doneListNames"
-              label="Yayında sayılan listeler"
-              hint="Hattın sonu: adı bu kelimelerden birini içeren listeye taşınan makale yayına alınmış sayılır (örn. Yayında → “Makale Canlı Yayında”). Virgülle ayırın."
-              error={errors.doneListNames}
-            >
-              <input id="doneListNames" name="doneListNames" defaultValue={v.doneListNames} className={field} {...invalid('doneListNames')} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field
-              id="ignoreListNames"
-              label="Rapor dışı listeler"
-              hint="Makale değil katalog tutan listeler (örn. Onaylanmış Seriler). Adı bu kelimelerden birini içeren listeler rapora hiç girmez. Boş bırakılabilir."
-              error={errors.ignoreListNames}
-            >
-              <input id="ignoreListNames" name="ignoreListNames" defaultValue={v.ignoreListNames} className={field} {...invalid('ignoreListNames')} />
-            </Field>
-          </div>
-          <div className="sm:col-span-2">
-            <Field
-              id="reviseListNames"
-              label="Revize listeleri"
-              hint="Makale bu listelerdeyken süre “revizede” işler ve sorumlunun süresi durur; revizeden çıkınca sorumlunun süresi kaldığı yerden devam eder (örn. Revize → “Makale Revize”). Boş bırakılırsa tüm süre sorumluya yazılır."
-              error={errors.reviseListNames}
-            >
-              <input id="reviseListNames" name="reviseListNames" defaultValue={v.reviseListNames} className={field} {...invalid('reviseListNames')} />
-            </Field>
-          </div>
-          <Field id="staleDays" label="Aşamada bekleme sınırı (gün)" hint="Bu kadar gün ya da daha uzun süredir aynı listede duran makaleler “bekleyen” olarak listelenir." error={errors.staleDays}>
-            <input id="staleDays" name="staleDays" type="number" min={1} max={365} defaultValue={v.staleDays} className={field} {...invalid('staleDays')} />
-          </Field>
-          <Field id="dueSoonDays" label="Yaklaşan teslim (gün)" hint="Yalnızca kartlarda teslim tarihi kullanılıyorsa: teslimine bu kadar gün kalanlar listelenir." error={errors.dueSoonDays}>
-            <input id="dueSoonDays" name="dueSoonDays" type="number" min={1} max={90} defaultValue={v.dueSoonDays} className={field} {...invalid('dueSoonDays')} />
-          </Field>
-        </div>
       </Card>
 
       <div className="flex justify-end">

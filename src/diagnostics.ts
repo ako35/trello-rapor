@@ -114,7 +114,7 @@ function boardCheck(s: BoardStats, listNames: string[]): Check {
   let status: CheckStatus = 'ok';
   if (!s.doneListNames.length) {
     status = 'warn';
-    notes.push(`Hiçbir liste "yayında/tamamlandı" olarak eşleşmedi. Bu panodaki listeler: ${listNames.join(', ') || '—'}. Hattın son listesini Rapor ayarları → "Yayında sayılan listeler"e ekleyin.`);
+    notes.push(`Hiçbir liste "yayında/tamamlandı" olarak eşleşmedi. Bu panodaki listeler: ${listNames.join(', ') || '—'}. Hattın son listesinin adını DONE_LIST_NAMES ("Yayında sayılan listeler") ortam değişkenine ekleyin.`);
   } else {
     notes.push(`Yayında sayılan: ${s.doneListNames.join(', ')}.`);
   }

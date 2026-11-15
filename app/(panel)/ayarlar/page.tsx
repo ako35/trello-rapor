@@ -11,7 +11,7 @@ export default async function SettingsPage() {
   if (!p.ok) return <SetupError message={p.error} />;
   return (
     <>
-      <PageHeader title="Rapor ayarları" description="Raporun ne zaman, kime ve nasıl gönderileceği. Değişiklikler bir sonraki gönderimde geçerli olur." />
+      <PageHeader title="Rapor ayarları" description="Raporun ne zaman ve kime gönderileceği. Değişiklikler bir sonraki gönderimde geçerli olur." />
       <div className="flex flex-col gap-4">
         {!p.repo ? (
           <Notice tone="warn" title="Ayarlar kaydedilemez">

@@ -2,7 +2,6 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { EMAIL, requireTrello, type Config } from './config.ts';
 import type { Repository } from './db/repository.ts';
-import { demoPreviousTotals, demoSnapshot } from './demo/fixture.ts';
 import { log } from './log.ts';
 import { createResendMailer, type Mailer } from './mail/resend.ts';
 import { analyze, analyzeOptions, snapshotOptions, sumTotals, type AnalyzeOptions, type BoardStats, type Totals } from './report/analyze.ts';
@@ -18,8 +17,6 @@ const LOCK_SECONDS = 300;
 
 export interface RunOptions {
   config: Config;
-  /** Trello yerine örnek veri kullan (veritabanına hiçbir şey yazılmaz) */
-  demo?: boolean;
   /** Raporu e-postayla gönder (aksi hâlde yalnızca üretilir) */
   send?: boolean;
   /** Bu dönemin raporu daha önce gönderilmiş olsa da yeniden gönder */
@@ -108,8 +105,6 @@ export function mailSettings(config: Config): { from: string; to: string[] } {
 }
 
 async function loadSnapshots(o: RunOptions, opts: AnalyzeOptions): Promise<BoardSnapshot[]> {
-  if (o.demo) return [demoSnapshot(opts.now)];
-
   const { key, token, boardIds } = requireTrello(o.config);
   if (!boardIds.length) {
     throw new Error('TRELLO_BOARD_IDS boş. Raporlanacak pano kodlarını .env dosyasına ekleyin; erişebildiğiniz panoları görmek için: npm run boards');
@@ -127,7 +122,6 @@ async function loadSnapshots(o: RunOptions, opts: AnalyzeOptions): Promise<Board
 
 /** Tüm panoların önceki dönemi biliniyorsa toplamı; biri bile eksikse karşılaştırma yapılmaz (yanıltıcı olur). */
 async function previousTotals(o: RunOptions, stats: BoardStats[], since: Date, days: number): Promise<Totals | null> {
-  if (o.demo) return demoPreviousTotals();
   if (!o.repo || !stats.length) return null;
   try {
     const prev = await o.repo.previousTotals(stats.map((s) => s.board.id), since, days);
@@ -149,8 +143,8 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
   // Gönderim isteniyorsa ayarları en başta denetle: Trello'yu boşuna sorgulamamak için
   const isTest = !!o.testTo?.length;
   const mail = isTest ? testMailSettings(config, o.testTo!) : o.send ? mailSettings(config) : null;
-  // Arşiv yalnızca gerçek veriyle yapılan gönderimlerde tutulur (önizleme ve demo karşılaştırma tabanını bozmasın)
-  const archive = mail && !o.demo && !isTest ? o.repo : undefined;
+  // Arşiv yalnızca gerçek gönderimlerde tutulur (önizleme ve test gönderimi karşılaştırma tabanını bozmasın)
+  const archive = mail && !isTest ? o.repo : undefined;
 
   const lockName = `report:${key}`;
   if (archive) {
@@ -181,7 +175,6 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
       brandColor: config.brandColor,
       timezone: config.timezone,
       generatedAt: now,
-      demo: o.demo,
       previous,
       periodDays: days,
     });
@@ -199,13 +192,13 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
     if (o.writeFiles ?? true) {
       const dir = resolve(config.outDir);
       await mkdir(dir, { recursive: true });
-      const base = `rapor-${fileStamp(now, config.timezone)}${o.demo ? '-ornek' : ''}`;
+      const base = `rapor-${fileStamp(now, config.timezone)}`;
       result.htmlPath = join(dir, `${base}.html`);
       result.jsonPath = join(dir, `${base}.json`);
       await writeFile(result.htmlPath, report.html, 'utf8');
       await writeFile(
         result.jsonPath,
-        JSON.stringify({ generatedAt: now.toISOString(), periodKey: key, subject: report.subject, demo: !!o.demo, previous, stats }, null, 2),
+        JSON.stringify({ generatedAt: now.toISOString(), periodKey: key, subject: report.subject, previous, stats }, null, 2),
         'utf8',
       );
       log.info(`Rapor yazıldı: ${result.htmlPath}`);
@@ -233,7 +226,7 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
   }
 }
 
-export interface ScheduledOptions extends Omit<RunOptions, 'send' | 'demo'> {
+export interface ScheduledOptions extends Omit<RunOptions, 'send'> {
   /** Takvime bakmadan hemen gönder (elle tetikleme) */
   ignoreSchedule?: boolean;
 }

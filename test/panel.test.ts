@@ -84,13 +84,9 @@ describe('panel ayarları', () => {
       weekday: '3',
       monthDay: '1',
       recipients: 'a@ornek.com\nb@ornek.com, a@ornek.com',
+      // Eski formdan kalma alanlar: artık okunmaz
       reportTitle: 'Ekip Raporu',
-      brandColor: '#0f766e',
-      doneListNames: 'Bitti, Yayında',
-      ignoreListNames: 'Onaylanmış Seriler\nFikirler',
-      reviseListNames: 'Revize, Düzeltme',
-      dueSoonDays: '5',
-      staleDays: '10',
+      doneListNames: 'Bitti',
       ...over,
     };
     for (const [k, v] of Object.entries(values)) if (v !== '__yok__') f.set(k, v);
@@ -101,19 +97,15 @@ describe('panel ayarları', () => {
     const { value, errors } = parseSettingsForm(form({}), base);
     assert.deepEqual(errors, {});
     assert.deepEqual(value.recipients, ['a@ornek.com', 'b@ornek.com']);
-    assert.deepEqual(value.doneListNames, ['Bitti', 'Yayında']);
-    assert.deepEqual(value.ignoreListNames, ['Onaylanmış Seriler', 'Fikirler']);
-    assert.deepEqual(parseSettingsForm(form({ ignoreListNames: '' }), base).value.ignoreListNames, [], 'rapor dışı liste boş bırakılabilir');
-    assert.deepEqual(value.reviseListNames, ['Revize', 'Düzeltme']);
-    assert.deepEqual(parseSettingsForm(form({ reviseListNames: '' }), base).value.reviseListNames, [], 'revize listesi boş bırakılabilir');
     assert.equal(value.weekday, 3);
     assert.equal(value.enabled, true);
-    assert.ok(!('boardIds' in value), 'pano seçimi panelde saklanmaz (TRELLO_BOARD_IDS)');
+    // Panelde yalnızca takvim ve alıcılar saklanır; pano ve rapor içeriği ortam değişkenlerindedir
+    assert.deepEqual(Object.keys(value).sort(), ['enabled', 'frequency', 'monthDay', 'recipients', 'weekday']);
   });
 
   it('hatalı alanları ayrı ayrı bildirir', () => {
-    const { errors } = parseSettingsForm(form({ recipients: 'yanlis-adres', brandColor: 'mavi', weekday: '9', reportTitle: ' ' }), base);
-    assert.deepEqual(Object.keys(errors).sort(), ['brandColor', 'recipients', 'reportTitle', 'weekday']);
+    const { errors } = parseSettingsForm(form({ recipients: 'yanlis-adres', weekday: '9', frequency: 'günlük' }), base);
+    assert.deepEqual(Object.keys(errors).sort(), ['frequency', 'recipients', 'weekday']);
     assert.match(errors.recipients!, /yanlis-adres/);
   });
 
@@ -121,15 +113,21 @@ describe('panel ayarları', () => {
     assert.equal(parseSettingsForm(form({ enabled: '__yok__' }), base).value.enabled, false);
   });
 
-  it('kayıtlı ayarlar .env değerlerinin üzerine uygulanır; pano yalnızca TRELLO_BOARD_IDS ortam değişkeninden gelir', () => {
+  it('kayıtlı takvim ve alıcılar .env değerlerinin üzerine uygulanır; pano ve rapor içeriği yalnızca ortam değişkenlerinden gelir', () => {
     const env = sendConfig();
-    // Eski kayıtlarda Panolar sayfasından kalmış (boş) pano seçimi bulunabilir: yok sayılır
-    const saved = JSON.parse('{"boardIds":[],"recipients":["x@ornek.com"],"frequency":"monthly"}');
+    // Eski kayıtlarda Panolar sayfasından ve Rapor içeriği bölümünden kalmış alanlar bulunabilir: yok sayılır
+    const saved = JSON.parse(
+      '{"boardIds":[],"recipients":["x@ornek.com"],"frequency":"monthly","reportTitle":"Eski başlık","brandColor":"#000000","doneListNames":["Bitti"],"ignoreListNames":[],"staleDays":30}',
+    );
     const c = applySettings(env, saved);
     assert.deepEqual(c.boardIds, ['demo']);
     assert.deepEqual(c.mailTo, ['x@ornek.com']);
     assert.equal(c.frequency, 'monthly');
     assert.equal(c.reportTitle, env.reportTitle);
+    assert.equal(c.brandColor, env.brandColor);
+    assert.deepEqual(c.doneListNames, env.doneListNames);
+    assert.deepEqual(c.ignoreListNames, env.ignoreListNames);
+    assert.equal(c.staleDays, env.staleDays);
     assert.equal(applySettings(env, null), env);
   });
 });

@@ -114,9 +114,9 @@ describe('Neon arşivi', () => {
     );
   });
 
-  it('önizleme ve demo arşive yazmaz', async () => {
+  it('önizleme ve test gönderimi arşive yazmaz', async () => {
     await runReport({ config: sendConfig(), repo, writeFiles: false, now: MONDAY, client: fakeTrello(() => MONDAY) });
-    await runReport({ config: sendConfig(), repo, demo: true, send: true, writeFiles: false, now: MONDAY, mailer: fakeMailer() });
+    await runReport({ config: sendConfig(), repo, testTo: ['ben@ornek.com'], writeFiles: false, now: MONDAY, client: fakeTrello(() => MONDAY), mailer: fakeMailer() });
     assert.equal((await repo.recentRuns()).length, 0);
   });
 });

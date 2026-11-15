@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { loadConfig, type Config } from '../src/config.ts';
 import type { Db } from '../src/db/client.ts';
 import { migrate } from '../src/db/migrate.ts';
-import { demoSnapshot } from '../src/demo/fixture.ts';
+import { demoSnapshot } from './fixture.ts';
 import type { MailMessage, Mailer } from '../src/mail/resend.ts';
 import type { TrelloClient } from '../src/trello/client.ts';
 

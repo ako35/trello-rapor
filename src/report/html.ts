@@ -15,8 +15,6 @@ export interface RenderMeta {
   brandColor: string;
   timezone: string;
   generatedAt: Date;
-  /** Örnek veriyle üretildiyse başlıkta belirtilir */
-  demo?: boolean;
   /** Önceki dönemin toplamları (Neon arşivinden); varsa özet kutularında değişim okları gösterilir */
   previous?: Totals | null;
   /** Dönem uzunluğu (gün): karşılaştırma ifadesi için ("geçen haftaya göre") */
@@ -652,7 +650,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
   const was = (v: number | undefined): string => (p && v !== undefined ? ` (önceki dönem: ${v})` : '');
   const head = (k: SectionKey, extra = ''): string => `${SECTIONS[k].num}. ${SECTIONS[k].title.toLocaleUpperCase('tr-TR')}${extra}`;
   const staleDays = stats[0]?.staleDays ?? 14;
-  const lines: string[] = [`${meta.title}${meta.demo ? ' (örnek veri)' : ''}`, `${range} · ${stats.map((s) => s.board.name).join(', ')}`, ''];
+  const lines: string[] = [meta.title, `${range} · ${stats.map((s) => s.board.name).join(', ')}`, ''];
   lines.push(
     head('summary'),
     `Yayına alındı: ${t.completed}${was(p?.completed)}`,
@@ -745,7 +743,7 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
   const boards = stats.map((s) => s.board.name).join(', ');
   const multi = stats.length > 1;
 
-  const subject = `${meta.title}: ${range} · ${t.completed} makale yayına alındı, ${t.advanced ?? 0} makale ilerledi${meta.demo ? ' (örnek)' : ''}`;
+  const subject = `${meta.title}: ${range} · ${t.completed} makale yayına alındı, ${t.advanced ?? 0} makale ilerledi`;
   const preheader = `${cap(when)} ${t.completed} makale yayına alındı, ${t.advanced ?? 0} makale sonraki aşamaya geçti, ${t.returned ?? 0} makale geri gönderildi. ${t.active} makale yayına hazırlanıyor.`;
   const doneNames = [...new Set(stats.flatMap((s) => s.doneListNames))];
   const ignoredNames = [...new Set(stats.flatMap((s) => s.ignoredListNames))];
@@ -768,10 +766,10 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
   const howTo = [
     doneNames.length
       ? `Trello panosu soldan sağa bir yayın hattı gibi okunur; son aşama: ${esc(doneNames.join(', '))}.`
-      : 'Uyarı: hiçbir liste "yayında/tamamlandı" olarak eşleşmedi; Rapor ayarlarındaki "Yayında sayılan listeler"i kontrol edin.',
+      : 'Uyarı: hiçbir liste "yayında/tamamlandı" olarak eşleşmedi; DONE_LIST_NAMES ("Yayında sayılan listeler") ortam değişkenini kontrol edin.',
     reviseNames.length
       ? `Revize listesi: ${esc(reviseNames.join(', '))}. Burada geçen süre "revizede" sayılır, sorumlunun süresine eklenmez.`
-      : 'Revize listesi bulunamadı; tüm süre sorumluya yazılır. Rapor ayarlarındaki "Revize listeleri"ni kontrol edin.',
+      : 'Revize listesi bulunamadı; tüm süre sorumluya yazılır. REVISE_LIST_NAMES ("Revize listeleri") ortam değişkenini kontrol edin.',
     'Sorumluda geçen süre, makale bir kişiye atanmışken geçen süredir; kimseye atanmamışken geçen süre sayılmaz.',
     skipped.length ? `Rapora alınmayanlar: ${esc(skipped.join('; '))}.` : '',
     `Süreler son ${n(first?.historyDays ?? 90)} günün Trello hareketlerinden hesaplanır; "90+ gün" gibi değerler gerçek sürenin daha uzun olabileceğini gösterir.`,
@@ -798,7 +796,7 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
 ${table(`<tr><td align="center" style="padding:24px 12px">
   <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:separate;background:${C.card};border-radius:12px;overflow:hidden">
     <tr><td bgcolor="${brand}" style="background:${brand};padding:24px 28px" class="wrap">
-      <div style="font:600 12px/1.3 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${onBrand};opacity:.85">${esc(range)}${meta.demo ? ' · örnek veri' : ''}</div>
+      <div style="font:600 12px/1.3 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${onBrand};opacity:.85">${esc(range)}</div>
       <div style="font:700 24px/1.25 ${FONT};color:${onBrand};padding-top:6px">${esc(meta.title)}</div>
       <div style="font:400 14px/1.4 ${FONT};color:${onBrand};opacity:.9;padding-top:4px">${esc(boards)}</div>
     </td></tr>
