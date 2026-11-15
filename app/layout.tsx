@@ -4,7 +4,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: { default: 'Trello Rapor', template: '%s · Trello Rapor' },
-  description: 'Trello panolarından otomatik iş raporu: pano seçimi, gönderim takvimi, önizleme ve arşiv.',
+  description: 'Trello panolarından otomatik iş raporu: gönderim takvimi, önizleme ve arşiv.',
   robots: { index: false, follow: false },
 };
 

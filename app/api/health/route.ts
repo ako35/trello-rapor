@@ -1,5 +1,5 @@
 /**
- * Kurulum kontrolü: GET /api/health. Yalnızca hangi ortam değişkenlerinin tanımlı olduğunu (değerlerini değil) döner.
+ * Ayar durumu: GET /api/health. Yalnızca hangi ortam değişkenlerinin tanımlı olduğunu (değerlerini değil) döner.
  */
 export const dynamic = 'force-dynamic';
 

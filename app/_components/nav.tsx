@@ -5,11 +5,9 @@ import { usePathname } from 'next/navigation';
 
 const ITEMS = [
   { href: '/', label: 'Genel bakış' },
-  { href: '/panolar', label: 'Panolar' },
   { href: '/ayarlar', label: 'Rapor ayarları' },
   { href: '/onizleme', label: 'Önizleme ve gönderim' },
   { href: '/arsiv', label: 'Arşiv' },
-  { href: '/kontrol', label: 'Kurulum kontrolü' },
 ];
 
 export function Nav() {

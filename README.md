@@ -1,6 +1,6 @@
 # Trello Rapor
 
-Makale üretim panosunu (transkriptten canlı yayına kadar listeler) okuyup bir HTML raporu üretir: bu dönem yayına alınan, aşama ilerleyen ve revizyona dönen makaleler, aşamalardaki birikme ve bekleme, seri ve kişi bazında durum. Raporu seçilen gün e-postayla gönderir, Neon'da arşivler ve önceki dönemle karşılaştırır ("geçen haftaya göre ▲3"). Hangi panoların raporlanacağı, gönderim takvimi ve alıcılar **yönetim panelinden** ayarlanır.
+Makale üretim panosunu (transkriptten canlı yayına kadar listeler) okuyup bir HTML raporu üretir: bu dönem yayına alınan, aşama ilerleyen ve revizyona dönen makaleler, aşamalardaki birikme ve bekleme, seri ve kişi bazında durum. Raporu seçilen gün e-postayla gönderir, Neon'da arşivler ve önceki dönemle karşılaştırır ("geçen haftaya göre ▲3"). Gönderim takvimi, alıcılar ve rapor ayarları **yönetim panelinden** değiştirilir; raporlanacak pano `TRELLO_BOARD_IDS` ortam değişkeninde durur.
 
 Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
@@ -53,18 +53,17 @@ cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 ```
 
 1. **Panel şifresi:** `ADMIN_PASSWORD` satırına uzun bir şifre yazın.
-2. **Trello:** https://trello.com/power-ups/admin adresinde bir Power-Up oluşturun. "API key" sekmesindeki anahtarı `TRELLO_API_KEY` satırına yazın. Aynı sayfadaki "Token" bağlantısıyla bir token üretip `TRELLO_TOKEN` satırına yazın.
+2. **Trello:** https://trello.com/power-ups/admin adresinde bir Power-Up oluşturun. "API key" sekmesindeki anahtarı `TRELLO_API_KEY` satırına yazın. Aynı sayfadaki "Token" bağlantısıyla bir token üretip `TRELLO_TOKEN` satırına yazın. `npm run boards` erişebildiğiniz panoları kodlarıyla listeler; raporlanacak panonun kodunu `TRELLO_BOARD_IDS` satırına yazın (birden çok pano virgülle).
 3. **Neon:** https://console.neon.tech adresinde bir proje açın ve bağlantı dizesini `DATABASE_URL` satırına yazın. Kontrol için `npm run migrate` çalıştırın.
 4. **Resend:** Alan adınızı doğrulayıp bir API anahtarı oluşturun. `RESEND_API_KEY` ve `REPORT_FROM` (doğrulanmış alan adından bir adres) satırlarını doldurun.
 5. **Kontrol:** `npm run check` çalıştırın. Komut hiçbir şey göndermez; bütün kurulumu denetleyip eksikleri, ne yapılması gerektiğiyle birlikte listeler.
 6. `npm run dev` ile paneli açın. Sonra:
-   - **Panolar** sayfasında raporlanacak panoları işaretleyin.
    - **Rapor ayarları** sayfasında takvimi ve alıcıları girin; "Yayında sayılan listeler", "Rapor dışı listeler" ve "Revize listeleri" alanlarının panonuzla eşleştiğini kontrol edin (varsayılanlar: *Yayında*, *Onaylanmış Seriler* ve *Revize*).
    - **Önizleme** sayfasında raporu kontrol edin, önce **Test e-postası** ile kendinize gönderin, sonra **Şimdi gönder** ile ilk raporu gönderin.
 
 ## Kurulum kontrolü
 
-`npm run check` (ya da paneldeki **Kurulum kontrolü** sayfası) şunları denetler. Hiçbir şey göndermez, hiçbir şey kaydetmez.
+`npm run check` komutu (bu bilgisayarda çalışır) şunları denetler. Hiçbir şey göndermez, hiçbir şey kaydetmez.
 
 | Alan | Neye bakar |
 |---|---|
@@ -157,7 +156,7 @@ Elle kurmak isterseniz:
 
 | Tablo | İçerik |
 |---|---|
-| `settings` | Panelde kaydedilen ayarlar (panolar, takvim, alıcılar, rapor görünümü) |
+| `settings` | Panelde kaydedilen ayarlar (takvim, alıcılar, rapor görünümü, liste adları) |
 | `report_runs` | Her gönderim: dönem, durum (gönderildi / hata / hazırlanıyor), konu, alıcılar, Resend kimliği, raporun HTML'i |
 | `board_stats` | Her gönderimdeki her panonun istatistikleri. Karşılaştırma ve paneldeki grafik buradan okunur. |
 | `job_locks` | Aynı raporun çakışan çağrılarını engelleyen kısa süreli kilit |
@@ -167,9 +166,9 @@ Elle kurmak isterseniz:
 ```
 app/                     Next.js yönetim paneli
   giris/                 Giriş sayfası
-  (panel)/               Genel bakış, panolar, ayarlar, önizleme, arşiv + sunucu eylemleri (actions.ts)
+  (panel)/               Genel bakış, rapor ayarları, önizleme, arşiv + sunucu eylemleri (actions.ts)
   api/report/route.ts    Otomatik gönderim uç noktası (Vercel Cron)
-  api/health/route.ts    Kurulum kontrolü
+  api/health/route.ts    Ayar durumu (hangi ortam değişkenleri tanımlı)
   _components/ _lib/     Ortak bileşenler, oturum ve panel yardımcıları
 src/                     Rapor motoru (panelden ve komut satırından kullanılır)
   config.ts              Ortam değişkenleri ve doğrulama
@@ -192,7 +191,7 @@ test/                    node:test testleri (PGlite ile gerçek SQL)
 - [x] Adım 3 — MVP: Trello entegrasyonu, istatistikler, HTML e-posta şablonu, zamanlayıcı
 - [x] Neon: arşiv, önceki dönemle karşılaştırma, çift gönderim koruması
 - [x] Vercel: `/api/report` + Vercel Cron
-- [x] Yönetim paneli: pano seçimi, takvim, alıcılar, önizleme, şimdi gönder, arşiv
+- [x] Yönetim paneli: takvim, alıcılar, önizleme, şimdi gönder, arşiv
 - [x] Adım 4: farklı pano türleri için testler, Gmail boyut sınırı, mobil görünüm, test e-postası, kurulum kontrolü
 - [ ] Canlıya alma: aşağıdaki kontrol listesi (hesap gerektirir)
 
@@ -206,5 +205,5 @@ test/                    node:test testleri (PGlite ile gerçek SQL)
 6. [ ] Kod özel bir GitHub deposuna gönderildi.
 7. [ ] Vercel'de proje içe aktarıldı ve ortam değişkenleri girildi: `ADMIN_PASSWORD`, `DATABASE_URL`, `CRON_SECRET`, `TRELLO_API_KEY`, `TRELLO_TOKEN`, `RESEND_API_KEY`, `REPORT_FROM`.
 8. [ ] `https://<proje>.vercel.app/api/health` adresinde tüm değerler `true`.
-9. [ ] Canlı panelde **Kurulum kontrolü** hatasız.
+9. [ ] `npm run check` hatasız; canlıda `/api/health` tüm ayarları tanımlı gösteriyor.
 10. [ ] İlk otomatik gönderim gününün ertesi sabahı: arşivde "Gönderildi" kaydı ve Vercel → Cron Jobs günlüğü kontrol edildi.

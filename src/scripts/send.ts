@@ -6,7 +6,7 @@ import { runReport } from '../run.ts';
 import { applySettings } from '../settings.ts';
 
 /**
- * Raporu hemen oluşturup gönderir. Panelde kaydedilen ayarlar (panolar, alıcılar…) kullanılır.
+ * Raporu hemen oluşturup gönderir. Panelde kaydedilen ayarlar (alıcılar, takvim…) kullanılır.
  *   npm run send                          -> alıcılara gönderir (DATABASE_URL varsa Neon'a arşivler)
  *   npm run send -- --force               -> bu dönem gönderilmiş olsa da yeniden gönderir
  *   npm run send -- --test ben@ornek.com  -> yalnızca bu adrese, "[Test]" konusuyla; arşivlenmez

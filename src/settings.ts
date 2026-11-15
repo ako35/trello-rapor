@@ -3,11 +3,11 @@ import { EMAIL, HEX_COLOR, parseFrequency, type Config, type Frequency } from '.
 /**
  * Panelden değiştirilebilen rapor ayarları. Neon'daki `settings` tablosunda saklanır;
  * kaydedilmemiş alanlar için .env değerleri kullanılır. Gizli anahtarlar (Trello token,
- * Resend anahtarı) burada değil, yalnızca ortam değişkenlerinde durur.
+ * Resend anahtarı) ve raporlanacak pano (TRELLO_BOARD_IDS) burada değil, yalnızca ortam
+ * değişkenlerinde durur. Eski kayıtlarda kalmış pano seçimi (boardIds) yok sayılır.
  */
 export interface ReportSettings {
   enabled: boolean;
-  boardIds: string[];
   recipients: string[];
   frequency: Frequency;
   weekday: number;
@@ -24,7 +24,6 @@ export interface ReportSettings {
 export function settingsFromConfig(c: Config): ReportSettings {
   return {
     enabled: c.enabled,
-    boardIds: c.boardIds,
     recipients: c.mailTo,
     frequency: c.frequency,
     weekday: c.weekday,
@@ -45,7 +44,6 @@ export function applySettings(c: Config, s: Partial<ReportSettings> | null | und
   return {
     ...c,
     enabled: s.enabled ?? c.enabled,
-    boardIds: s.boardIds ?? c.boardIds,
     mailTo: s.recipients ?? c.mailTo,
     frequency: s.frequency ?? c.frequency,
     weekday: s.weekday ?? c.weekday,
@@ -101,7 +99,6 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
 
   const value: ReportSettings = {
     enabled: form.get('enabled') === 'on',
-    boardIds: current.boardIds, // pano seçimi kendi sayfasından kaydedilir
     recipients: bad.length ? current.recipients : recipients,
     frequency: frequency ?? current.frequency,
     weekday: int('weekday', 1, 7, 'Gün'),

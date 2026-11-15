@@ -144,7 +144,7 @@ async function trelloChecks(config: Config, deps: DiagnosticsDeps, now: Date): P
     return [{ group: 'Trello', title: 'Trello bağlantısı', status: 'fail', detail: msg(err) }];
   }
   if (!config.boardIds.length) {
-    out.push({ group: 'Trello', title: 'Pano seçimi', status: 'fail', detail: 'Raporlanacak pano seçilmedi (Panolar sayfası ya da TRELLO_BOARD_IDS).' });
+    out.push({ group: 'Trello', title: 'Pano seçimi', status: 'fail', detail: 'Raporlanacak pano seçilmedi: TRELLO_BOARD_IDS ortam değişkenine pano kodunu yazın (kodları görmek için: npm run boards).' });
     return out;
   }
 

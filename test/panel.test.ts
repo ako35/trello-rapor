@@ -108,7 +108,7 @@ describe('panel ayarları', () => {
     assert.deepEqual(parseSettingsForm(form({ reviseListNames: '' }), base).value.reviseListNames, [], 'revize listesi boş bırakılabilir');
     assert.equal(value.weekday, 3);
     assert.equal(value.enabled, true);
-    assert.deepEqual(value.boardIds, base.boardIds, 'pano seçimi bu formdan değişmez');
+    assert.ok(!('boardIds' in value), 'pano seçimi panelde saklanmaz (TRELLO_BOARD_IDS)');
   });
 
   it('hatalı alanları ayrı ayrı bildirir', () => {
@@ -121,10 +121,12 @@ describe('panel ayarları', () => {
     assert.equal(parseSettingsForm(form({ enabled: '__yok__' }), base).value.enabled, false);
   });
 
-  it('kayıtlı ayarlar .env değerlerinin üzerine uygulanır; boş pano seçimi korunur', () => {
+  it('kayıtlı ayarlar .env değerlerinin üzerine uygulanır; pano yalnızca TRELLO_BOARD_IDS ortam değişkeninden gelir', () => {
     const env = sendConfig();
-    const c = applySettings(env, { boardIds: [], recipients: ['x@ornek.com'], frequency: 'monthly' });
-    assert.deepEqual(c.boardIds, []);
+    // Eski kayıtlarda Panolar sayfasından kalmış (boş) pano seçimi bulunabilir: yok sayılır
+    const saved = JSON.parse('{"boardIds":[],"recipients":["x@ornek.com"],"frequency":"monthly"}');
+    const c = applySettings(env, saved);
+    assert.deepEqual(c.boardIds, ['demo']);
     assert.deepEqual(c.mailTo, ['x@ornek.com']);
     assert.equal(c.frequency, 'monthly');
     assert.equal(c.reportTitle, env.reportTitle);

@@ -36,16 +36,6 @@ export default async function OverviewPage() {
   const latest = trend.at(-1)?.totals;
   const before = trend.at(-2)?.totals;
 
-  const checks = [
-    { ok: !!config.trelloKey && !!config.trelloToken, label: 'Trello bağlantısı', detail: 'TRELLO_API_KEY ve TRELLO_TOKEN ortam değişkenleri' },
-    { ok: config.boardIds.length > 0, label: 'Pano seçimi', detail: 'Raporlanacak en az bir pano', href: '/panolar' },
-    { ok: !!config.resendApiKey && !!config.mailFrom, label: 'E-posta gönderimi', detail: 'RESEND_API_KEY ve REPORT_FROM ortam değişkenleri' },
-    { ok: config.mailTo.length > 0, label: 'Alıcılar', detail: 'Raporu alacak en az bir adres', href: '/ayarlar' },
-    { ok: !!repo, label: 'Neon veritabanı', detail: p.dbError ?? 'DATABASE_URL: ayarları kaydetmek, arşiv ve karşılaştırma için' },
-    { ok: !!process.env.CRON_SECRET?.trim(), label: 'Otomatik gönderim anahtarı', detail: "CRON_SECRET: Vercel Cron'un rapor uç noktasını çağırabilmesi için" },
-  ];
-  const missing = checks.filter((c) => !c.ok);
-
   return (
     <>
       <PageHeader
@@ -59,38 +49,6 @@ export default async function OverviewPage() {
       />
 
       <div className="flex flex-col gap-6">
-        {missing.length ? (
-          <Card
-            title="Kurulumu tamamlayın"
-            description={`${checks.length - missing.length} / ${checks.length} adım hazır`}
-            action={
-              <Link href="/kontrol" className="text-sm font-medium text-accent hover:underline">
-                Ayrıntılı kontrol
-              </Link>
-            }
-          >
-            <ul className="divide-y divide-line">
-              {checks.map((c) => (
-                <li key={c.label} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <span aria-hidden="true" className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold ${c.ok ? 'bg-good-soft text-good' : 'bg-warn-soft text-warn'}`}>
-                    {c.ok ? '✓' : '!'}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">
-                      {c.label} <span className="sr-only">{c.ok ? 'hazır' : 'eksik'}</span>
-                    </p>
-                    <p className="text-xs break-words text-muted">{c.detail}</p>
-                  </div>
-                  {!c.ok && c.href ? (
-                    <Link href={c.href} className="shrink-0 text-sm font-medium text-accent hover:underline">
-                      Düzenle
-                    </Link>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </Card>
-        ) : null}
         {readError ? <Notice tone="bad" title="Arşiv okunamadı">{readError}</Notice> : null}
 
         <div className="grid gap-4 md:grid-cols-2">

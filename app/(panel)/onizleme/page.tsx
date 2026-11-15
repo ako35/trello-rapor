@@ -63,7 +63,7 @@ export default async function PreviewPage({ searchParams }: { searchParams: Prom
 
   const missing = [
     !config.trelloKey || !config.trelloToken ? 'Trello anahtarı' : null,
-    !config.boardIds.length ? 'pano seçimi' : null,
+    !config.boardIds.length ? 'pano (TRELLO_BOARD_IDS)' : null,
     !config.resendApiKey || !config.mailFrom ? 'Resend ayarları (RESEND_API_KEY, REPORT_FROM)' : null,
     !config.mailTo.length ? 'alıcılar' : null,
   ].filter((x): x is string => !!x);

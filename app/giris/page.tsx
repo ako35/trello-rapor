@@ -18,7 +18,7 @@ export default async function LoginPage() {
       <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-7">
         <Brand />
         <h1 className="mt-6 text-xl font-bold">Yönetim paneline giriş</h1>
-        <p className="mt-1 mb-6 text-sm text-muted">Raporlanacak panoları, gönderim takvimini ve alıcıları buradan yönetirsiniz.</p>
+        <p className="mt-1 mb-6 text-sm text-muted">Raporu, gönderim takvimini ve alıcıları buradan yönetirsiniz.</p>
         {configured ? (
           <LoginForm />
         ) : (

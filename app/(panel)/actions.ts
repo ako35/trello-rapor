@@ -14,16 +14,6 @@ export async function logoutAction(): Promise<void> {
   redirect('/giris');
 }
 
-/** Pano seçimini kaydeder (Panolar sayfası). */
-export async function saveBoardsAction(form: FormData): Promise<void> {
-  const p = await panel();
-  if (!p.ok || !p.repo) redirect('/panolar?durum=veritabani-yok');
-  const boardIds = [...new Set(form.getAll('board').map(String).filter(Boolean))];
-  await p.repo.saveSettings({ ...p.settings, boardIds });
-  revalidatePath('/', 'layout');
-  redirect('/panolar?durum=kaydedildi');
-}
-
 export type SettingsState = {
   saved?: boolean;
   error?: string;
