@@ -1,0 +1,6 @@
+# Vercel komut satırı aracıyla bu bilgisayardan yayınlarken yüklenmeyecekler:
+# gizli ayarlar (.env) ve gerçek Trello verisiyle üretilmiş raporlar.
+.env
+.env.*
+!.env.example
+reports/
