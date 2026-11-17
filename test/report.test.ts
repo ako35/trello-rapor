@@ -73,7 +73,7 @@ describe('HTML rapor', () => {
     assert.match(html, /bu hafta 4 makale eklendi · 1 makale yayından geri çekildi/);
     assert.match(html, /En çok makale <strong[^>]*>Makaleye Başlananlar<\/strong> aşamasında: 8 makale\./);
     assert.match(html, /En uzun bekleme <strong[^>]*>Uzman Onayı<\/strong> aşamasında: makaleler genelde <strong[^>]*>35 gündür<\/strong> orada\./);
-    assert.match(html, /genelde 20 gündür burada<br><span[^>]*>4 makale 14\+ gündür bekliyor/);
+    assert.match(html, /genelde 20 gündür burada<\/span> &nbsp;·&nbsp; <span[^>]*><span[^>]*>4 makale 14\+ gündür bekliyor/);
     assert.match(html, /Makale İç Onay → Makale Revize/);
     assert.match(html, /90\+ gün/);
     assert.match(html, /Rapora alınmayanlar: Onaylanmış Seriler listesi; 1 şablon, 2 bölüm başlığı kartı\./);

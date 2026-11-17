@@ -42,9 +42,20 @@ const EMAIL_COLORS = {
   amberSoft: '#FEF0C7',
   green: '#067647',
   greenSoft: '#DCFAE6',
-  slateSoft: '#EEF0F4',
+  slateSoft: '#F4F5F8',
+  /** Vurgu (kurumsal renk); her raporda REPORT_BRAND_COLOR'dan yeniden hesaplanır */
+  accent: '#1F4ED8',
+  accentSoft: '#E9EEFB',
+  onAccent: '#FFFFFF',
 };
 type Palette = Record<keyof typeof EMAIL_COLORS, string>;
+
+/** Rengi beyaza doğru açar (amount: 0 aynı renk, 1 beyaz): kurumsal rengin yumuşak zemin tonu için */
+function tint(hex: string, amount: number): string {
+  const v = parseInt(hex.slice(1), 16);
+  const mix = (c: number): string => Math.round(c + (255 - c) * amount).toString(16).padStart(2, '0');
+  return `#${mix((v >> 16) & 255)}${mix((v >> 8) & 255)}${mix(v & 255)}`.toUpperCase();
+}
 
 /** Panelde sayfaya gömülü rapor: panelin tema değişkenleri (açık/koyu temaya kendiliğinden uyar) */
 const PANEL_COLORS: Palette = {
@@ -61,7 +72,11 @@ const PANEL_COLORS: Palette = {
   amberSoft: 'var(--color-warn-soft)',
   green: 'var(--color-good)',
   greenSoft: 'var(--color-good-soft)',
-  slateSoft: 'var(--color-sunken)',
+  // Panelde kartlar sayfa zemininden yüzey rengiyle ayrılır (koyu temada daha belirgin)
+  slateSoft: 'var(--color-surface)',
+  accent: 'var(--color-accent)',
+  accentSoft: 'var(--color-accent-soft)',
+  onAccent: 'var(--color-accent-ink)',
 };
 
 /**
@@ -69,9 +84,6 @@ const PANEL_COLORS: Palette = {
  * Üretim tamamen eşzamanlı olduğundan iki üretim birbirine karışmaz.
  */
 let C: Palette = EMAIL_COLORS;
-
-/** Vurgu renginin üzerindeki yazı rengi: sabit renkte hesaplanır, panelde tema değişkeni kullanılır */
-const onColor = (color: string): string => (color.startsWith('#') ? textOn(color) : 'var(--color-accent-ink)');
 const FONT ="-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 
 /** Kart listelerinde gösterilecek en fazla kart sayısı; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
@@ -192,44 +204,48 @@ function dates(timezone: string) {
 const table = (inner: string, style = ''): string =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${style}">${inner}</table>`;
 
-function bar(value: number, max: number, color: string): string {
+/** Yuvarlak uçlu yatay çubuk (tablo hücresinden: e-posta istemcilerinde de görünür) */
+function bar(value: number, max: number, color: string, height = 8): string {
   const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((value / max) * 100))) : 0;
-  const cell = 'height:10px;font-size:0;line-height:0;border-radius:5px';
+  const cell = `height:${height}px;font-size:0;line-height:0;border-radius:${height / 2}px`;
   if (pct === 0) return table(`<tr><td bgcolor="${C.track}" style="${cell};background:${C.track}">&nbsp;</td></tr>`);
   const rest = pct < 100 ? `<td style="font-size:0;line-height:0">&nbsp;</td>` : '';
   return table(
     `<tr><td width="${pct}%" bgcolor="${color}" style="${cell};background:${color}">&nbsp;</td>${rest}</tr>`,
-    `background:${C.track};border-radius:5px`,
+    `background:${C.track};border-radius:${height / 2}px`,
   );
 }
 
 const swatch = (color: string): string =>
-  `<span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${color};margin-right:6px;vertical-align:middle"></span>`;
+  `<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color};margin-right:8px;vertical-align:middle"></span>`;
 
-/** Ad + altında küçük açıklama | çubuk | sağda değer */
+/**
+ * Ölçü satırı: üstte ad ve değer, altında tam genişlikte çubuk, en altta kısa açıklama.
+ * Dar ekranda da okunur (ad, çubuk ve değer yan yana sıkışmaz).
+ */
 function metricRow(label: string, sub: string, value: number, max: number, color: string, right: string, dot?: string): string {
-  return `<tr>
-    <td width="44%" style="padding:8px 10px 8px 0;border-top:1px solid ${C.rule};vertical-align:middle">
-      <div style="font:600 13px/1.35 ${FONT};color:${C.ink}">${dot ? swatch(dot) : ''}${esc(label)}</div>
-      ${sub ? `<div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${sub}</div>` : ''}
-    </td>
-    <td style="padding:8px 0;border-top:1px solid ${C.rule};vertical-align:middle">${bar(value, max, color)}</td>
-    <td width="52" align="right" style="padding:8px 0 8px 10px;border-top:1px solid ${C.rule};font:700 14px/1.35 ${FONT};color:${C.ink};white-space:nowrap;vertical-align:middle">${right}</td>
-  </tr>`;
+  return `<tr><td style="padding:14px 0;border-top:1px solid ${C.rule}">
+    ${table(`<tr>
+      <td style="font:600 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${dot ? swatch(dot) : ''}${esc(label)}</td>
+      <td align="right" style="font:700 16px/1.4 ${FONT};color:${C.ink};white-space:nowrap">${right}</td>
+    </tr>`)}
+    <div style="padding-top:8px">${bar(value, max, color)}</div>
+    ${sub ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:6px">${sub}</div>` : ''}
+  </td></tr>`;
 }
 
 /**
- * Numaralı bölüm başlığı: numara, ad ve bölümün yanıtladığı soru. İlk bölüm dışındakiler ince bir çizgiyle
- * öncekinden ayrılır.
+ * Bölüm başlığı: yumuşak zeminli numara, ad ve bölümün yanıtladığı soru. Bölümler geniş boşluk ve ince
+ * bir çizgiyle ayrılır.
  */
-function sectionHead(num: number, id: string, title: string, question: string, brand: string): string {
-  const spacer = num > 1 ? `<tr><td style="height:26px;font-size:0;line-height:0">&nbsp;</td></tr>` : '';
-  return `${spacer}<tr><td id="${id}" style="padding:${num > 1 ? '24px' : '18px'} 0 8px;${num > 1 ? `border-top:1px solid ${C.rule}` : ''}">
+function sectionHead(num: number, id: string, title: string, question: string, _brand: string): string {
+  const spacer = num > 1 ? `<tr><td style="height:36px;font-size:0;line-height:0">&nbsp;</td></tr>` : '';
+  return `${spacer}<tr><td id="${id}" style="padding:${num > 1 ? '30px' : '20px'} 0 12px;${num > 1 ? `border-top:1px solid ${C.rule}` : ''}">
     ${table(`<tr>
-      <td width="36" valign="top" style="padding-top:1px"><div style="width:26px;height:26px;border-radius:13px;background:${brand};color:${onColor(brand)};font:700 13px/26px ${FONT};text-align:center">${num}</div></td>
+      <td width="44" valign="top"><div style="width:32px;height:32px;border-radius:9px;background:${C.accentSoft};color:${C.accent};font:700 15px/32px ${FONT};text-align:center">${num}</div></td>
       <td valign="top">
-        <div style="font:700 17px/1.3 ${FONT};color:${C.ink}">${esc(title)}</div>
-        <div style="font:400 13px/1.45 ${FONT};color:${C.muted};padding-top:2px">${question}</div>
+        <div style="font:700 20px/1.3 ${FONT};color:${C.ink};letter-spacing:-.01em">${esc(title)}</div>
+        <div style="font:400 14px/1.5 ${FONT};color:${C.muted};padding-top:2px">${question}</div>
       </td>
     </tr>`)}
   </td></tr>`;
@@ -237,27 +253,28 @@ function sectionHead(num: number, id: string, title: string, question: string, b
 
 /** Bölüm içindeki alt başlık (örn. "Uzun süredir bekleyenler (12)") */
 function subHead(text: string, note?: string): string {
-  return `<tr><td style="padding:16px 0 6px">
-    <div style="font:700 14px/1.35 ${FONT};color:${C.ink}">${text}</div>
-    ${note ? `<div style="font:400 12px/1.45 ${FONT};color:${C.muted};padding-top:2px">${note}</div>` : ''}
+  return `<tr><td style="padding:20px 0 8px">
+    <div style="font:700 16px/1.4 ${FONT};color:${C.ink}">${text}</div>
+    ${note ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${note}</div>` : ''}
   </td></tr>`;
 }
 
+/** Boş liste: yumuşak zeminli kısa bir not */
 const emptyLine = (text: string): string =>
-  `<tr><td style="padding:6px 0 2px;font:400 13px/1.5 ${FONT};color:${C.faint}">${text}</td></tr>`;
+  `<tr><td style="padding:6px 0 2px"><div style="padding:14px 16px;border-radius:10px;background:${C.slateSoft};font:400 14px/1.5 ${FONT};color:${C.muted}">${text}</div></td></tr>`;
 
 const noteLine = (html: string): string =>
-  `<tr><td style="padding:8px 0 0;font:400 12px/1.5 ${FONT};color:${C.muted}">${html}</td></tr>`;
+  `<tr><td style="padding:6px 0 10px;font:400 13px/1.55 ${FONT};color:${C.muted}">${html}</td></tr>`;
 
 function chip(text: string, fg: string, bg: string): string {
-  return `<span style="display:inline-block;padding:3px 8px;border-radius:10px;background:${bg};color:${fg};font:600 12px/1.2 ${FONT};white-space:nowrap">${esc(text)}</span>`;
+  return `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${bg};color:${fg};font:600 13px/1.3 ${FONT};white-space:nowrap">${esc(text)}</span>`;
 }
 
 function labelChips(card: CardRef): string {
   return card.labels
     .map(
       (l) =>
-        `<span style="display:inline-block;margin:4px 4px 0 0;padding:2px 6px;border-radius:3px;background:${labelHex(l.color)};color:#172033;font:600 11px/1.3 ${FONT}">${esc(l.name)}</span>`,
+        `<span style="display:inline-block;margin:6px 6px 0 0;padding:2px 8px;border-radius:999px;background:${labelHex(l.color)};color:#172033;font:600 11px/1.5 ${FONT}">${esc(l.name)}</span>`,
     )
     .join('');
 }
@@ -273,40 +290,51 @@ const nowAt = (c: CardRef): string => (c.returnedTo && c.listName && c.listName 
 function cardRow(card: CardRef, badge: string, showLabels: boolean, lines: string[]): string {
   const url = safeUrl(card.url);
   const name = url
-    ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none;font-weight:600">${esc(card.name)}</a>`
-    : `<span style="font-weight:600">${esc(card.name)}</span>`;
+    ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(card.name)}</a>`
+    : esc(card.name);
   return `<tr>
-    <td style="padding:9px 10px 9px 0;border-top:1px solid ${C.rule};vertical-align:top">
-      <div style="font:400 14px/1.4 ${FONT};color:${C.ink}">${name}</div>
+    <td style="padding:14px 12px 14px 0;border-top:1px solid ${C.rule};vertical-align:top">
+      <div style="font:600 15px/1.4 ${FONT};color:${C.ink}">${name}</div>
       ${lines
         .filter(Boolean)
-        .map((l) => `<div style="font:400 12px/1.45 ${FONT};color:${C.muted};padding-top:2px">${esc(l)}</div>`)
+        .map((l) => `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:3px">${esc(l)}</div>`)
         .join('')}
       ${showLabels && card.labels.length ? `<div>${labelChips(card)}</div>` : ''}
     </td>
-    <td align="right" style="padding:9px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap">${badge}</td>
+    <td align="right" style="padding:14px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap">${badge}</td>
   </tr>`;
 }
 
 /** Listenin gösterilmeyen kısmı: "+ 6 makale daha — panoda görün" */
-function moreLine(hidden: number, boardUrl: string, brand: string, noun = 'makale', colspan = 2): string {
+function moreLine(hidden: number, boardUrl: string, _brand: string, noun = 'makale', colspan = 2): string {
   if (hidden <= 0) return '';
   const url = safeUrl(boardUrl);
   const text = `+ ${n(hidden)} ${noun} daha`;
-  return `<tr><td colspan="${colspan}" style="padding:8px 0 0;border-top:1px solid ${C.rule};font:400 13px/1.4 ${FONT}">${
-    url ? `<a href="${esc(url)}" style="color:${brand};text-decoration:none">${text} — panoda görün</a>` : text
+  return `<tr><td colspan="${colspan}" style="padding:12px 0 0;border-top:1px solid ${C.rule};font:600 14px/1.4 ${FONT}">${
+    url ? `<a href="${esc(url)}" style="color:${C.accent};text-decoration:none">${text} — panoda görün →</a>` : `<span style="color:${C.muted}">${text}</span>`
   }</td></tr>`;
 }
 
-/** Özet kutusu: büyük sayı, ne olduğu ve bir satırlık açıklaması */
+/** Özet kartı: yumuşak zeminde büyük sayı, ne olduğu ve bir satırlık açıklaması */
 function kpiTile(value: string, label: string, hint: string, color: string, change = ''): string {
-  return `<td class="kpi" width="25%" valign="top" style="padding:12px 12px 12px 0">
-    <div style="font:700 28px/1.1 ${FONT};color:${color}">${value}</div>
-    <div style="font:600 13px/1.3 ${FONT};color:${C.ink};padding-top:6px">${label}</div>
-    <div style="font:400 12px/1.35 ${FONT};color:${C.muted};padding-top:2px">${hint}</div>
+  // Zemin hücrenin kendisinde: aynı satırdaki kartlar eşit boyda olur
+  return `<td class="kpi" width="25%" valign="top" bgcolor="${C.slateSoft}" style="padding:16px;border-radius:12px;background:${C.slateSoft}">
+    <div style="font:700 32px/1.1 ${FONT};color:${color};letter-spacing:-.02em">${value}</div>
+    <div style="font:600 14px/1.35 ${FONT};color:${C.ink};padding-top:8px">${label}</div>
+    <div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${hint}</div>
     ${change}
   </td>`;
 }
+
+/**
+ * Dar ekran kuralları (scope: e-postada boş, panelde ".tr-rapor "): özet kartları ikişer ikişer dizilir,
+ * şeffaf kenar kartlar arasında boşluk bırakır; kişi tablosunun yazı ve boşlukları küçülür.
+ */
+const mobileCss = (scope: string): string => `@media (max-width: 540px) {
+  ${scope}.kpi { display:inline-block !important; width:50% !important; box-sizing:border-box !important; vertical-align:top; border:5px solid transparent !important; background-clip:padding-box !important; }
+  ${scope}.tr-th { padding:8px 4px !important; font-size:9px !important; letter-spacing:0 !important; }
+  ${scope}.tr-td { padding:10px 4px !important; font-size:13px !important; }
+}`;
 
 /** "geçen haftaya göre", "geçen aya göre", "önceki 10 güne göre" */
 export function compareLabel(days: number): string {
@@ -413,22 +441,28 @@ function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, day
   ].join('');
   const multi = stats.length > 1;
   const points = stats.flatMap((s) => highlights(s, when).map((h) => (multi ? `${B(s.board.name)}: ${h}` : h)));
+  const total = t.active + t.done;
   const rows = [
     sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, `${cap(when)} neler oldu, makaleler genel olarak ne durumda?`, brand),
-    `<tr><td>${table(`<tr>${tiles}</tr>`)}</td></tr>`,
+    `<tr><td style="padding-top:4px">${table(`<tr>${tiles}</tr>`, 'border-collapse:separate;border-spacing:10px 0')}</td></tr>`,
     prev ? noteLine(`Oklar ${compareLabel(days)} değişimi gösterir.`) : '',
-    `<tr><td style="padding:14px 0 0">
-      <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-bottom:6px">${asHtml(progressText(t))}</div>
-      ${bar(t.done, t.active + t.done, C.green)}
+    // Yayındaki pay: solda ne olduğu, sağda sayı; altında kalın çubuk
+    `<tr><td style="padding:20px 0 0">
+      ${table(`<tr>
+        <td style="font:600 15px/1.4 ${FONT};color:${C.ink}">Yayında</td>
+        <td align="right" style="font:400 14px/1.4 ${FONT};color:${C.muted};white-space:nowrap"><strong style="color:${C.ink};font-size:16px">${n(t.done)}</strong> / ${n(total)} makale · %${t.progressPct}</td>
+      </tr>`)}
+      <div style="padding-top:8px">${bar(t.done, total, C.green, 10)}</div>
     </td></tr>`,
   ];
   if (points.length) {
-    rows.push(subHead('Öne çıkanlar'));
-    rows.push(
-      `<tr><td>${points
-        .map((p) => `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding:3px 0 3px 14px;text-indent:-14px">•&nbsp;&nbsp;${asHtml(p)}</div>`)
-        .join('')}</td></tr>`,
-    );
+    // Öne çıkanlar: vurgu renginde ince kenarlı, yumuşak zeminli kutu
+    rows.push(`<tr><td style="padding-top:22px">
+      <div style="padding:16px 18px;border-radius:12px;background:${C.accentSoft};border-left:4px solid ${C.accent}">
+        <div style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-bottom:6px">Öne çıkanlar</div>
+        ${points.map((p) => `<div style="font:400 14px/1.55 ${FONT};color:${C.ink};padding:4px 0 4px 16px;text-indent:-16px">•&nbsp;&nbsp;${asHtml(p)}</div>`).join('')}
+      </div>
+    </td></tr>`);
   }
   return rows.join('');
 }
@@ -439,8 +473,8 @@ function stageMeta(s: StageStat, staleDays: number): string {
   const parts: string[] = [];
   if (s.medianDays !== null) parts.push(`genelde ${daysText(s.medianDays, s.medianAtLeast)}dür burada`);
   if (s.stale) parts.push(`<span style="color:${C.amber};font-weight:600">${n(s.stale)} makale ${n(staleDays)}+ gündür bekliyor</span>`);
-  // Her bilgi kendi satırında: dar ekranda ortadan bölünmez
-  return parts.join('<br>');
+  // Parçalar dar ekranda ortadan bölünmeden alt satıra geçer
+  return parts.map((p) => `<span style="white-space:nowrap">${p}</span>`).join(' &nbsp;·&nbsp; ');
 }
 
 interface Ctx {
@@ -477,13 +511,16 @@ function stagesSection({ s, brand, when }: Ctx): string[] {
       ]
         .filter(Boolean)
         .join(' · ');
-      return `<tr>
-        <td colspan="2" style="padding:9px 10px 9px 0;border-top:1px solid ${C.rule}">
-          <div style="font:600 13px/1.35 ${FONT};color:${C.green}">✓ ${esc(x.name)}</div>
-          <div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${sub}</div>
-        </td>
-        <td width="52" align="right" style="padding:9px 0 9px 10px;border-top:1px solid ${C.rule};font:700 14px/1.35 ${FONT};color:${C.green};white-space:nowrap;vertical-align:middle">${n(x.count)}</td>
-      </tr>`;
+      // Hattın sonu: yeşil zeminli kapanış satırı
+      return `<tr><td style="padding:14px 0 0;border-top:1px solid ${C.rule}">
+        <div style="padding:14px 16px;border-radius:12px;background:${C.greenSoft}">
+          ${table(`<tr>
+            <td style="font:700 15px/1.4 ${FONT};color:${C.green};padding-right:12px">✓ ${esc(x.name)}</td>
+            <td align="right" style="font:700 16px/1.4 ${FONT};color:${C.green};white-space:nowrap">${n(x.count)}</td>
+          </tr>`)}
+          <div style="font:400 13px/1.5 ${FONT};color:${C.ink};padding-top:4px">${sub}</div>
+        </div>
+      </td></tr>`;
     })
     .join('');
   rows.push(`<tr><td>${table(body + finish)}</td></tr>`);
@@ -551,19 +588,21 @@ function peopleSection({ s, brand, limits, when }: Ctx): string[] {
     { title: 'Bekleyen', value: (m) => m.stale, color: C.amber },
     ...(s.usesDue ? [{ title: 'Geciken', value: (m: BoardStats['members'][number]) => m.overdue, color: C.red }] : []),
   ];
+  // Başlık satırı yumuşak zeminli; sıfırlar soluk "–" (dolu hücreler göze çarpsın), sayılar hizalı
+  // Dar ekranda (tr-th / tr-td sınıfları) yazı ve boşluklar küçülür: beş sütun telefona sığar
   const th = (t: string, align = 'right'): string =>
-    `<th align="${align}" style="padding:0 0 6px 6px;font:600 10px/1.3 ${FONT};letter-spacing:.03em;text-transform:uppercase;color:${C.faint}">${t}</th>`;
+    `<th class="tr-th" align="${align}" bgcolor="${C.slateSoft}" style="padding:10px ${align === 'left' ? '12px' : '10px'};background:${C.slateSoft};font:600 11px/1.3 ${FONT};letter-spacing:.04em;text-transform:uppercase;color:${C.muted}">${t}</th>`;
   const td = (v: number, color: string): string =>
-    `<td width="58" align="right" style="padding:8px 0 8px 6px;border-top:1px solid ${C.rule};font:600 13px/1.3 ${FONT};color:${v ? color : C.faint}">${n(v)}</td>`;
+    `<td class="tr-td" align="right" style="padding:12px 10px;border-top:1px solid ${C.rule};font:${v ? 700 : 400} 15px/1.3 ${FONT};color:${v ? color : C.faint};font-variant-numeric:tabular-nums">${v ? n(v) : '–'}</td>`;
   // En çok makalesi olanlar; "Atanmamış" satırı her zaman sonda
   const named = s.members.filter((m) => m.id !== UNASSIGNED);
   const shown = [...named.slice(0, limits.tableRows), ...s.members.filter((m) => m.id === UNASSIGNED)];
-  rows.push(`<tr><td style="padding-top:6px">${table(
+  rows.push(`<tr><td style="padding-top:8px">${table(
     `<tr>${th('Kişi', 'left')}${cols.map((c) => th(c.title)).join('')}</tr>` +
       shown
         .map(
           (m) => `<tr>
-            <td style="padding:8px 10px 8px 0;border-top:1px solid ${C.rule};font:400 13px/1.3 ${FONT};color:${m.id === UNASSIGNED ? C.muted : C.ink}">${esc(m.name)}</td>
+            <td class="tr-td" style="padding:12px;border-top:1px solid ${C.rule};font:${m.id === UNASSIGNED ? 400 : 600} 15px/1.3 ${FONT};color:${m.id === UNASSIGNED ? C.muted : C.ink}">${esc(m.name)}</td>
             ${cols.map((c) => td(c.value(m), c.color)).join('')}
           </tr>`,
         )
@@ -621,11 +660,12 @@ function seriesSection({ s, brand, limits, when }: Ctx): string[] {
         x.completed ? `<span style="color:${C.green};font-weight:600">${when} ${n(x.completed)} yayına alındı</span>` : '',
       ]
         .filter(Boolean)
-        .join('<br>');
+        .map((p) => `<span style="white-space:nowrap">${p}</span>`)
+        .join(' &nbsp;·&nbsp; ');
       return metricRow(x.name, sub, x.done, x.done + x.active, labelHex(x.color), `%${x.progressPct}`, labelHex(x.color));
     })
     .join('');
-  rows.push(`<tr><td>${table(body + moreLine(named.length - Math.min(named.length, limits.tableRows), s.board.url, brand, 'seri', 3))}</td></tr>`);
+  rows.push(`<tr><td>${table(body + moreLine(named.length - Math.min(named.length, limits.tableRows), s.board.url, brand, 'seri', 1))}</td></tr>`);
   return rows;
 }
 
@@ -806,7 +846,7 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
 
   const body = `${table(summarySection(stats, t, meta.previous ?? null, days, when, brand))}
       ${stats.map((s) => boardSection(s, brand, d, multi, limits, when)).join('')}`;
-  const footer = `<div style="font:700 12px/1.4 ${FONT};color:${C.muted};padding-bottom:4px">Bu rapor nasıl hazırlandı?</div>
+  const footer = `<div style="font:700 14px/1.4 ${FONT};color:${C.muted};padding-bottom:6px">Bu rapor nasıl hazırlandı?</div>
       ${howTo.map((h) => `<div style="padding:2px 0 2px 12px;text-indent:-12px">•&nbsp;${h}</div>`).join('')}
       <div style="padding-top:8px">${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu · Dönem: ${esc(range)} (${n(first?.period.days ?? 0)} gün).</div>`;
 
@@ -816,6 +856,17 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
 export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): RenderedReport {
   const brand = meta.brandColor;
   const onBrand = textOn(brand);
+  // Vurgu tonları kurumsal renkten: numaralar, bağlantılar ve "Öne çıkanlar" kutusu
+  const previous = C;
+  C = { ...EMAIL_COLORS, accent: brand, accentSoft: tint(brand, 0.9), onAccent: onBrand };
+  try {
+    return emailDocument(stats, meta, level, brand, onBrand);
+  } finally {
+    C = previous;
+  }
+}
+
+function emailDocument(stats: BoardStats[], meta: RenderMeta, level: number, brand: string, onBrand: string): RenderedReport {
   const p = reportParts(stats, meta, level, brand);
 
   const html = `<!doctype html>
@@ -827,26 +878,24 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
 <meta name="supported-color-schemes" content="light">
 <title>${esc(meta.title)}</title>
 <style>
-  @media (max-width: 540px) {
-    .wrap { padding: 20px 16px !important; }
-    .kpi { display: inline-block !important; width: 50% !important; box-sizing: border-box !important; vertical-align: top; }
-  }
+  @media (max-width: 540px) { .wrap { padding: 20px 16px !important; } }
+  ${mobileCss('')}
 </style>
 </head>
 <body style="margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.page}">${esc(p.preheader)}</div>
 ${table(`<tr><td align="center" style="padding:24px 12px">
-  <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:separate;background:${C.card};border-radius:12px;overflow:hidden">
-    <tr><td bgcolor="${brand}" style="background:${brand};padding:24px 28px" class="wrap">
-      <div style="font:600 12px/1.3 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${onBrand};opacity:.85">${esc(p.range)}</div>
-      <div style="font:700 24px/1.25 ${FONT};color:${onBrand};padding-top:6px">${esc(meta.title)}</div>
-      <div style="font:400 14px/1.4 ${FONT};color:${onBrand};opacity:.9;padding-top:4px">${esc(p.boards)}</div>
+  <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:separate;background:${C.card};border-radius:16px;overflow:hidden">
+    <tr><td bgcolor="${brand}" style="background:${brand};padding:28px 32px" class="wrap">
+      <div style="font:600 12px/1.4 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${onBrand};opacity:.85">${esc(p.range)}</div>
+      <div style="font:700 26px/1.25 ${FONT};color:${onBrand};padding-top:8px;letter-spacing:-.01em">${esc(meta.title)}</div>
+      <div style="font:400 15px/1.4 ${FONT};color:${onBrand};opacity:.9;padding-top:4px">${esc(p.boards)}</div>
     </td></tr>
-    ${p.toc ? `<tr><td class="wrap" style="padding:12px 28px;background:${C.slateSoft};font:400 12px/1.6 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</td></tr>` : ''}
-    <tr><td class="wrap" style="padding:8px 28px 28px">
+    ${p.toc ? `<tr><td class="wrap" style="padding:14px 32px;background:${C.slateSoft};font:400 13px/1.7 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</td></tr>` : ''}
+    <tr><td class="wrap" style="padding:12px 32px 36px">
       ${p.body}
     </td></tr>
-    <tr><td class="wrap" style="padding:18px 28px 24px;border-top:1px solid ${C.rule};font:400 12px/1.55 ${FONT};color:${C.faint}">
+    <tr><td class="wrap" style="padding:22px 32px 28px;border-top:1px solid ${C.rule};font:400 13px/1.6 ${FONT};color:${C.faint}">
       ${p.footer}
     </td></tr>
   </table>
@@ -867,16 +916,12 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
   C = PANEL_COLORS;
   try {
     const p = reportParts(stats, meta, 0, 'var(--color-accent)');
-    const html = `<div class="tr-rapor" style="font:400 14px/1.5 ${FONT};color:${C.ink}">
-  <style>
-    @media (max-width: 540px) {
-      .tr-rapor .kpi { display: inline-block !important; width: 50% !important; box-sizing: border-box !important; vertical-align: top; }
-    }
-  </style>
+    const html = `<div class="tr-rapor" style="font:400 15px/1.55 ${FONT};color:${C.ink}">
+  <style>${mobileCss('.tr-rapor ')}</style>
   <div style="font:600 12px/1.4 ${FONT};letter-spacing:.06em;text-transform:uppercase;color:${C.muted}">${esc(p.range)} · ${esc(p.boards)}</div>
-  ${p.toc ? `<div style="padding-top:6px;font:400 12px/1.6 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</div>` : ''}
+  ${p.toc ? `<div style="margin-top:10px;padding:12px 16px;border-radius:12px;background:${C.slateSoft};font:400 13px/1.7 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</div>` : ''}
   ${p.body}
-  <div style="margin-top:32px;padding-top:18px;border-top:1px solid ${C.rule};font:400 12px/1.55 ${FONT};color:${C.faint}">
+  <div style="margin-top:40px;padding-top:20px;border-top:1px solid ${C.rule};font:400 13px/1.6 ${FONT};color:${C.faint}">
     ${p.footer}
   </div>
 </div>`;
