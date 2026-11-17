@@ -104,9 +104,9 @@ export interface ListLimits {
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { completed: 15, durations: 15, returned: 10, stale: 12, overdue: 10, dueSoon: 10, tableRows: 25, labels: true, sections: 'full' },
-  { completed: 8, durations: 10, returned: 6, stale: 8, overdue: 6, dueSoon: 6, tableRows: 20, labels: true, sections: 'full' },
-  { completed: 5, durations: 6, returned: 4, stale: 5, overdue: 4, dueSoon: 4, tableRows: 15, labels: false, sections: 'full' },
+  { completed: 8, durations: 8, returned: 5, stale: 8, overdue: 5, dueSoon: 5, tableRows: 25, labels: true, sections: 'full' },
+  { completed: 6, durations: 6, returned: 4, stale: 6, overdue: 4, dueSoon: 4, tableRows: 20, labels: true, sections: 'full' },
+  { completed: 4, durations: 4, returned: 3, stale: 4, overdue: 3, dueSoon: 3, tableRows: 15, labels: false, sections: 'full' },
   { completed: 3, durations: 4, returned: 3, stale: 3, overdue: 3, dueSoon: 2, tableRows: 12, labels: false, sections: 'full' },
   // Kart adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
   { completed: 0, durations: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 10, labels: false, sections: 'full' },
@@ -270,11 +270,12 @@ function chip(text: string, fg: string, bg: string): string {
   return `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${bg};color:${fg};font:600 13px/1.3 ${FONT};white-space:nowrap">${esc(text)}</span>`;
 }
 
+/** Seri etiketleri: makale adının hemen yanında, aynı satırda (ayrı satır kaplamaz) */
 function labelChips(card: CardRef): string {
   return card.labels
     .map(
       (l) =>
-        `<span style="display:inline-block;margin:6px 6px 0 0;padding:2px 8px;border-radius:999px;background:${labelHex(l.color)};color:#172033;font:600 11px/1.5 ${FONT}">${esc(l.name)}</span>`,
+        `<span style="display:inline-block;margin:0 0 0 8px;padding:1px 8px;border-radius:999px;background:${labelHex(l.color)};color:#172033;font:600 11px/1.5 ${FONT};vertical-align:2px;white-space:nowrap">${esc(l.name)}</span>`,
     )
     .join('');
 }
@@ -286,22 +287,19 @@ const returnPath = (c: CardRef): string => `${c.returnedFrom ?? ''} → ${c.retu
 /** Geri gönderildikten sonra ilerlemişse şu anki aşaması: "şu an Makale İstanbul Onay" */
 const nowAt = (c: CardRef): string => (c.returnedTo && c.listName && c.listName !== c.returnedTo ? `şu an ${c.listName}` : '');
 
-/** Kart satırı: ad, altında bir ya da iki kısa açıklama satırı, sağda rozet */
+/** Kart satırı: üstte ad ve seri etiketi, altında tek bir bilgi satırı (parçalar " · " ile), sağda rozet */
 function cardRow(card: CardRef, badge: string, showLabels: boolean, lines: string[]): string {
   const url = safeUrl(card.url);
   const name = url
     ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(card.name)}</a>`
     : esc(card.name);
+  const info = lines.filter(Boolean).join(' · ');
   return `<tr>
-    <td style="padding:14px 12px 14px 0;border-top:1px solid ${C.rule};vertical-align:top">
-      <div style="font:600 15px/1.4 ${FONT};color:${C.ink}">${name}</div>
-      ${lines
-        .filter(Boolean)
-        .map((l) => `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:3px">${esc(l)}</div>`)
-        .join('')}
-      ${showLabels && card.labels.length ? `<div>${labelChips(card)}</div>` : ''}
+    <td style="padding:11px 12px 11px 0;border-top:1px solid ${C.rule};vertical-align:top">
+      <div style="font:600 15px/1.4 ${FONT};color:${C.ink}">${name}${showLabels && card.labels.length ? labelChips(card) : ''}</div>
+      ${info ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${esc(info)}</div>` : ''}
     </td>
-    <td align="right" style="padding:14px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap">${badge}</td>
+    <td align="right" style="padding:11px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap">${badge}</td>
   </tr>`;
 }
 
@@ -799,7 +797,7 @@ export function renderWithinBudget(stats: BoardStats[], meta: RenderMeta, maxByt
   return last;
 }
 
-/** E-posta ve panel sürümünün ortak içeriği: konu, içindekiler, bölümler ve "nasıl hazırlandı" notları */
+/** E-posta ve panel sürümünün ortak içeriği: konu, içindekiler, bölümler ve (varsa) ayar uyarıları */
 function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand: string) {
   const limits = LIMIT_LEVELS[Math.min(level, LIMIT_LEVELS.length - 1)]!;
   const d = dates(meta.timezone);
@@ -814,15 +812,8 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
   const subject = `${meta.title}: ${range} · ${t.completed} makale yayına alındı, ${t.advanced ?? 0} makale ilerledi`;
   const preheader = `${cap(when)} ${t.completed} makale yayına alındı, ${t.advanced ?? 0} makale sonraki aşamaya geçti, ${t.returned ?? 0} makale geri gönderildi. ${t.active} makale yayına hazırlanıyor.`;
   const doneNames = [...new Set(stats.flatMap((s) => s.doneListNames))];
-  const ignoredNames = [...new Set(stats.flatMap((s) => s.ignoredListNames))];
   // Eski arşiv kayıtlarında revize listesi bilgisi yoktur
   const reviseNames = [...new Set(stats.flatMap((s) => s.reviseListNames ?? []))];
-  const templates = stats.reduce((a, s) => a + s.excluded.templates, 0);
-  const separators = stats.reduce((a, s) => a + s.excluded.separators, 0);
-  const skipped = [
-    ignoredNames.length ? `${ignoredNames.join(', ')} listesi` : '',
-    [templates && `${n(templates)} şablon`, separators && `${n(separators)} bölüm başlığı kartı`].filter(Boolean).join(', '),
-  ].filter(Boolean);
 
   // İçindekiler: tek panoda bölümlere bağlantı verir
   const toc = limits.sections === 'summary'
@@ -831,24 +822,22 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
         .map((x) => (multi ? `${x.num} ${x.title}` : `<a href="#${x.id}" style="color:${C.muted};text-decoration:none">${x.num}&nbsp;${esc(x.title)}</a>`))
         .join(' &nbsp;·&nbsp; ');
 
-  const howTo = [
-    doneNames.length
-      ? `Trello panosu soldan sağa bir yayın hattı gibi okunur; son aşama: ${esc(doneNames.join(', '))}.`
-      : 'Uyarı: hiçbir liste "yayında/tamamlandı" olarak eşleşmedi; DONE_LIST_NAMES ("Yayında sayılan listeler") ortam değişkenini kontrol edin.',
-    reviseNames.length
-      ? `Revize listesi: ${esc(reviseNames.join(', '))}. Burada geçen süre "revizede" sayılır, sorumlunun süresine eklenmez.`
-      : 'Revize listesi bulunamadı; tüm süre sorumluya yazılır. REVISE_LIST_NAMES ("Revize listeleri") ortam değişkenini kontrol edin.',
-    'Sorumluda geçen süre, makale bir kişiye atanmışken geçen süredir; kimseye atanmamışken geçen süre sayılmaz.',
-    skipped.length ? `Rapora alınmayanlar: ${esc(skipped.join('; '))}.` : '',
-    `Süreler son ${n(first?.historyDays ?? 90)} günün Trello hareketlerinden hesaplanır; "90+ gün" gibi değerler gerçek sürenin daha uzun olabileceğini gösterir.`,
-    level > 0 ? 'E-posta boyut sınırı nedeniyle makale listeleri kısaltıldı; tamamı Trello panosunda.' : '',
+  // Yalnızca bir şey ters gittiğinde: ayarlar panoyla eşleşmezse rapor sessizce yanıltmasın
+  const warnings = [
+    doneNames.length ? '' : 'Uyarı: hiçbir liste "yayında/tamamlandı" olarak eşleşmedi; DONE_LIST_NAMES ("Yayında sayılan listeler") ortam değişkenini kontrol edin.',
+    reviseNames.length ? '' : 'Uyarı: revize listesi bulunamadı; tüm süre sorumluya yazılıyor. REVISE_LIST_NAMES ("Revize listeleri") ortam değişkenini kontrol edin.',
   ].filter(Boolean);
+  const warningBox = warnings.length
+    ? `<div style="margin-top:28px;padding:14px 16px;border-radius:12px;background:${C.amberSoft};font:400 13px/1.55 ${FONT};color:${C.amber}">${warnings.map((w) => `<div>${w}</div>`).join('')}</div>`
+    : '';
 
   const body = `${table(summarySection(stats, t, meta.previous ?? null, days, when, brand))}
-      ${stats.map((s) => boardSection(s, brand, d, multi, limits, when)).join('')}`;
-  const footer = `<div style="font:700 14px/1.4 ${FONT};color:${C.muted};padding-bottom:6px">Bu rapor nasıl hazırlandı?</div>
-      ${howTo.map((h) => `<div style="padding:2px 0 2px 12px;text-indent:-12px">•&nbsp;${h}</div>`).join('')}
-      <div style="padding-top:8px">${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu · Dönem: ${esc(range)} (${n(first?.period.days ?? 0)} gün).</div>`;
+      ${stats.map((s) => boardSection(s, brand, d, multi, limits, when)).join('')}
+      ${warningBox}`;
+  // E-postanın en altındaki tek satır: ne zaman oluşturulduğu (ve listeler kısaltıldıysa nedeni)
+  const footer = `${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu.${
+    level > 0 ? ' E-posta boyut sınırı nedeniyle makale listeleri kısaltıldı; tamamı Trello panosunda.' : ''
+  }`;
 
   return { t, when, range, boards, subject, preheader, toc, body, footer };
 }
@@ -921,9 +910,6 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
   <div style="font:600 12px/1.4 ${FONT};letter-spacing:.06em;text-transform:uppercase;color:${C.muted}">${esc(p.range)} · ${esc(p.boards)}</div>
   ${p.toc ? `<div style="margin-top:10px;padding:12px 16px;border-radius:12px;background:${C.slateSoft};font:400 13px/1.7 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</div>` : ''}
   ${p.body}
-  <div style="margin-top:40px;padding-top:20px;border-top:1px solid ${C.rule};font:400 13px/1.6 ${FONT};color:${C.faint}">
-    ${p.footer}
-  </div>
 </div>`;
     // Kart ve pano bağlantıları paneli terk etmesin: yeni sekmede açılır (içindekiler bağlantıları sayfa içidir)
     return minifyHtml(html).replace(/<a href="http/g, '<a target="_blank" rel="noopener noreferrer" href="http');

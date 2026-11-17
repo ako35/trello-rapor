@@ -68,7 +68,7 @@ describe('HTML rapor', () => {
       assert.ok(html.slice(at, at + 400).includes(`>${title}</div>`), `${i + 1}. bölüm: ${title}`);
       last = at;
     });
-    for (const part of ['Uzun süredir bekleyenler (12)', 'Geri gönderilenler (3)', 'Öne çıkanlar', 'Bu rapor nasıl hazırlandı?']) assert.ok(html.includes(part), part);
+    for (const part of ['Uzun süredir bekleyenler (12)', 'Geri gönderilenler (3)', 'Öne çıkanlar']) assert.ok(html.includes(part), part);
     assert.match(html, /✓ Makale Canlı Yayında/);
     assert.match(html, /bu hafta 4 makale eklendi · 1 makale yayından geri çekildi/);
     assert.match(html, /En çok makale <strong[^>]*>Makaleye Başlananlar<\/strong> aşamasında: 8 makale\./);
@@ -76,7 +76,9 @@ describe('HTML rapor', () => {
     assert.match(html, /genelde 20 gündür burada<\/span> &nbsp;·&nbsp; <span[^>]*><span[^>]*>4 makale 14\+ gündür bekliyor/);
     assert.match(html, /Makale İç Onay → Makale Revize/);
     assert.match(html, /90\+ gün/);
-    assert.match(html, /Rapora alınmayanlar: Onaylanmış Seriler listesi; 1 şablon, 2 bölüm başlığı kartı\./);
+    // "Bu rapor nasıl hazırlandı?" bölümü yok; e-postanın altında yalnızca oluşturulma satırı
+    assert.ok(!html.includes('Bu rapor nasıl hazırlandı') && !html.includes('Rapora alınmayanlar'));
+    assert.match(html, /tarihinde Trello verilerinden otomatik oluşturuldu\.\s*</);
     for (const jargon of ['ortanca', 'bu dönem +', 'Hatta ']) assert.ok(!html.includes(jargon), `teknik ifade kalmamalı: ${jargon}`);
     assert.ok(!html.includes('Teslim tarihi geçenler') && !html.includes('Yaklaşan teslimler'));
     assert.ok(!html.includes('ONAYLANMIŞ') && !html.includes('ŞABLON'), 'katalog ve şablon kartları listelenmez');
@@ -145,17 +147,19 @@ describe('HTML rapor', () => {
 
   it('makale başına sorumluda ve revizede geçen süreyi gösterir', () => {
     const r = renderReport(demoStats(), meta);
-    // Yayına alınanlar: kişiler bir satırda, süreler altında
-    assert.match(r.html, /Mehmet Kaya, Can Öztürk<\/div><div[^>]*>sorumluda 59 gün · revizede 8 gün \(2 kez\)<\/div>/);
+    // Yayına alınanlar: kişiler ve süreler tek bilgi satırında, seri etiketi adın yanında
+    assert.match(r.html, /Mehmet Kaya, Can Öztürk · sorumluda 59 gün · revizede 8 gün \(2 kez\)<\/div>/);
+    assert.match(r.html, />Fıkıh 12<span[^>]*>Fıkıh<\/span><\/div>/);
     assert.match(r.html, /Ortalama süre: sorumluda 37 gün, revizede 2 gün · revizeye giren: 1 \/ 4 makale/);
     assert.ok(!r.html.includes('atanmadan'), 'atanmadan geçen süre gösterilmez');
-    // Makale süreleri: sorumlu süresi rozette, altında aşama ve kişiler, sonra revize; ilk 15 makale gösterilir
-    assert.match(r.html, /Makale Revize · Zeynep Demir, Can Öztürk<\/div><div[^>]*>revizede 16 gün \(1 kez\)<\/div>/);
+    // Makale süreleri: sorumlu süresi rozette, altında aşama ve kişiler; ilk 8 makale gösterilir, kalanı bağlantıyla
+    assert.match(r.html, /Uzman Onayı · Mehmet Kaya<\/div>/);
     assert.match(r.html, />90\+ gün<\/span>/);
-    assert.match(r.html, /\+ 6 makale daha/);
-    assert.match(r.html, /Revize listesi: Makale Revize\. Burada geçen süre "revizede" sayılır/);
+    assert.match(r.html, /\+ 13 makale daha/);
+    assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
     assert.match(r.text, /6\. MAKALE SÜRELERİ/);
-    assert.match(r.text, /- Siyer 10 - Nadr bin Haris — Makale Revize · sorumluda 30 gün · revizede 16 gün \(1 kez\) \(Zeynep Demir, Can Öztürk\)/);
+    assert.match(r.text, /- Fıkıh 4 — Uzman Onayı · sorumluda 45 gün \(Ayşe Yılmaz, Can Öztürk\)/);
+    assert.match(r.text, /- \+ 13 makale daha/);
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {

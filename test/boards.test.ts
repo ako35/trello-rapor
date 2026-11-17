@@ -240,7 +240,7 @@ describe('üretim hattı', () => {
     assert.equal(s.stages[0]!.medianAtLeast, true);
   });
 
-  it('şablon ve bölüm başlığı kartları sayılmaz, raporun altında belirtilir', () => {
+  it('şablon ve bölüm başlığı kartları sayılmaz', () => {
     const s = analyze(
       board({
         lists,
@@ -250,6 +250,6 @@ describe('üretim hattı', () => {
     );
     assert.equal(s.totals.active, 1);
     assert.deepEqual(s.excluded, { templates: 1, separators: 1 });
-    assert.match(renderReport([s], META).html, /Rapora alınmayanlar: .*1 şablon, 1 bölüm başlığı kartı\./);
+    assert.ok(!renderReport([s], META).html.includes('Bu rapor nasıl hazırlandı'), 'açıklama bölümü yok');
   });
 });
