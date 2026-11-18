@@ -26,7 +26,7 @@
     "test": "node --liftoff-only --wasm-lazy-compilation --import tsx --test --test-concurrency=1 \"test/**/*.test.ts\""
   },
   "dependencies": {
-    "next": "^16.4.3",
+    "next": "^16.4.6",
     "node-cron": "^4.6.0",
     "pg": "^8.23.1",
     "react": "^19.3.1",
