@@ -49,4 +49,16 @@ CREATE TABLE IF NOT EXISTS job_locks (
   name          VARCHAR(60)    PRIMARY KEY,
   locked_until  TIMESTAMPTZ    NOT NULL
 );
+
+-- Panelin Genel bakış sayfasında gösterilen raporun son hâli (anahtar: 'genel').
+-- Sayfa bunu hemen gösterir, arka planda yenisini hazırlar; yenisi hazır olunca bunun yerine geçer.
+--   error        : son yenilemenin hatası (başarılı yenilemede temizlenir; önceki rapor korunur)
+--   attempted_at : son yenileme denemesi (başarılı ya da başarısız)
+CREATE TABLE IF NOT EXISTS panel_reports (
+  key           VARCHAR(40)    PRIMARY KEY,
+  html          TEXT,
+  generated_at  TIMESTAMPTZ,
+  error         TEXT,
+  attempted_at  TIMESTAMPTZ    NOT NULL DEFAULT now()
+);
 `;

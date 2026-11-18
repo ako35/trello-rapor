@@ -20,6 +20,13 @@ export type SettingsState = {
   version: number;
 };
 
+/** Genel bakış raporunun durumu: sayfa yenisi hazırlanırken bunu sorar (rapor HTML'i gönderilmez) */
+export async function panelReportStatusAction(): Promise<{ generatedAt: string | null; attemptedAt: string | null; error: string | null }> {
+  const p = await panel();
+  const r = p.ok && p.repo ? await p.repo.getPanelReport(false) : null;
+  return { generatedAt: r?.generatedAt ?? null, attemptedAt: r?.attemptedAt ?? null, error: r?.error ?? null };
+}
+
 /** Rapor ayarlarını kaydeder (Rapor ayarları sayfası). */
 export async function saveSettingsAction(prev: SettingsState, form: FormData): Promise<SettingsState> {
   const version = prev.version + 1;

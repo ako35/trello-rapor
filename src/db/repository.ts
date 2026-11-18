@@ -4,6 +4,15 @@ import type { Db } from './client.ts';
 
 export type RunStatus = 'running' | 'sent' | 'failed';
 
+/** Genel bakışta gösterilen raporun son hâli; html yoksa henüz hiç başarıyla hazırlanmamıştır */
+export interface PanelReport {
+  html: string | null;
+  generatedAt: string | null;
+  /** Son yenileme başarısız olduysa nedeni (önceki rapor korunur) */
+  error: string | null;
+  attemptedAt: string;
+}
+
 export interface RunSummary {
   id: number;
   periodKey: string;
@@ -216,6 +225,34 @@ export class Repository {
   async getSettings(): Promise<Partial<ReportSettings> | null> {
     const { rows } = await this.db.query<{ value: unknown }>("SELECT value FROM settings WHERE key = 'report'");
     return rows[0] ? jsonValue<Partial<ReportSettings>>(rows[0].value) : null;
+  }
+
+  /** Genel bakış raporu. withHtml false ise yalnızca zaman ve hata bilgisi okunur (sayfanın yenisini beklerken sorduğu durum). */
+  async getPanelReport(withHtml = true): Promise<PanelReport | null> {
+    const { rows } = await this.db.query<{ html: string | null; generated_at: unknown; error: string | null; attempted_at: unknown }>(
+      `SELECT ${withHtml ? 'html' : 'NULL::text AS html'}, generated_at, error, attempted_at FROM panel_reports WHERE key = 'genel'`,
+    );
+    const r = rows[0];
+    if (!r) return null;
+    return { html: r.html, generatedAt: r.generated_at == null ? null : iso(r.generated_at), error: r.error, attemptedAt: iso(r.attempted_at) };
+  }
+
+  /** Yeni raporu kaydeder: önceki raporun yerine geçer, hata temizlenir. */
+  async savePanelReport(html: string, at: Date): Promise<void> {
+    await this.db.query(
+      `INSERT INTO panel_reports (key, html, generated_at, error, attempted_at) VALUES ('genel', $1, $2, NULL, $2)
+       ON CONFLICT (key) DO UPDATE SET html = EXCLUDED.html, generated_at = EXCLUDED.generated_at, error = NULL, attempted_at = EXCLUDED.attempted_at`,
+      [html, at.toISOString()],
+    );
+  }
+
+  /** Başarısız yenilemeyi kaydeder; önceki rapor (varsa) olduğu gibi kalır. */
+  async failPanelReport(error: string, at: Date): Promise<void> {
+    await this.db.query(
+      `INSERT INTO panel_reports (key, error, attempted_at) VALUES ('genel', $1, $2)
+       ON CONFLICT (key) DO UPDATE SET error = EXCLUDED.error, attempted_at = EXCLUDED.attempted_at`,
+      [error.slice(0, 1000), at.toISOString()],
+    );
   }
 
   async saveSettings(s: ReportSettings): Promise<void> {
