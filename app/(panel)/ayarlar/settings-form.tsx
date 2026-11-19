@@ -108,7 +108,7 @@ export function SettingsForm({
 
   return (
     <form key={state.version} action={action} className="flex flex-col gap-4">
-      {state.saved ? <Notice tone="good">Ayarlar kaydedildi.</Notice> : null}
+      {state.saved ? <Notice tone="good">Ayarlar kaydedildi. Genel bakış raporu açıldığında yeni ayarlarla yeniden hazırlanır (yaklaşık yarım dakika).</Notice> : null}
       {state.error ? <Notice tone="bad">{state.error}</Notice> : null}
       {Object.keys(errors).length ? <Notice tone="bad">Bazı alanlar hatalı; aşağıda işaretlendi.</Notice> : null}
 

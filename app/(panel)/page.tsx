@@ -25,10 +25,11 @@ export default async function OverviewPage() {
 
   // Veritabanı yoksa rapor saklanamaz: her açılışta Trello'dan hazırlanır
   let cached: PanelReport | null = null;
+  let settingsChangedAt: string | null = null;
   let readable = !!repo;
   if (repo) {
     try {
-      cached = await repo.getPanelReport();
+      [cached, settingsChangedAt] = await Promise.all([repo.getPanelReport(), repo.getSettingsChangedAt()]);
     } catch {
       readable = false;
     }
@@ -44,7 +45,8 @@ export default async function OverviewPage() {
     );
   }
 
-  const refreshing = needsRefresh(cached, new Date());
+  // Ayarlar (örn. yazar seçimi) rapordan sonra kaydedildiyse beklemeden yenilenir
+  const refreshing = needsRefresh(cached, new Date(), settingsChangedAt);
   // Yanıt gönderildikten sonra çalışır: sayfa önceki raporla hemen açılır
   if (refreshing) after(() => refreshPanelReport({ config, repo }));
 

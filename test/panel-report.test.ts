@@ -47,6 +47,23 @@ describe('Genel bakış raporu (önceki rapor korunur, yenisi hazır olunca yeri
     assert.equal(needsRefresh(at(PANEL_REFRESH_AFTER_MS), NOW), true);
   });
 
+  it('ayarlar son denemeden sonra kaydedildiyse beklemeden yenilenir; değişiklikten sonraki deneme yeterlidir', () => {
+    const at = (msAgo: number) => ({ html: '<div/>', attemptedAt: new Date(NOW.getTime() - msAgo).toISOString() });
+    const changed = new Date(NOW.getTime() - 30_000).toISOString();
+    assert.equal(needsRefresh(at(MIN), NOW, changed), true, 'rapor ayar değişikliğinden önce hazırlanmış');
+    assert.equal(needsRefresh(at(10_000), NOW, changed), false, 'değişiklikten sonra denendi');
+    assert.equal(needsRefresh(at(MIN), NOW, null), false, 'ayar hiç kaydedilmemiş');
+  });
+
+  it('ayarların kaydedildiği anı verir', async () => {
+    await db.exec("DELETE FROM settings WHERE key = 'report'");
+    assert.equal(await repo.getSettingsChangedAt(), null);
+    const before = Date.now();
+    await repo.saveSettings({ enabled: true, recipients: ['a@b.com'], frequency: 'weekly', weekday: 1, monthDay: 1 });
+    const at = await repo.getSettingsChangedAt();
+    assert.ok(at && Date.parse(at) >= before - 5_000);
+  });
+
   it('yenileme raporu Trello verisinden hazırlayıp kaydeder; aynı anda ikinci yenileme beklemez', async () => {
     const result = await refreshPanelReport({ config: sendConfig(), repo, now: () => NOW, client: fakeTrello(() => NOW) });
     assert.equal(result, 'refreshed');

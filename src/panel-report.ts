@@ -16,10 +16,16 @@ export const PANEL_REFRESH_AFTER_MS = 5 * 60_000;
 const LOCK_NAME = 'panel-report';
 const LOCK_SECONDS = 180;
 
-/** Rapor hiç yoksa ya da son deneme PANEL_REFRESH_AFTER_MS'ten eskiyse yenilenmeli */
-export function needsRefresh(report: Pick<PanelReport, 'attemptedAt' | 'html'> | null, now: Date): boolean {
+/**
+ * Rapor hiç yoksa, ayarlar (yazarlar, hedefler, takvim) son denemeden sonra kaydedildiyse ya da son deneme
+ * PANEL_REFRESH_AFTER_MS'ten eskiyse yenilenmeli. Deneme zamanı Trello okumasının başladığı andır: ayarlar
+ * yenileme sürerken kaydedilirse o yenileme eski ayarlarla hazırlandığı için bir kez daha yenilenir.
+ */
+export function needsRefresh(report: Pick<PanelReport, 'attemptedAt' | 'html'> | null, now: Date, settingsChangedAt?: string | null): boolean {
   if (!report) return true;
-  return now.getTime() - Date.parse(report.attemptedAt) >= PANEL_REFRESH_AFTER_MS;
+  const attempted = Date.parse(report.attemptedAt);
+  if (settingsChangedAt && attempted < Date.parse(settingsChangedAt)) return true;
+  return now.getTime() - attempted >= PANEL_REFRESH_AFTER_MS;
 }
 
 export type RefreshResult = 'refreshed' | 'busy' | 'failed';
@@ -31,13 +37,15 @@ export type RefreshResult = 'refreshed' | 'busy' | 'failed';
 export async function refreshPanelReport(o: { config: Config; repo: Repository; now?: () => Date; client?: TrelloClient }): Promise<RefreshResult> {
   const now = o.now ?? (() => new Date());
   if (!(await o.repo.tryAcquireLock(LOCK_NAME, LOCK_SECONDS))) return 'busy';
+  // Rapor, okumanın başladığı anla kaydedilir (needsRefresh: sürerken kaydedilen ayarlar kaçmasın)
+  const started = now();
   try {
-    const r = await runReport({ config: o.config, repo: o.repo, writeFiles: false, panel: true, now: now(), client: o.client });
-    await o.repo.savePanelReport(r.panelHtml ?? '', now());
+    const r = await runReport({ config: o.config, repo: o.repo, writeFiles: false, panel: true, now: started, client: o.client });
+    await o.repo.savePanelReport(r.panelHtml ?? '', started);
     return 'refreshed';
   } catch (err) {
     log.error('Genel bakış raporu yenilenemedi', err);
-    await o.repo.failPanelReport(err instanceof Error ? err.message : String(err), now()).catch(() => {});
+    await o.repo.failPanelReport(err instanceof Error ? err.message : String(err), started).catch(() => {});
     return 'failed';
   } finally {
     await o.repo.releaseLock(LOCK_NAME).catch(() => {});

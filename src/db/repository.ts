@@ -227,6 +227,12 @@ export class Repository {
     return rows[0] ? jsonValue<Partial<ReportSettings>>(rows[0].value) : null;
   }
 
+  /** Ayarların panelden en son kaydedildiği an; hiç kaydedilmediyse null */
+  async getSettingsChangedAt(): Promise<string | null> {
+    const { rows } = await this.db.query<{ updated_at: unknown }>("SELECT updated_at FROM settings WHERE key = 'report'");
+    return rows[0] ? iso(rows[0].updated_at) : null;
+  }
+
   /** Genel bakış raporu. withHtml false ise yalnızca zaman ve hata bilgisi okunur (sayfanın yenisini beklerken sorduğu durum). */
   async getPanelReport(withHtml = true): Promise<PanelReport | null> {
     const { rows } = await this.db.query<{ html: string | null; generated_at: unknown; error: string | null; attempted_at: unknown }>(
