@@ -42,11 +42,11 @@ Panelde **Rapor ayarları → Yazar hedefleri** bölümünden panodaki her kişi
 
 | Kural | Açıklama |
 |---|---|
-| Biten makale | Makalenin **yazım ya da transkript listesinden** onay aşamalarına (yazım listesinden sonraki ilk onay listesi, örn. *Makale İç Onay*, ve sonrası) **ilk kez** girişi. Onaya ilk kez revize listesinden giren makale (düzeltilmeyi bekleyen eski makale) sayılmaz; revizeden yeniden teslim de sayılmaz. |
+| Biten makale | Makalenin **yazım ya da transkript listesinden** revize listesine (*Makale Revize*) ya da onay aşamalarına (yazım listesinden sonraki ilk onay listesi, örn. *Makale İç Onay*, ve sonrası) **ilk kez** girişi. **Revizeye gitmek görevin tamamlandığı anlamına gelir**: hedefi 3 olan yazarın 3 makalesi de revizeye gittiyse hedef tutmuş olur. Zaten revizede ya da onayda olan makalenin ilerlemesi (örn. revizeden onaya geçiş) ve geri gönderildikten sonra yeniden teslim ikinci kez sayılmaz. |
 | Kime sayılır | Taşıma anında karta atanmış kişiye (sonradan el değiştirse de). Hedefi olmayan kişiler (örn. kontrol hesapları) puanlanmaz. |
 | Hedef ve dönem | Hedef haftalıktır. Puan, rapor sıklığından bağımsız olarak **her zaman rapor anından geriye son 7 güne** bakar (aylık raporda da hedef çarpılmaz). Raporda bu 7 günün tarih aralığı yazar. |
 | Puan | Hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla 150. |
-| Ceza | Son 7 günde onaydan revize ya da yazım listesine geri gönderilen her makale için −5 (makale başına bir kez). Puan sıfırın altına inmez. |
+| Ceza | Son 7 günde teslimden sonra (revizeden ya da onaydan) **yazım listesine** geri gönderilen her makale için −5 (makale başına bir kez). Onaydan revizeye gitmek ceza değildir. Puan sıfırın altına inmez. |
 
 Puanlar raporla birlikte Neon arşivine (`board_stats.stats`) yazılır.
 

@@ -130,7 +130,7 @@ export function SettingsForm({
 
       <Card
         title="Yazar hedefleri"
-        description={`Haftalık hedef: kişinin bir haftada onaya teslim etmesi beklenen makale sayısı. Boş bırakılan kişi puanlanmaz. Puan: hedefin tamamı 100, fazlası en fazla ${rules.scoreCap}; onaydan geri gönderilen her makale −${rules.returnPenalty}.`}
+        description={`Haftalık hedef: kişinin bir haftada bitirmesi beklenen makale sayısı; makalenin revizeye ya da onaya gitmesi bitmiş sayılır. Boş bırakılan kişi puanlanmaz. Puan: hedefin tamamı 100, fazlası en fazla ${rules.scoreCap}; teslimden sonra yazım listesine geri gönderilen her makale −${rules.returnPenalty}.`}
       >
         {membersError ? (
           <Notice tone="warn" title="Kişiler Trello'dan alınamadı">

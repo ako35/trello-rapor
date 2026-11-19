@@ -4,12 +4,13 @@ import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analy
 /**
  * Yazar hedefleri ve puanlama.
  *
- * - Biten makale: makalenin onay aşamalarına (yazım aşamasından sonraki ilk onay listesi ve sonrası, yayın dahil)
- *   İLK kez girişi, yazım ya da transkript aşamasından gelerek. Onaya ilk kez revize listesinden giren makale
- *   (düzeltilmeyi bekleyen eski makale) sayılmaz; revize sonrası yeniden teslim de sayılmaz. Makale, o anda karta
- *   atanmış kişilere sayılır.
- * - Geri gönderilen: onay aşamalarından revize ya da yazım listesine geri taşınan makale (son 7 günde makale başına
- *   bir kez), o anda karta atanmış kişilere sayılır.
+ * - Teslim alanı: revize listeleri ve onay aşamaları (yazım aşamasından sonraki ilk onay listesi ve sonrası, yayın
+ *   dahil). Makalenin revizeye gitmesi de yazarın görevini tamamladığı anlamına gelir.
+ * - Biten makale: makalenin teslim alanına İLK kez girişi, yazım ya da transkript aşamasından gelerek. Okunan
+ *   geçmişte teslim alanında zaten görünen makale (revizede bekleyen eski makale, revizeden onaya geçiş, geri
+ *   gönderildikten sonra yeniden teslim) sayılmaz. Makale, o anda karta atanmış kişilere sayılır.
+ * - Geri gönderilen: teslim alanından yazım listesine geri taşınan makale (son 7 günde makale başına bir kez), o anda
+ *   karta atanmış kişilere sayılır. Onaydan revizeye gitmek geri gönderme sayılmaz.
  * - Hedef haftalıktır ve puan rapor sıklığından bağımsız olarak HER ZAMAN rapor anından geriye son 7 güne
  *   (SCORE_WINDOW_DAYS) bakar; aylık raporda da hedef çarpılmaz.
  * - Puan: hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla SCORE_CAP; her geri gönderilen makale için
@@ -40,9 +41,9 @@ export interface WriterScore {
   weeklyTarget: number;
   /** Haftalık hedef (son 7 günün hedefi) */
   target: number;
-  /** Son 7 günde biten (onaya ilk kez teslim edilen) makale */
+  /** Son 7 günde biten (revizeye ya da onaya ilk kez teslim edilen) makale */
   delivered: number;
-  /** Son 7 günde onaydan geri gönderilen makale */
+  /** Son 7 günde teslimden sonra yazım listesine geri gönderilen makale */
   returned: number;
   /** delivered / target (yüzde, sınırsız) */
   ratioPct: number;
@@ -58,6 +59,8 @@ export interface WriterScores {
   windowEnd: string;
   /** Teslimin sayıldığı ilk onay aşaması; panoda yazım aşaması bulunamazsa null */
   approvalStage: string | null;
+  /** Teslim sayılan revize listeleri (örn. "Makale Revize"); eski arşiv kayıtlarında yoktur */
+  reviseStages?: string[];
   /** Puanı yüksekten düşüğe */
   writers: WriterScore[];
   /** Hedefi verilmiş ama panoda bulunamayan kişiler (yanlış ad ya da panodan ayrılmış) */
@@ -101,6 +104,7 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
     windowStart: new Date(start).toISOString(),
     windowEnd: new Date(now).toISOString(),
     approvalStage: null,
+    reviseStages: [],
     writers: [],
     unknownTargets: unknown,
     scoreCap: SCORE_CAP,
@@ -144,6 +148,9 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
     if (lastDone && p > lastDone.pos) return false;
     return kindOfRef(ref) !== 'off';
   };
+  /** Teslim alanı: revize listeleri ve onay aşamaları */
+  const inZone = (ref: { id: string; name?: string } | undefined): boolean => !!ref && (kindOfRef(ref) === 'revise' || isApproval(ref));
+  const reviseStages = open.filter((l) => kindOf(l.name) === 'revise').map((l) => l.name);
 
   const cardById = new Map(snap.cards.map((c) => [c.id, c]));
   const byCard = new Map<string, TrelloAction[]>();
@@ -198,17 +205,18 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
     if (card && (card.isTemplate || isSeparator(card))) continue;
     const moves = acts.filter(isMove);
 
-    // Biten: onay aşamalarına ilk giriş (okunan geçmişte); revize listesinden gelen ilk giriş sayılmaz
-    const first = moves.find((a) => !isApproval(a.data.listBefore) && isApproval(a.data.listAfter));
-    if (first && inPeriod(first.date) && kindOfRef(first.data.listBefore) !== 'revise') {
+    // Biten: teslim alanına (revize ya da onay) ilk giriş. Okunan geçmişte teslim alanına dokunan ilk hareket bir
+    // giriş değilse (makale zaten revizede/onaydaydı) yeniden teslim sayılır ve puana yazılmaz.
+    const first = moves.find((a) => inZone(a.data.listBefore) || inZone(a.data.listAfter));
+    if (first && !inZone(first.data.listBefore) && inPeriod(first.date)) {
       for (const id of assigneesAt(cardId, card, time(first.date))) {
         const s = scores.get(id);
         if (s) s.deliveredCards.push(refOf(cardId, card, first));
       }
     }
 
-    // Geri gönderilen: onaydan revize ya da yazım listesine (son 7 günde makale başına bir kez)
-    const back = moves.find((a) => inPeriod(a.date) && isApproval(a.data.listBefore) && ['revise', 'writer'].includes(kindOfRef(a.data.listAfter)));
+    // Geri gönderilen: teslim alanından yazım listesine (son 7 günde makale başına bir kez); revizeye gitmek ceza değil
+    const back = moves.find((a) => inPeriod(a.date) && inZone(a.data.listBefore) && kindOfRef(a.data.listAfter) === 'writer');
     if (back) {
       for (const id of assigneesAt(cardId, card, time(back.date))) {
         const s = scores.get(id);
@@ -217,7 +225,7 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
     }
   }
 
-  return finish({ ...empty, approvalStage: approval.name }, scores);
+  return finish({ ...empty, approvalStage: approval.name, reviseStages }, scores);
 }
 
 function finish(base: WriterScores, scores: Map<string, WriterScore>): WriterScores {

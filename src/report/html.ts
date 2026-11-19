@@ -556,9 +556,10 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
       .join('');
     if (detail) rows.push(`<tr><td style="padding:14px 0 0;font:400 13px/1.55 ${FONT};color:${C.muted}">${detail}</td></tr>`);
   }
+  const stages = [...(w.reviseStages ?? []), w.approvalStage ?? 'onay'].map((x) => `"${esc(x)}"`).join(' ya da ');
   rows.push(
     noteLine(
-      `Biten: makalenin son 7 günde yazım ya da transkript aşamasından "${esc(w.approvalStage ?? 'onay')}" aşamasına ilk kez geçmesi; o anda karta atanmış kişiye sayılır. Revize listesinden gelenler ve yeniden teslimler sayılmaz. Hedef haftalıktır; rapor aylık gönderilse de puan son 7 güne bakar. Puan: hedefin tamamı 100, fazlası en fazla ${n(w.scoreCap)}; onaydan geri gönderilen her makale −${n(w.returnPenalty)}.`,
+      `Biten: makalenin son 7 günde yazım ya da transkript aşamasından ${stages} aşamasına ilk kez geçmesi (revizeye gitmesi de görevin tamamlandığı anlamına gelir); o anda karta atanmış kişiye sayılır, yeniden teslimler sayılmaz. Hedef haftalıktır; rapor aylık gönderilse de puan son 7 güne bakar. Puan: hedefin tamamı 100, fazlası en fazla ${n(w.scoreCap)}; teslimden sonra yazım listesine geri gönderilen her makale −${n(w.returnPenalty)}.`,
     ),
   );
   if (w.unknownTargets.length) {
@@ -850,7 +851,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       for (const x of s.writers.writers) {
         lines.push(`- ${x.name}: ${x.target} / ${x.delivered} / ${x.returned} → ${x.score} puan${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
       }
-      lines.push(`Puan: hedefin tamamı 100, fazlası en fazla ${s.writers.scoreCap}; onaydan geri gönderilen her makale -${s.writers.returnPenalty}.`);
+      lines.push(`Biten: revizeye ya da onaya ilk kez giden makale. Puan: hedefin tamamı 100, fazlası en fazla ${s.writers.scoreCap}; teslimden sonra yazım listesine geri gönderilen her makale -${s.writers.returnPenalty}.`);
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
     lines.push(

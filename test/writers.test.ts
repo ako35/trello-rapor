@@ -70,12 +70,13 @@ function board(): BoardSnapshot {
     card('c8', L.yaz!, ['m2']),
     card('c9', L.onay!, ['m1']),
     card('c10', L.onay!, ['m2']),
+    card('c12', L.rev!, ['m1']),
   ];
   // Trello hareketleri yeniden eskiye döndürür: sıra karışık verilir, hesap kendisi sıralar
   const actions = [
     move('c1', L.yaz!, L.onay!, 2), // m1 (+ Kontrol Seo) teslim
     move('c2', L.yaz!, L.onay!, 10), // dönem öncesi teslim
-    move('c2', L.onay!, L.rev!, 3), // onaydan revizeye: m1 cezası
+    move('c2', L.onay!, L.rev!, 3), // onaydan revizeye: ceza değil
     move('c2', L.rev!, L.onay!, 1), // yeniden teslim: ikinci kez sayılmaz
     move('c3', L.tr!, L.onay!, 1), // transkriptten doğrudan teslim: m2
     member('c4', 'addMemberToCard', 'm2', 5),
@@ -88,9 +89,11 @@ function board(): BoardSnapshot {
     move('c7', L.yaz!, L.onay!, 2),
     move('c8', L.yaz!, L.onay!, 20),
     move('c8', L.onay!, L.yaz!, 2), // onaydan yazara geri: m2 cezası
-    move('c9', L.rev!, L.onay!, 1), // revizede bekleyen eski makale onaya ilk kez geçti: sayılmaz
-    move('c10', L.yaz!, L.rev!, 4), // yazımdan revizeye, sonra onaya: ilk giriş revizeden, sayılmaz
+    move('c9', L.rev!, L.onay!, 1), // revizede bekleyen eski makale onaya geçti: zaten teslim edilmiş, sayılmaz
+    move('c10', L.yaz!, L.rev!, 4), // yazımdan revizeye: teslim (m2); sonra onaya geçmesi ikinci kez sayılmaz
     move('c10', L.rev!, L.onay!, 2),
+    move('c12', L.rev!, L.yaz!, 2), // revizeden yazara geri: m1 cezası (ilk teslimi okunan geçmişten önce)
+    move('c12', L.yaz!, L.rev!, 1), // yeniden teslim: sayılmaz
   ].reverse();
   return { board: { id: 'b', name: 'Pano', url: '' }, lists: Object.values(L), labels: [], members: MEMBERS, cards, actions, fetchedAt: NOW.toISOString() };
 }
@@ -108,22 +111,39 @@ describe('yazar hedefleri ve puan', () => {
     assert.deepEqual(r.unknownTargets, ['Olmayan Kişi']);
   });
 
-  it('onaya ilk girişi teslim sayar; revizeden yeniden teslim, şablon ve yayın sonrası liste sayılmaz', () => {
+  it('onaya ilk girişi teslim sayar; yeniden teslim, şablon ve yayın sonrası liste sayılmaz', () => {
     assert.deepEqual(by['Onur Yılmaz']!.deliveredCards.map((c) => c.id), ['c1']);
   });
 
-  it('onaya ilk kez revize listesinden giren makaleyi saymaz', () => {
+  it('revizeye ilk gidişi de teslim sayar; revizeden onaya geçişi ikinci kez saymaz', () => {
+    const c10 = by['Eren Aksu']!.deliveredCards.filter((c) => c.id === 'c10');
+    assert.equal(c10.length, 1);
+    assert.equal(c10[0]!.at, ago(4), 'yazımdan revizeye geçtiği an sayılır');
+    assert.equal(r.reviseStages?.[0], 'Makale Revize');
+  });
+
+  it('zaten revizede olan makalenin ilerlemesini ve geri gönderildikten sonraki yeniden teslimi saymaz', () => {
     const ids = r.writers.flatMap((w) => w.deliveredCards.map((c) => c.id));
-    assert.ok(!ids.includes('c9'), 'revizede bekleyen eski makale');
-    assert.ok(!ids.includes('c10'), 'yazımdan revizeye, oradan onaya geçen makale');
+    assert.ok(!ids.includes('c9'), 'revizede bekleyen eski makale onaya geçti');
+    assert.ok(!ids.includes('c12'), 'revizeden yazara dönüp yeniden revizeye giden makale');
+  });
+
+  it('hedef 3, üç makale de revizeye gittiyse hedef tutar ve tam puan alır', () => {
+    const snap = { ...board(), members: [...MEMBERS, { id: 'm4', fullName: 'Yeni Yazar', username: 'yeniyazar' }] };
+    for (const id of ['r1', 'r2', 'r3']) {
+      snap.cards.push(card(id, L.rev!, ['m4']));
+      snap.actions.push(move(id, L.yaz!, L.rev!, 2));
+    }
+    const yeni = scoreWriters(snap, OPTS, { 'Yeni Yazar': 3 }).writers[0]!;
+    assert.deepEqual([yeni.delivered, yeni.returned, yeni.ratioPct, yeni.score, yeni.met], [3, 0, 100, 100, true]);
   });
 
   it('makaleyi teslim anında atanmış kişiye sayar (sonradan el değiştirse de); arşivlenmiş kartı da sayar', () => {
-    assert.deepEqual(by['Eren Aksu']!.deliveredCards.map((c) => c.id).sort(), ['c3', 'c4', 'c7']);
+    assert.deepEqual(by['Eren Aksu']!.deliveredCards.map((c) => c.id).sort(), ['c10', 'c3', 'c4', 'c7']);
   });
 
-  it('onaydan revizeye ya da yazara geri gönderileni cezalandırır', () => {
-    assert.deepEqual(by['Onur Yılmaz']!.returnedCards.map((c) => c.id), ['c2']);
+  it('teslimden sonra yazım listesine geri gönderileni cezalandırır; onaydan revizeye gitmek ceza değil', () => {
+    assert.deepEqual(by['Onur Yılmaz']!.returnedCards.map((c) => c.id), ['c12']);
     assert.deepEqual(by['Eren Aksu']!.returnedCards.map((c) => c.id), ['c8']);
   });
 
@@ -131,7 +151,7 @@ describe('yazar hedefleri ve puan', () => {
     const onur = by['Onur Yılmaz']!;
     assert.deepEqual([onur.target, onur.delivered, onur.returned, onur.ratioPct, onur.score, onur.met], [2, 1, 1, 50, 50 - RETURN_PENALTY, false]);
     const eren = by['Eren Aksu']!;
-    assert.deepEqual([eren.target, eren.delivered, eren.returned, eren.ratioPct, eren.score, eren.met], [2, 3, 1, 150, SCORE_CAP - RETURN_PENALTY, true]);
+    assert.deepEqual([eren.target, eren.delivered, eren.returned, eren.ratioPct, eren.score, eren.met], [2, 4, 1, 200, SCORE_CAP - RETURN_PENALTY, true]);
   });
 
   it('rapor sıklığından bağımsız olarak her zaman son 7 güne bakar; hedef haftalık kalır', () => {
