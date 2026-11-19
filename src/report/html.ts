@@ -6,8 +6,8 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type Ca
  * çizilen çubuk grafikler kullanılır. Görsel dosya üretmeye gerek kalmaz.
  *
  * Rapor bir makale üretim hattını numaralı bölümlerle, sade bir dille anlatır:
- *   1 Özet · 2 Yayına alınanlar · 3 Makaleler nerede? · 4 Dikkat gerekenler · 5 Kişiler ·
- *   6 Makale süreleri · 7 Seriler
+ *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Yayına alınanlar · Makaleler nerede? ·
+ *   Dikkat gerekenler · Kişiler · Makale süreleri · Seriler — numaralar sırayla, boşluksuz verilir.
  * Her bölümün başında hangi soruyu yanıtladığı yazar; teknik terimler (ortanca, giriş/çıkış) kullanılmaz.
  */
 export interface RenderMeta {
@@ -378,17 +378,29 @@ const asText = (s: string): string => s.replace(/[«»]/g, '');
 
 // ---------- bölümler ----------
 
-/** Raporun bölümleri: içindekiler satırı, numaralar ve düz metin başlıkları buradan gelir. */
+/** Raporun bölümleri, rapordaki sırasıyla: içindekiler satırı, numaralar ve düz metin başlıkları buradan gelir. */
 const SECTIONS = {
-  summary: { num: 1, id: 'ozet', title: 'Özet' },
-  completed: { num: 2, id: 'yayinlananlar', title: 'Yayına alınanlar' },
-  stages: { num: 3, id: 'asamalar', title: 'Makaleler nerede?' },
-  attention: { num: 4, id: 'dikkat', title: 'Dikkat gerekenler' },
-  people: { num: 5, id: 'kisiler', title: 'Kişiler' },
-  durations: { num: 6, id: 'sureler', title: 'Makale süreleri' },
-  series: { num: 7, id: 'seriler', title: 'Seriler' },
+  summary: { id: 'ozet', title: 'Özet' },
+  writers: { id: 'hedefler', title: 'Yazar hedefleri' },
+  completed: { id: 'yayinlananlar', title: 'Yayına alınanlar' },
+  stages: { id: 'asamalar', title: 'Makaleler nerede?' },
+  attention: { id: 'dikkat', title: 'Dikkat gerekenler' },
+  people: { id: 'kisiler', title: 'Kişiler' },
+  durations: { id: 'sureler', title: 'Makale süreleri' },
+  series: { id: 'seriler', title: 'Seriler' },
 } as const;
 type SectionKey = keyof typeof SECTIONS;
+type SectionNums = Record<SectionKey, number>;
+
+/** Bölüm numaraları: yazar hedefleri yalnızca hedef tanımlıysa yer alır, numaralar boşluksuz sürer (yoksa 0). */
+function sectionNums(withWriters: boolean): SectionNums {
+  let k = 0;
+  const nums = {} as SectionNums;
+  for (const key of Object.keys(SECTIONS) as SectionKey[]) nums[key] = key === 'writers' && !withWriters ? 0 : ++k;
+  return nums;
+}
+
+const hasWriters = (s: BoardStats): boolean => !!s.writers && (s.writers.writers.length > 0 || s.writers.unknownTargets.length > 0);
 
 /** Ortanca bekleme karşılaştırması: "90+" değerler daha uzun sayılır */
 const waitKey = (s: StageStat): number => (s.medianDays ?? -1) + (s.medianAtLeast ? 0.5 : 0);
@@ -492,11 +504,71 @@ interface Ctx {
   d: ReturnType<typeof dates>;
   limits: ListLimits;
   when: string;
+  nums: SectionNums;
+}
+
+/** Biten / geri gönderilen makale adları: en fazla `max` tanesi, kalanı "+N" */
+function cardNames(cards: { name: string }[], max: number): string {
+  const shown = cards.slice(0, max).map((c) => esc(c.name)).join(', ');
+  return cards.length > max ? `${shown} <span style="color:${C.faint}">+${n(cards.length - max)}</span>` : shown;
+}
+
+/** Bölüm: yazar hedefleri ve puanlar (yalnızca hedef tanımlıysa) */
+function writersSection({ s, brand, limits, when, nums }: Ctx): string[] {
+  const w = s.writers;
+  if (!w || !nums.writers) return [];
+  const rows = [sectionHead(nums.writers, SECTIONS.writers.id, SECTIONS.writers.title, `${cap(when)} kim hedefini tutturdu, kaç puan aldı`, brand)];
+  if (!w.approvalStage) {
+    rows.push(emptyLine('Panoda yazım aşaması bulunamadığı için biten makaleler sayılamadı. WRITER_LIST_NAMES ("Yazım aşamaları") ayarını kontrol edin.'));
+  }
+  if (w.writers.length) {
+    const th = (t: string, align = 'right'): string =>
+      `<th class="tr-th" align="${align}" bgcolor="${C.slateSoft}" style="padding:10px ${align === 'left' ? '12px' : '10px'};background:${C.slateSoft};font:600 11px/1.3 ${FONT};letter-spacing:.04em;text-transform:uppercase;color:${C.muted}">${t}</th>`;
+    const td = (html: string, color = C.ink, weight = 700): string =>
+      `<td class="tr-td" align="right" style="padding:12px 10px;border-top:1px solid ${C.rule};font:${weight} 15px/1.3 ${FONT};color:${color};font-variant-numeric:tabular-nums;white-space:nowrap">${html}</td>`;
+    rows.push(`<tr><td style="padding-top:8px">${table(
+      `<tr>${th('Yazar', 'left')}${th('Hedef')}${th('Biten')}${th('Geri')}${th('Puan')}</tr>` +
+        w.writers
+          .map(
+            (x) => `<tr>
+              <td class="tr-td" style="padding:12px;border-top:1px solid ${C.rule};font:600 15px/1.3 ${FONT};color:${C.ink}">${esc(x.name)}
+                <div style="padding-top:4px">${x.met ? chip('Hedef tuttu', C.green, C.greenSoft) : chip(`%${n(x.ratioPct)}`, C.amber, C.amberSoft)}</div>
+              </td>
+              ${td(n(x.target), C.muted, 400)}
+              ${td(n(x.delivered), x.delivered ? C.ink : C.faint)}
+              ${td(x.returned ? `−${n(x.returned)}` : '–', x.returned ? C.red : C.faint, x.returned ? 700 : 400)}
+              ${td(`<span style="font-size:18px">${n(x.score)}</span>`, x.met ? C.green : C.ink)}
+            </tr>`,
+          )
+          .join(''),
+    )}</td></tr>`);
+
+    // Hangi makaleler sayıldı: puanın kaynağı görünsün
+    const detail = w.writers
+      .filter((x) => x.delivered || x.returned)
+      .map(
+        (x) => `<div style="padding:6px 0;border-top:1px solid ${C.rule}"><strong style="color:${C.ink}">${esc(x.name)}</strong>${
+          x.delivered ? ` · biten: ${cardNames(x.deliveredCards, limits.completed || 3)}` : ''
+        }${x.returned ? ` · <span style="color:${C.red}">geri gönderilen: ${cardNames(x.returnedCards, 3)}</span>` : ''}</div>`,
+      )
+      .join('');
+    if (detail) rows.push(`<tr><td style="padding:14px 0 0;font:400 13px/1.55 ${FONT};color:${C.muted}">${detail}</td></tr>`);
+  }
+  const target = w.weeks === 1 ? 'Hedef haftalıktır.' : `Hedef: haftalık hedef × ${n(Math.round(w.weeks * 10) / 10)} hafta.`;
+  rows.push(
+    noteLine(
+      `Biten: makalenin ${when} yazım ya da transkript aşamasından "${esc(w.approvalStage ?? 'onay')}" aşamasına ilk kez geçmesi; o anda karta atanmış kişiye sayılır. Revize listesinden gelenler ve yeniden teslimler sayılmaz. ${target} Puan: hedefin tamamı 100, fazlası en fazla ${n(w.scoreCap)}; onaydan geri gönderilen her makale −${n(w.returnPenalty)}.`,
+    ),
+  );
+  if (w.unknownTargets.length) {
+    rows.push(noteLine(`<span style="color:${C.amber}">Hedefi girilmiş ama panoda bulunamayan: ${w.unknownTargets.map(esc).join(', ')}.</span>`));
+  }
+  return rows;
 }
 
 /** Bölüm 2: dönemde yayına alınanlar ve hazırlanma süreleri */
-function completedSection({ s, brand, d, limits, when }: Ctx): string[] {
-  const rows = [sectionHead(2, SECTIONS.completed.id, SECTIONS.completed.title, `${cap(when)} canlı yayına giren makaleler ve hazırlanmalarının ne kadar sürdüğü`, brand)];
+function completedSection({ s, brand, d, limits, when, nums }: Ctx): string[] {
+  const rows = [sectionHead(nums.completed, SECTIONS.completed.id, SECTIONS.completed.title, `${cap(when)} canlı yayına giren makaleler ve hazırlanmalarının ne kadar sürdüğü`, brand)];
   if (!s.completed.length) return [...rows, emptyLine(`${cap(when)} yayına alınan makale yok.`)];
   const avg = averageTimes(s.completed);
   if (avg) rows.push(noteLine(avg));
@@ -505,8 +577,8 @@ function completedSection({ s, brand, d, limits, when }: Ctx): string[] {
 }
 
 /** Bölüm 3: aşamalardaki makale sayısı ve tipik bekleme */
-function stagesSection({ s, brand, when }: Ctx): string[] {
-  const rows = [sectionHead(3, SECTIONS.stages.id, SECTIONS.stages.title, 'Panodaki her aşamada şu an kaç makale var ve genelde ne kadardır orada bekliyor', brand)];
+function stagesSection({ s, brand, when, nums }: Ctx): string[] {
+  const rows = [sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, 'Panodaki her aşamada şu an kaç makale var ve genelde ne kadardır orada bekliyor', brand)];
   if (!s.stages.length) return [...rows, emptyLine('Panoda açık liste yok.')];
   const working = s.stages.filter((x) => !x.done);
   const max = Math.max(...working.map((x) => x.count), 1);
@@ -538,8 +610,8 @@ function stagesSection({ s, brand, when }: Ctx): string[] {
 }
 
 /** Bölüm 4: takılanlar, geri gönderilenler ve (kullanılıyorsa) teslim tarihleri */
-function attentionSection({ s, brand, d, limits, when }: Ctx): string[] {
-  const rows = [sectionHead(4, SECTIONS.attention.id, SECTIONS.attention.title, 'Uzun süredir aynı yerde duran ve geri gönderilen makaleler', brand)];
+function attentionSection({ s, brand, d, limits, when, nums }: Ctx): string[] {
+  const rows = [sectionHead(nums.attention, SECTIONS.attention.id, SECTIONS.attention.title, 'Uzun süredir aynı yerde duran ve geri gönderilen makaleler', brand)];
   const where = (c: CardRef): string => [c.listName, people(c)].filter(Boolean).join(' · ');
   const part = (title: string, note: string, cards: CardRef[], limit: number, badge: (c: CardRef) => string, lines: (c: CardRef) => string[], empty: string): void => {
     rows.push(subHead(`${title} (${n(cards.length)})`, note));
@@ -587,8 +659,8 @@ function attentionSection({ s, brand, d, limits, when }: Ctx): string[] {
 }
 
 /** Bölüm 5: kişi başına makale sayıları */
-function peopleSection({ s, brand, limits, when }: Ctx): string[] {
-  const rows = [sectionHead(5, SECTIONS.people.id, SECTIONS.people.title, `Kimin üzerinde kaç makale var, ${when} ne kadarı ilerledi`, brand)];
+function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
+  const rows = [sectionHead(nums.people, SECTIONS.people.id, SECTIONS.people.title, `Kimin üzerinde kaç makale var, ${when} ne kadarı ilerledi`, brand)];
   if (!s.members.length) return [...rows, emptyLine('Kimseye atanmış makale yok.')];
   const cols: { title: string; value: (m: BoardStats['members'][number]) => number; color: string }[] = [
     { title: 'Üzerinde', value: (m) => m.active, color: C.ink },
@@ -627,8 +699,8 @@ function peopleSection({ s, brand, limits, when }: Ctx): string[] {
 }
 
 /** Bölüm 6: aşama başına süre ve yazarın gerçek süresi */
-function durationsSection({ s, brand, limits }: Ctx): string[] {
-  const rows = [sectionHead(6, SECTIONS.durations.id, SECTIONS.durations.title, 'Makaleler hangi aşamada ne kadar kalıyor, yazarda ne kadar süre geçiyor', brand)];
+function durationsSection({ s, brand, limits, nums }: Ctx): string[] {
+  const rows = [sectionHead(nums.durations, SECTIONS.durations.id, SECTIONS.durations.title, 'Makaleler hangi aşamada ne kadar kalıyor, yazarda ne kadar süre geçiyor', brand)];
 
   // Aşamalarda geçen süre: her aşamanın ortalaması (aynı aşamaya birden çok giriş toplanır)
   const stageTimes = s.stageTimes ?? [];
@@ -680,8 +752,8 @@ function durationsSection({ s, brand, limits }: Ctx): string[] {
 }
 
 /** Bölüm 7: seriler (etiketler) */
-function seriesSection({ s, brand, limits, when }: Ctx): string[] {
-  const rows = [sectionHead(7, SECTIONS.series.id, SECTIONS.series.title, 'Her serinin (Trello etiketinin) kaç makalesi yayında', brand)];
+function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
+  const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, 'Her serinin (Trello etiketinin) kaç makalesi yayında', brand)];
   const named = s.series.filter((x) => x.key !== NO_LABEL);
   if (!named.length) {
     return [...rows, emptyLine(s.series.length ? 'Kartlarda etiket yok; seri dökümü için kartlara seri etiketi ekleyin.' : 'Makale yok.')];
@@ -720,7 +792,7 @@ function cardList(
 }
 
 /** Bölüm 2–7 (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
-function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits, when: string): string {
+function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits, when: string, nums: SectionNums): string {
   const rows: string[] = [];
   const url = safeUrl(s.board.url);
   if (multi || limits.sections === 'summary') {
@@ -742,8 +814,8 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
     if (url) rows.push(`<tr><td style="padding:6px 0 0;font:400 13px/1.5 ${FONT}"><a href="${esc(url)}" style="color:${brand};text-decoration:none">Ayrıntılar panoda →</a></td></tr>`);
     return table(rows.join(''));
   }
-  const ctx: Ctx = { s, brand, d, limits, when };
-  rows.push(...completedSection(ctx), ...stagesSection(ctx), ...attentionSection(ctx), ...peopleSection(ctx), ...durationsSection(ctx), ...seriesSection(ctx));
+  const ctx: Ctx = { s, brand, d, limits, when, nums };
+  rows.push(...writersSection(ctx), ...completedSection(ctx), ...stagesSection(ctx), ...attentionSection(ctx), ...peopleSection(ctx), ...durationsSection(ctx), ...seriesSection(ctx));
   return table(rows.join(''));
 }
 
@@ -752,7 +824,8 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
 function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: string, when: string): string {
   const p = meta.previous;
   const was = (v: number | undefined): string => (p && v !== undefined ? ` (önceki dönem: ${v})` : '');
-  const head = (k: SectionKey, extra = ''): string => `${SECTIONS[k].num}. ${SECTIONS[k].title.toLocaleUpperCase('tr-TR')}${extra}`;
+  const nums = sectionNums(stats.some(hasWriters));
+  const head = (k: SectionKey, extra = ''): string => `${nums[k]}. ${SECTIONS[k].title.toLocaleUpperCase('tr-TR')}${extra}`;
   const staleDays = stats[0]?.staleDays ?? 14;
   const lines: string[] = [meta.title, `${range} · ${stats.map((s) => s.board.name).join(', ')}`, ''];
   lines.push(
@@ -771,6 +844,14 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
 
   for (const s of stats) {
     if (stats.length > 1) lines.push('', `== ${s.board.name} (${s.board.url}) ==`);
+    if (s.writers && nums.writers) {
+      lines.push('', head('writers', ' (hedef / biten / geri gönderilen → puan)'));
+      for (const x of s.writers.writers) {
+        lines.push(`- ${x.name}: ${x.target} / ${x.delivered} / ${x.returned} → ${x.score} puan${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
+      }
+      lines.push(`Puan: hedefin tamamı 100, fazlası en fazla ${s.writers.scoreCap}; onaydan geri gönderilen her makale -${s.writers.returnPenalty}.`);
+      if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
+    }
     lines.push(
       '',
       head('completed', ` (${s.completed.length})`),
@@ -852,11 +933,16 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
   // Eski arşiv kayıtlarında revize listesi bilgisi yoktur
   const reviseNames = [...new Set(stats.flatMap((s) => s.reviseListNames ?? []))];
 
-  // İçindekiler: tek panoda bölümlere bağlantı verir
+  // İçindekiler: tek panoda bölümlere bağlantı verir; yazar hedefleri yalnızca hedef tanımlıysa
+  const nums = sectionNums(stats.some(hasWriters));
   const toc = limits.sections === 'summary'
     ? ''
-    : Object.values(SECTIONS)
-        .map((x) => (multi ? `${x.num} ${x.title}` : `<a href="#${x.id}" style="color:${C.muted};text-decoration:none">${x.num}&nbsp;${esc(x.title)}</a>`))
+    : (Object.keys(SECTIONS) as SectionKey[])
+        .filter((k) => nums[k] > 0)
+        .map((k) => {
+          const x = SECTIONS[k];
+          return multi ? `${nums[k]} ${x.title}` : `<a href="#${x.id}" style="color:${C.muted};text-decoration:none">${nums[k]}&nbsp;${esc(x.title)}</a>`;
+        })
         .join(' &nbsp;·&nbsp; ');
 
   // Yalnızca bir şey ters gittiğinde: ayarlar panoyla eşleşmezse rapor sessizce yanıltmasın
@@ -869,7 +955,7 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
     : '';
 
   const body = `${table(summarySection(stats, t, meta.previous ?? null, days, when, brand))}
-      ${stats.map((s) => boardSection(s, brand, d, multi, limits, when)).join('')}
+      ${stats.map((s) => boardSection(s, brand, d, multi, limits, when, nums)).join('')}
       ${warningBox}`;
   // E-postanın en altındaki tek satır: ne zaman oluşturulduğu (ve listeler kısaltıldıysa nedeni)
   const footer = `${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu.${

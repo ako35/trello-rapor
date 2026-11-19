@@ -99,8 +99,8 @@ describe('panel ayarları', () => {
     assert.deepEqual(value.recipients, ['a@ornek.com', 'b@ornek.com']);
     assert.equal(value.weekday, 3);
     assert.equal(value.enabled, true);
-    // Panelde yalnızca takvim ve alıcılar saklanır; pano ve rapor içeriği ortam değişkenlerindedir
-    assert.deepEqual(Object.keys(value).sort(), ['enabled', 'frequency', 'monthDay', 'recipients', 'weekday']);
+    // Panelde yalnızca takvim, alıcılar ve yazar hedefleri saklanır; pano ve rapor içeriği ortam değişkenlerindedir
+    assert.deepEqual(Object.keys(value).sort(), ['enabled', 'frequency', 'monthDay', 'recipients', 'weekday', 'writerTargets']);
   });
 
   it('hatalı alanları ayrı ayrı bildirir', () => {

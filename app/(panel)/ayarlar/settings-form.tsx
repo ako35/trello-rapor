@@ -3,6 +3,9 @@
 import { useActionState, useState, type ReactNode } from 'react';
 import { WEEKDAY_NAMES } from '../../../src/schedule.ts';
 import type { ReportSettings } from '../../../src/settings.ts';
+
+/** settings.ts'teki TARGET_FIELD_PREFIX ile aynı (istemci paketine sunucu modülü taşınmasın diye kopya) */
+const TARGET_FIELD_PREFIX = 'target:';
 import { SubmitButton } from '../../_components/submit-button.tsx';
 import { btn, Card, field, Notice } from '../../_components/ui.tsx';
 import { saveSettingsAction, type SettingsState } from '../actions.ts';
@@ -25,7 +28,30 @@ function Field({ id, label, hint, error, children }: { id: string; label: string
   );
 }
 
-export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { settings: ReportSettings; canSave: boolean; sendHour: number; timezone: string; from: string | null }) {
+export function SettingsForm({
+  settings,
+  canSave,
+  sendHour,
+  timezone,
+  from,
+  members,
+  membersError,
+  targets,
+  rules,
+}: {
+  settings: ReportSettings;
+  canSave: boolean;
+  sendHour: number;
+  timezone: string;
+  from: string | null;
+  /** Panodaki kişiler (yazar hedefleri için) */
+  members: { id: string; name: string }[];
+  membersError: string | null;
+  /** Kayıtlı haftalık hedefler, kişi kimliğine göre */
+  targets: Record<string, number>;
+  /** Puan kuralları (sunucudaki hesapla aynı sayılar) */
+  rules: { maxTarget: number; scoreCap: number; returnPenalty: number };
+}) {
   const [state, action] = useActionState<SettingsState, FormData>(saveSettingsAction, { version: 0 });
   const raw = state.raw;
   const errors = state.errors ?? {};
@@ -100,6 +126,48 @@ export function SettingsForm({ settings, canSave, sendHour, timezone, from }: { 
             </div>
           </div>
         </div>
+      </Card>
+
+      <Card
+        title="Yazar hedefleri"
+        description={`Haftalık hedef: kişinin bir haftada onaya teslim etmesi beklenen makale sayısı. Boş bırakılan kişi puanlanmaz. Puan: hedefin tamamı 100, fazlası en fazla ${rules.scoreCap}; onaydan geri gönderilen her makale −${rules.returnPenalty}.`}
+      >
+        {membersError ? (
+          <Notice tone="warn" title="Kişiler Trello'dan alınamadı">
+            {membersError} Kayıtlı hedefler korunuyor.
+          </Notice>
+        ) : (
+          <div className="flex flex-col">
+            {errors.writerTargets ? <p className="mb-2 text-xs text-bad">{errors.writerTargets}</p> : null}
+            <ul className="divide-y divide-line">
+              {members.map((m) => {
+                const id = `${TARGET_FIELD_PREFIX}${m.id}`;
+                const value = raw?.[id] ?? (targets[m.id] ? String(targets[m.id]) : '');
+                return (
+                  <li key={m.id} className="flex items-center gap-3 py-2">
+                    <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm">
+                      {m.name}
+                    </label>
+                    <input
+                      id={id}
+                      name={id}
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={rules.maxTarget}
+                      step={1}
+                      placeholder="–"
+                      defaultValue={value}
+                      aria-label={`${m.name} haftalık hedef`}
+                      className={`${field} w-24 text-right tabular-nums`}
+                    />
+                    <span className="w-16 shrink-0 text-xs text-muted">/ hafta</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
       </Card>
 
       <Card title="Alıcılar" description={from ? `Gönderen: ${from}` : 'Gönderen adres (REPORT_FROM) tanımlı değil.'}>

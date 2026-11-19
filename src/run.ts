@@ -6,6 +6,7 @@ import { log } from './log.ts';
 import { createResendMailer, type Mailer } from './mail/resend.ts';
 import { analyze, analyzeOptions, snapshotOptions, sumTotals, type AnalyzeOptions, type BoardStats, type Totals } from './report/analyze.ts';
 import { renderPanelHtml, renderWithinBudget } from './report/html.ts';
+import { scoreWriters } from './report/writers.ts';
 import { isDue, periodDaysFor } from './schedule.ts';
 import { applySettings } from './settings.ts';
 import { createTrelloClient, type TrelloClient } from './trello/client.ts';
@@ -172,7 +173,11 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
 
     const opts = analyzeOptions(config, now, days);
     const snapshots = await loadSnapshots(o, opts);
-    const stats = snapshots.map((s) => analyze(s, opts));
+    const stats = snapshots.map((s) => {
+      const st = analyze(s, opts);
+      const writers = scoreWriters(s, opts, config.writerTargets);
+      return writers.writers.length || writers.unknownTargets.length ? { ...st, writers } : st;
+    });
     const previous = await previousTotals(o, stats, since, days);
     const meta = {
       title: config.reportTitle,

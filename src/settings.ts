@@ -1,4 +1,7 @@
-import { EMAIL, parseFrequency, type Config, type Frequency } from './config.ts';
+import { EMAIL, MAX_WRITER_TARGET, parseFrequency, type Config, type Frequency } from './config.ts';
+
+/** Formda yazar hedefi alanlarının ön eki: target:<Trello üye kimliği> */
+export const TARGET_FIELD_PREFIX = 'target:';
 
 /**
  * Panelden değiştirilebilen ayarlar: gönderim takvimi ve alıcılar. Neon'daki `settings` tablosunda
@@ -13,6 +16,8 @@ export interface ReportSettings {
   frequency: Frequency;
   weekday: number;
   monthDay: number;
+  /** Yazarların haftalık hedefi (Trello üye kimliği → biten makale). Eski kayıtlarda yoktur. */
+  writerTargets?: Record<string, number>;
 }
 
 export function settingsFromConfig(c: Config): ReportSettings {
@@ -22,6 +27,7 @@ export function settingsFromConfig(c: Config): ReportSettings {
     frequency: c.frequency,
     weekday: c.weekday,
     monthDay: c.monthDay,
+    writerTargets: c.writerTargets,
   };
 }
 
@@ -35,6 +41,7 @@ export function applySettings(c: Config, s: Partial<ReportSettings> | null | und
     frequency: s.frequency ?? c.frequency,
     weekday: s.weekday ?? c.weekday,
     monthDay: s.monthDay ?? c.monthDay,
+    writerTargets: s.writerTargets ?? c.writerTargets,
   };
 }
 
@@ -63,12 +70,30 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
   const frequency = parseFrequency(str('frequency'));
   if (!frequency) errors.frequency = 'Sıklık haftalık ya da aylık olmalı.';
 
+  // Yazar hedefleri: formda bu bölüm yoksa (Trello'ya ulaşılamadıysa) mevcut hedefler korunur
+  let writerTargets = current.writerTargets;
+  const targetFields = [...form.keys()].filter((k) => k.startsWith(TARGET_FIELD_PREFIX));
+  if (targetFields.length) {
+    const next: Record<string, number> = {};
+    const badTargets: string[] = [];
+    for (const k of new Set(targetFields)) {
+      const raw = str(k);
+      if (!raw) continue;
+      const n = Number(raw);
+      if (!Number.isInteger(n) || n < 0 || n > MAX_WRITER_TARGET) badTargets.push(raw);
+      else if (n > 0) next[k.slice(TARGET_FIELD_PREFIX.length)] = n;
+    }
+    if (badTargets.length) errors.writerTargets = `Hedef 0 ile ${MAX_WRITER_TARGET} arasında bir tam sayı olmalı (hatalı: ${badTargets.join(', ')}).`;
+    else writerTargets = next;
+  }
+
   const value: ReportSettings = {
     enabled: form.get('enabled') === 'on',
     recipients: bad.length ? current.recipients : recipients,
     frequency: frequency ?? current.frequency,
     weekday: int('weekday', 1, 7, 'Gün'),
     monthDay: int('monthDay', 1, 28, 'Ayın günü'),
+    writerTargets,
   };
   return { value, errors };
 }

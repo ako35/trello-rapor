@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { loadConfig, parseWriterTargets } from '../src/config.ts';
+import { parseSettingsForm, settingsFromConfig, TARGET_FIELD_PREFIX } from '../src/settings.ts';
+import { RETURN_PENALTY, SCORE_CAP, scoreFor, scoreWriters } from '../src/report/writers.ts';
+import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloList } from '../src/trello/types.ts';
+
+const NOW = new Date('2026-11-16T06:00:00Z'); // Pazartesi 09:00 İstanbul
+const DAY = 86_400_000;
+const ago = (days: number): string => new Date(NOW.getTime() - days * DAY).toISOString();
+const OPTS = {
+  now: NOW,
+  periodDays: 7,
+  doneListNames: ['Yayında'],
+  ignoreListNames: ['Onaylanmış Seriler'],
+  reviseListNames: ['Revize'],
+  writerListNames: ['Başlanan'],
+};
+
+const L: Record<string, TrelloList> = {
+  seri: { id: 'seri', name: 'Onaylanmış Seriler', pos: 0, closed: false },
+  tr: { id: 'tr', name: 'Transkript ve İçerik Ekleme', pos: 1, closed: false },
+  yaz: { id: 'yaz', name: 'Makaleye Başlananlar', pos: 2, closed: false },
+  rev: { id: 'rev', name: 'Makale Revize', pos: 3, closed: false },
+  onay: { id: 'onay', name: 'Makale İç Onay', pos: 4, closed: false },
+  hazir: { id: 'hazir', name: 'Makale Yayına Hazır', pos: 5, closed: false },
+  yayin: { id: 'yayin', name: 'Makale Canlı Yayında', pos: 6, closed: false },
+  kisisel: { id: 'kisisel', name: 'Furkan 369', pos: 7, closed: false },
+};
+const MEMBERS = [
+  { id: 'm1', fullName: 'Onur Yılmaz', username: 'onuryilmaz' },
+  { id: 'm2', fullName: 'Eren Aksu', username: 'erenaksu' },
+  { id: 'm3', fullName: 'Kontrol Seo', username: 'kontrolseo' },
+];
+
+let seq = 0;
+const move = (card: string, from: TrelloList, to: TrelloList, daysAgo: number): TrelloAction => ({
+  id: `a${++seq}`,
+  type: 'updateCard',
+  date: ago(daysAgo),
+  data: { card: { id: card, name: `Kart ${card}`, shortLink: card }, listBefore: { id: from.id, name: from.name }, listAfter: { id: to.id, name: to.name } },
+});
+const member = (card: string, type: 'addMemberToCard' | 'removeMemberFromCard', id: string, daysAgo: number): TrelloAction => ({
+  id: `a${++seq}`,
+  type,
+  date: ago(daysAgo),
+  data: { card: { id: card, name: `Kart ${card}` }, idMember: id },
+});
+const card = (id: string, list: TrelloList, idMembers: string[], over: Partial<TrelloCard> = {}): TrelloCard => ({
+  id,
+  name: `Kart ${id}`,
+  idList: list.id,
+  idLabels: [],
+  idMembers,
+  due: null,
+  dateLastActivity: ago(1),
+  shortUrl: `https://trello.com/c/${id}`,
+  closed: false,
+  ...over,
+});
+
+function board(): BoardSnapshot {
+  const cards = [
+    card('c1', L.onay!, ['m1', 'm3']),
+    card('c2', L.onay!, ['m1']),
+    card('c3', L.onay!, ['m2']),
+    card('c4', L.onay!, ['m1']),
+    card('c5', L.kisisel!, ['m1']),
+    card('c6', L.onay!, ['m1'], { isTemplate: true }),
+    card('c8', L.yaz!, ['m2']),
+    card('c9', L.onay!, ['m1']),
+    card('c10', L.onay!, ['m2']),
+  ];
+  // Trello hareketleri yeniden eskiye döndürür: sıra karışık verilir, hesap kendisi sıralar
+  const actions = [
+    move('c1', L.yaz!, L.onay!, 2), // m1 (+ Kontrol Seo) teslim
+    move('c2', L.yaz!, L.onay!, 10), // dönem öncesi teslim
+    move('c2', L.onay!, L.rev!, 3), // onaydan revizeye: m1 cezası
+    move('c2', L.rev!, L.onay!, 1), // yeniden teslim: ikinci kez sayılmaz
+    move('c3', L.tr!, L.onay!, 1), // transkriptten doğrudan teslim: m2
+    member('c4', 'addMemberToCard', 'm2', 5),
+    move('c4', L.yaz!, L.onay!, 3), // teslim anında m2 atalı
+    member('c4', 'removeMemberFromCard', 'm2', 1),
+    member('c4', 'addMemberToCard', 'm1', 1),
+    move('c5', L.yaz!, L.kisisel!, 1), // yayından sonraki kişisel liste: teslim değil
+    move('c6', L.yaz!, L.onay!, 1), // şablon: sayılmaz
+    member('c7', 'addMemberToCard', 'm2', 4), // c7 arşivlenmiş (kartlarda yok)
+    move('c7', L.yaz!, L.onay!, 2),
+    move('c8', L.yaz!, L.onay!, 20),
+    move('c8', L.onay!, L.yaz!, 2), // onaydan yazara geri: m2 cezası
+    move('c9', L.rev!, L.onay!, 1), // revizede bekleyen eski makale onaya ilk kez geçti: sayılmaz
+    move('c10', L.yaz!, L.rev!, 4), // yazımdan revizeye, sonra onaya: ilk giriş revizeden, sayılmaz
+    move('c10', L.rev!, L.onay!, 2),
+  ].reverse();
+  return { board: { id: 'b', name: 'Pano', url: '' }, lists: Object.values(L), labels: [], members: MEMBERS, cards, actions, fetchedAt: NOW.toISOString() };
+}
+
+describe('yazar hedefleri ve puan', () => {
+  const r = scoreWriters(board(), OPTS, { 'onur yilmaz': 2, m2: 2, 'Olmayan Kişi': 3, 'Kontrol Seo': 0 });
+  const by = Object.fromEntries(r.writers.map((w) => [w.name, w]));
+
+  it('onay aşamasını yazım listesinden sonraki ilk listeden bulur', () => {
+    assert.equal(r.approvalStage, 'Makale İç Onay');
+  });
+
+  it('yalnızca hedefi olanları puanlar; adı, kullanıcı adını ya da kimliği tanır', () => {
+    assert.deepEqual(r.writers.map((w) => w.name), ['Eren Aksu', 'Onur Yılmaz']);
+    assert.deepEqual(r.unknownTargets, ['Olmayan Kişi']);
+  });
+
+  it('onaya ilk girişi teslim sayar; revizeden yeniden teslim, şablon ve yayın sonrası liste sayılmaz', () => {
+    assert.deepEqual(by['Onur Yılmaz']!.deliveredCards.map((c) => c.id), ['c1']);
+  });
+
+  it('onaya ilk kez revize listesinden giren makaleyi saymaz', () => {
+    const ids = r.writers.flatMap((w) => w.deliveredCards.map((c) => c.id));
+    assert.ok(!ids.includes('c9'), 'revizede bekleyen eski makale');
+    assert.ok(!ids.includes('c10'), 'yazımdan revizeye, oradan onaya geçen makale');
+  });
+
+  it('makaleyi teslim anında atanmış kişiye sayar (sonradan el değiştirse de); arşivlenmiş kartı da sayar', () => {
+    assert.deepEqual(by['Eren Aksu']!.deliveredCards.map((c) => c.id).sort(), ['c3', 'c4', 'c7']);
+  });
+
+  it('onaydan revizeye ya da yazara geri gönderileni cezalandırır', () => {
+    assert.deepEqual(by['Onur Yılmaz']!.returnedCards.map((c) => c.id), ['c2']);
+    assert.deepEqual(by['Eren Aksu']!.returnedCards.map((c) => c.id), ['c8']);
+  });
+
+  it('puanı orana göre hesaplar, üst sınır ve ceza uygular', () => {
+    const onur = by['Onur Yılmaz']!;
+    assert.deepEqual([onur.target, onur.delivered, onur.returned, onur.ratioPct, onur.score, onur.met], [2, 1, 1, 50, 50 - RETURN_PENALTY, false]);
+    const eren = by['Eren Aksu']!;
+    assert.deepEqual([eren.target, eren.delivered, eren.returned, eren.ratioPct, eren.score, eren.met], [2, 3, 1, 150, SCORE_CAP - RETURN_PENALTY, true]);
+  });
+
+  it('aylık raporda hedefi hafta sayısıyla çarpar', () => {
+    const m = scoreWriters(board(), { ...OPTS, periodDays: 28 }, { 'Onur Yılmaz': 2 });
+    assert.equal(m.weeks, 4);
+    assert.equal(m.writers[0]!.target, 8);
+  });
+
+  it('hedef yoksa hiç kimseyi puanlamaz', () => {
+    assert.deepEqual(scoreWriters(board(), OPTS, {}).writers, []);
+  });
+
+  it('yazım aşaması bulunamazsa teslim saymaz ama hedefleri gösterir', () => {
+    const s = scoreWriters(board(), { ...OPTS, writerListNames: ['Böyle bir liste yok'] }, { 'Onur Yılmaz': 2 });
+    assert.equal(s.approvalStage, null);
+    assert.equal(s.writers[0]!.delivered, 0);
+  });
+
+  it('puan formülü: tam hedef 100, üst sınır, sıfırın altına inmez', () => {
+    assert.equal(scoreFor(0, 4, 0), 0);
+    assert.equal(scoreFor(4, 4, 0), 100);
+    assert.equal(scoreFor(3, 4, 0), 75);
+    assert.equal(scoreFor(10, 4, 0), SCORE_CAP);
+    assert.equal(scoreFor(1, 4, 10), 0);
+  });
+});
+
+describe('hedef ayarları', () => {
+  it('WRITER_TARGETS biçimini okur, hatalıyı açıkça reddeder', () => {
+    assert.deepEqual(parseWriterTargets('Onur Yılmaz=4, Eren Aksu=3; Kontrol Seo=0'), { 'Onur Yılmaz': 4, 'Eren Aksu': 3 });
+    assert.deepEqual(parseWriterTargets(''), {});
+    assert.throws(() => parseWriterTargets('Onur=dört'), /WRITER_TARGETS/);
+    assert.throws(() => parseWriterTargets('=4'), /WRITER_TARGETS/);
+    assert.equal(loadConfig({ WRITER_TARGETS: 'Onur Yılmaz=4' }).writerTargets['Onur Yılmaz'], 4);
+  });
+
+  it('panel formundan kişi başına hedefi kaydeder; boş ve 0 hedefsiz sayılır', () => {
+    const current = settingsFromConfig(loadConfig({ REPORT_TO: 'a@b.com' }));
+    const f = new FormData();
+    f.set('recipients', 'a@b.com');
+    f.set('frequency', 'weekly');
+    f.set('weekday', '1');
+    f.set('monthDay', '1');
+    f.set(`${TARGET_FIELD_PREFIX}m1`, '4');
+    f.set(`${TARGET_FIELD_PREFIX}m2`, '0');
+    f.set(`${TARGET_FIELD_PREFIX}m3`, '');
+    const { value, errors } = parseSettingsForm(f, current);
+    assert.deepEqual(errors, {});
+    assert.deepEqual(value.writerTargets, { m1: 4 });
+
+    f.set(`${TARGET_FIELD_PREFIX}m1`, '-2');
+    assert.match(parseSettingsForm(f, current).errors.writerTargets ?? '', /-2/);
+  });
+
+  it('formda hedef bölümü yoksa kayıtlı hedefleri korur', () => {
+    const current = { ...settingsFromConfig(loadConfig({ REPORT_TO: 'a@b.com' })), writerTargets: { m1: 3 } };
+    const f = new FormData();
+    f.set('recipients', 'a@b.com');
+    f.set('frequency', 'weekly');
+    f.set('weekday', '1');
+    f.set('monthDay', '1');
+    assert.deepEqual(parseSettingsForm(f, current).value.writerTargets, { m1: 3 });
+  });
+});

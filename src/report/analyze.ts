@@ -1,6 +1,7 @@
 import type { Config } from '../config.ts';
 import type { SnapshotOptions } from '../trello/client.ts';
 import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloLabel } from '../trello/types.ts';
+import type { WriterScores } from './writers.ts';
 
 /**
  * Pano bir üretim hattı olarak okunur: listeler soldan sağa aşamalardır, "tamamlandı" listesi (örn.
@@ -201,6 +202,8 @@ export interface BoardStats {
   returned: CardRef[];
   overdue: CardRef[];
   dueSoon: CardRef[];
+  /** Yazar hedefleri ve puanlar (hedef tanımlıysa; eski arşiv kayıtlarında yoktur) */
+  writers?: WriterScores;
 }
 
 const DAY = 86_400_000;

@@ -1,0 +1,230 @@
+import type { BoardSnapshot, TrelloAction, TrelloCard } from '../trello/types.ts';
+import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analyze.ts';
+
+/**
+ * Yazar hedefleri ve puanlama.
+ *
+ * - Biten makale: makalenin onay aşamalarına (yazım aşamasından sonraki ilk onay listesi ve sonrası, yayın dahil)
+ *   İLK kez girişi, yazım ya da transkript aşamasından gelerek. Onaya ilk kez revize listesinden giren makale
+ *   (düzeltilmeyi bekleyen eski makale) sayılmaz; revize sonrası yeniden teslim de sayılmaz. Makale, o anda karta
+ *   atanmış kişilere sayılır.
+ * - Geri gönderilen: onay aşamalarından revize ya da yazım listesine geri taşınan makale (dönem içinde makale başına
+ *   bir kez), o anda karta atanmış kişilere sayılır.
+ * - Hedef haftalıktır; aylık raporda dönemin hafta sayısıyla çarpılır.
+ * - Puan: hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla SCORE_CAP; her geri gönderilen makale için
+ *   RETURN_PENALTY puan düşülür; puan sıfırın altına inmez.
+ * - Yalnızca hedefi olan kişiler puanlanır.
+ */
+export const SCORE_CAP = 150;
+export const RETURN_PENALTY = 5;
+const DAY_MS = 86_400_000;
+
+/** Kişi → haftalık hedef. Anahtar Trello üye kimliği, tam adı ya da kullanıcı adı olabilir. */
+export type WriterTargets = Record<string, number>;
+
+export interface WriterCardRef {
+  id: string;
+  name: string;
+  url: string;
+  at: string;
+  /** Teslimde/geri göndermede makalenin geldiği liste (örn. "Makaleye Başlananlar", "Makale Revize") */
+  from?: string;
+}
+
+export interface WriterScore {
+  id: string;
+  name: string;
+  weeklyTarget: number;
+  /** Dönemin hedefi (haftalık hedef × hafta sayısı) */
+  target: number;
+  /** Dönemde biten (onaya ilk kez teslim edilen) makale */
+  delivered: number;
+  /** Dönemde onaydan geri gönderilen makale */
+  returned: number;
+  /** delivered / target (yüzde, sınırsız) */
+  ratioPct: number;
+  score: number;
+  met: boolean;
+  deliveredCards: WriterCardRef[];
+  returnedCards: WriterCardRef[];
+}
+
+export interface WriterScores {
+  /** Dönemin hafta sayısı (haftalık raporda 1) */
+  weeks: number;
+  /** Teslimin sayıldığı ilk onay aşaması; panoda yazım aşaması bulunamazsa null */
+  approvalStage: string | null;
+  /** Puanı yüksekten düşüğe */
+  writers: WriterScore[];
+  /** Hedefi verilmiş ama panoda bulunamayan kişiler (yanlış ad ya da panodan ayrılmış) */
+  unknownTargets: string[];
+  scoreCap: number;
+  returnPenalty: number;
+}
+
+type Opts = Pick<AnalyzeOptions, 'now' | 'periodDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames'>;
+
+const time = (iso: string): number => Date.parse(iso);
+const isMove = (a: TrelloAction): boolean => a.type === 'updateCard' && !!a.data.listAfter && !!a.data.listBefore;
+const isMemberAction = (a: TrelloAction): boolean => a.type === 'addMemberToCard' || a.type === 'removeMemberFromCard';
+const memberOf = (a: TrelloAction): string | undefined => a.data.idMember ?? a.data.member?.id;
+
+/** Hedef anahtarlarını panodaki üyelere eşler (kimlik, ad ya da kullanıcı adıyla; büyük/küçük harf ve Türkçe karakter önemsiz). */
+export function resolveTargets(targets: WriterTargets, members: BoardSnapshot['members']): { byId: Map<string, number>; unknown: string[] } {
+  const byId = new Map<string, number>();
+  const unknown: string[] = [];
+  for (const [key, weekly] of Object.entries(targets)) {
+    if (!(weekly > 0)) continue;
+    const k = fold(key);
+    const m = members.find((x) => x.id === key || fold(x.fullName) === k || fold(x.username) === k);
+    if (m) byId.set(m.id, weekly);
+    else unknown.push(key);
+  }
+  return { byId, unknown };
+}
+
+export function scoreFor(delivered: number, target: number, returned: number): number {
+  if (target <= 0) return 0;
+  const base = Math.min(SCORE_CAP, Math.round((delivered / target) * 100));
+  return Math.max(0, base - RETURN_PENALTY * returned);
+}
+
+export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTargets): WriterScores {
+  const weeks = o.periodDays / 7;
+  const { byId, unknown } = resolveTargets(targets, snap.members);
+  const empty: WriterScores = { weeks, approvalStage: null, writers: [], unknownTargets: unknown, scoreCap: SCORE_CAP, returnPenalty: RETURN_PENALTY };
+  if (!byId.size) return empty;
+
+  const isDone = makeNameMatcher(o.doneListNames);
+  const isIgnored = makeNameMatcher(o.ignoreListNames ?? []);
+  const isRevise = makeNameMatcher(o.reviseListNames ?? []);
+  const isWriter = makeNameMatcher(o.writerListNames ?? []);
+  type Kind = 'off' | 'done' | 'revise' | 'writer' | 'other';
+  const kindOf = (name: string): Kind =>
+    isIgnored(name) ? 'off' : isDone(name) ? 'done' : isRevise(name) ? 'revise' : isWriter(name) ? 'writer' : 'other';
+
+  const listById = new Map(snap.lists.map((l) => [l.id, l]));
+  const open = snap.lists.filter((l) => !l.closed).sort((a, b) => a.pos - b.pos);
+  const writerLists = open.filter((l) => kindOf(l.name) === 'writer');
+  const lastWriter = writerLists.at(-1);
+  const approval = lastWriter ? open.find((l) => l.pos > lastWriter.pos && (kindOf(l.name) === 'other' || kindOf(l.name) === 'done')) : undefined;
+
+  const memberName = (id: string): string => {
+    const m = snap.members.find((x) => x.id === id);
+    return m?.fullName.trim() || m?.username || 'Panodan ayrılmış üye';
+  };
+  const scores = new Map<string, WriterScore>(
+    [...byId].map(([id, weekly]) => {
+      const target = Math.max(1, Math.round(weekly * weeks));
+      return [id, { id, name: memberName(id), weeklyTarget: weekly, target, delivered: 0, returned: 0, ratioPct: 0, score: 0, met: false, deliveredCards: [], returnedCards: [] }];
+    }),
+  );
+  if (!approval) return finish(empty, scores);
+
+  // Yayın listelerinden sonra duran listeler (kişisel ya da arşiv listeleri) teslim sayılmaz
+  const lastDone = open.filter((l) => kindOf(l.name) === 'done').at(-1);
+  const posOf = (ref: { id: string; name?: string } | undefined): number | undefined => (ref ? listById.get(ref.id)?.pos : undefined);
+  const kindOfRef = (ref: { id: string; name?: string } | undefined): Kind => kindOf(listById.get(ref?.id ?? '')?.name ?? ref?.name ?? '');
+  const isApproval = (ref: { id: string; name?: string } | undefined): boolean => {
+    const p = posOf(ref);
+    if (p === undefined || p < approval.pos) return false;
+    if (lastDone && p > lastDone.pos) return false;
+    return kindOfRef(ref) !== 'off';
+  };
+
+  const cardById = new Map(snap.cards.map((c) => [c.id, c]));
+  const byCard = new Map<string, TrelloAction[]>();
+  for (const a of snap.actions) {
+    const id = a.data.card?.id;
+    if (!id || !(isMove(a) || isMemberAction(a))) continue;
+    let list = byCard.get(id);
+    if (!list) byCard.set(id, (list = []));
+    list.push(a);
+  }
+  for (const list of byCard.values()) list.sort((x, y) => time(x.date) - time(y.date));
+
+  /** Karta t anında atanmış kişiler: bugünkü üyelerden sonraki hareketler geri alınır; kart yoksa baştan yürünür. */
+  const assigneesAt = (cardId: string, card: TrelloCard | undefined, t: number): string[] => {
+    const acts = (byCard.get(cardId) ?? []).filter(isMemberAction);
+    if (card) {
+      const set = new Set(card.idMembers);
+      for (const a of [...acts].reverse()) {
+        if (time(a.date) <= t) break;
+        const m = memberOf(a);
+        if (!m) continue;
+        if (a.type === 'addMemberToCard') set.delete(m);
+        else set.add(m);
+      }
+      return [...set];
+    }
+    const set = new Set<string>();
+    for (const a of acts) {
+      if (time(a.date) > t) break;
+      const m = memberOf(a);
+      if (!m) continue;
+      if (a.type === 'addMemberToCard') set.add(m);
+      else set.delete(m);
+    }
+    return [...set];
+  };
+
+  const now = o.now.getTime();
+  const start = now - o.periodDays * DAY_MS;
+  const inPeriod = (iso: string): boolean => {
+    const t = time(iso);
+    return t >= start && t <= now;
+  };
+  const refOf = (cardId: string, card: TrelloCard | undefined, a: TrelloAction): WriterCardRef => ({
+    id: cardId,
+    name: card?.name ?? a.data.card?.name ?? '(silinmiş kart)',
+    url: card?.shortUrl ?? (a.data.card?.shortLink ? `https://trello.com/c/${a.data.card.shortLink}` : ''),
+    at: a.date,
+    from: listById.get(a.data.listBefore?.id ?? '')?.name ?? a.data.listBefore?.name,
+  });
+
+  for (const [cardId, acts] of byCard) {
+    const card = cardById.get(cardId);
+    if (card && (card.isTemplate || isSeparator(card))) continue;
+    const moves = acts.filter(isMove);
+
+    // Biten: onay aşamalarına ilk giriş (okunan geçmişte); revize listesinden gelen ilk giriş sayılmaz
+    const first = moves.find((a) => !isApproval(a.data.listBefore) && isApproval(a.data.listAfter));
+    if (first && inPeriod(first.date) && kindOfRef(first.data.listBefore) !== 'revise') {
+      for (const id of assigneesAt(cardId, card, time(first.date))) {
+        const s = scores.get(id);
+        if (s) s.deliveredCards.push(refOf(cardId, card, first));
+      }
+    }
+
+    // Geri gönderilen: onaydan revize ya da yazım listesine (dönemde makale başına bir kez)
+    const back = moves.find((a) => inPeriod(a.date) && isApproval(a.data.listBefore) && ['revise', 'writer'].includes(kindOfRef(a.data.listAfter)));
+    if (back) {
+      for (const id of assigneesAt(cardId, card, time(back.date))) {
+        const s = scores.get(id);
+        if (s) s.returnedCards.push(refOf(cardId, card, back));
+      }
+    }
+  }
+
+  return finish({ ...empty, approvalStage: approval.name }, scores);
+}
+
+function finish(base: WriterScores, scores: Map<string, WriterScore>): WriterScores {
+  const writers = [...scores.values()].map((s) => {
+    const delivered = s.deliveredCards.length;
+    const returned = s.returnedCards.length;
+    const byNewest = (x: WriterCardRef, y: WriterCardRef): number => time(y.at) - time(x.at);
+    return {
+      ...s,
+      delivered,
+      returned,
+      ratioPct: Math.round((delivered / s.target) * 100),
+      score: scoreFor(delivered, s.target, returned),
+      met: delivered >= s.target,
+      deliveredCards: [...s.deliveredCards].sort(byNewest),
+      returnedCards: [...s.returnedCards].sort(byNewest),
+    };
+  });
+  writers.sort((a, b) => b.score - a.score || b.delivered - a.delivered || a.name.localeCompare(b.name, 'tr'));
+  return { ...base, writers };
+}

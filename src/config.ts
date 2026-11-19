@@ -21,6 +21,11 @@ export interface Config {
    * Onay, görsel ve SEO aşamalarında geçen süre ayrı tutulur.
    */
   writerListNames: string[];
+  /**
+   * Yazarların haftalık hedefi (biten makale). Anahtar Trello üye kimliği, tam adı ya da kullanıcı adı.
+   * Panelde kaydedilen hedefler bunun yerine geçer. Hedefi olmayan kişiler puanlanmaz.
+   */
+  writerTargets: Record<string, number>;
   /** Otomatik gönderim açık mı (panelden duraklatılabilir) */
   enabled: boolean;
   /** weekly: her hafta `weekday` günü · monthly: her ay `monthDay` günü */
@@ -107,6 +112,7 @@ export function loadConfig(env: Env = process.env): Config {
   }
 
   return {
+    writerTargets: parseWriterTargets(text('WRITER_TARGETS') ?? ''),
     databaseUrl: text('DATABASE_URL'),
     trelloKey: text('TRELLO_API_KEY'),
     trelloToken: text('TRELLO_TOKEN'),
@@ -142,4 +148,24 @@ export function requireTrello(config: Config): { key: string; token: string; boa
     throw new Error(`${missing.join(' ve ')} tanımlı değil. .env dosyasına ekleyin (bkz. .env.example).`);
   }
   return { key: config.trelloKey!, token: config.trelloToken!, boardIds: config.boardIds };
+}
+
+export const MAX_WRITER_TARGET = 100;
+
+/**
+ * WRITER_TARGETS: "Onur Yılmaz=4, Eren Aksu=3" (virgül, noktalı virgül ya da satır sonuyla ayrılmış "kişi=haftalık hedef").
+ * Kişi Trello'daki tam adı, kullanıcı adı ya da üye kimliği olabilir.
+ */
+export function parseWriterTargets(raw: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const part of raw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean)) {
+    const eq = part.lastIndexOf('=');
+    const name = eq > 0 ? part.slice(0, eq).trim() : '';
+    const n = Number(eq > 0 ? part.slice(eq + 1).trim() : '');
+    if (!name || !Number.isInteger(n) || n < 0 || n > MAX_WRITER_TARGET) {
+      throw new Error(`WRITER_TARGETS geçersiz: "${part}" ("Ad Soyad=4" biçiminde, 0..${MAX_WRITER_TARGET} arası tam sayı bekleniyor)`);
+    }
+    if (n > 0) out[name] = n;
+  }
+  return out;
 }

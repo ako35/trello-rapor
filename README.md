@@ -14,7 +14,7 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 Pano bir **üretim hattı** olarak okunur: listeler soldan sağa aşamalardır, "yayında" listesi (örn. *Makale Canlı Yayında*) hattın sonudur, etiketler serileri gösterir.
 
-Rapor yedi numaralı bölümden oluşur; en üstte içindekiler satırı, her bölümün başında o bölümün yanıtladığı soru yazar.
+Rapor yedi numaralı bölümden oluşur (yazar hedefi tanımlıysa sekiz: Özet'ten sonra **Yazar hedefleri** gelir ve sonraki numaralar bir kayar); en üstte içindekiler satırı, her bölümün başında o bölümün yanıtladığı soru yazar.
 
 | Bölüm | Ne gösterir, nasıl hesaplanır |
 |---|---|
@@ -35,6 +35,20 @@ Uzun listeler ve tablolar e-posta boyut sınırına (Gmail 102 KB'ı aşan ileti
 Şablondan oluşturulan kartlar da "yeni eklenen" sayılır.
 
 **Dönem:** Haftalık raporda son 7 gün, aylık raporda geçen ayın aynı gününden bugüne kadar (28–31 gün).
+
+### Yazar hedefleri ve puan
+
+Panelde **Rapor ayarları → Yazar hedefleri** bölümünden panodaki her kişiye haftalık hedef girilir (boş bırakılan puanlanmaz). Yerel denemede `WRITER_TARGETS` ortam değişkeni de kullanılabilir.
+
+| Kural | Açıklama |
+|---|---|
+| Biten makale | Makalenin **yazım ya da transkript listesinden** onay aşamalarına (yazım listesinden sonraki ilk onay listesi, örn. *Makale İç Onay*, ve sonrası) **ilk kez** girişi. Onaya ilk kez revize listesinden giren makale (düzeltilmeyi bekleyen eski makale) sayılmaz; revizeden yeniden teslim de sayılmaz. |
+| Kime sayılır | Taşıma anında karta atanmış kişiye (sonradan el değiştirse de). Hedefi olmayan kişiler (örn. kontrol hesapları) puanlanmaz. |
+| Hedef | Haftalıktır; aylık raporda hafta sayısıyla çarpılır. |
+| Puan | Hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla 150. |
+| Ceza | Dönemde onaydan revize ya da yazım listesine geri gönderilen her makale için −5 (makale başına bir kez). Puan sıfırın altına inmez. |
+
+Puanlar raporla birlikte Neon arşivine (`board_stats.stats`) yazılır.
 
 ## Kurulum
 
