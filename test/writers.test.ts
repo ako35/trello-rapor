@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { loadConfig, parseWriterTargets } from '../src/config.ts';
 import { parseSettingsForm, settingsFromConfig, TARGET_FIELD_PREFIX } from '../src/settings.ts';
-import { RETURN_PENALTY, SCORE_CAP, scoreFor, scoreWriters } from '../src/report/writers.ts';
+import { RETURN_PENALTY, SCORE_CAP, SCORE_WINDOW_DAYS, scoreFor, scoreWriters } from '../src/report/writers.ts';
 import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloList } from '../src/trello/types.ts';
 
 const NOW = new Date('2026-11-16T06:00:00Z'); // Pazartesi 09:00 İstanbul
@@ -134,10 +134,20 @@ describe('yazar hedefleri ve puan', () => {
     assert.deepEqual([eren.target, eren.delivered, eren.returned, eren.ratioPct, eren.score, eren.met], [2, 3, 1, 150, SCORE_CAP - RETURN_PENALTY, true]);
   });
 
-  it('aylık raporda hedefi hafta sayısıyla çarpar', () => {
-    const m = scoreWriters(board(), { ...OPTS, periodDays: 28 }, { 'Onur Yılmaz': 2 });
-    assert.equal(m.weeks, 4);
-    assert.equal(m.writers[0]!.target, 8);
+  it('rapor sıklığından bağımsız olarak her zaman son 7 güne bakar; hedef haftalık kalır', () => {
+    // Rapor aylık olsa bile (28 günlük dönem) puan son 7 günün işine bakar
+    const monthly = { ...OPTS, periodDays: 28 } as typeof OPTS;
+    const m = scoreWriters(board(), monthly, { 'Onur Yılmaz': 2 });
+    assert.equal(m.windowEnd, NOW.toISOString());
+    assert.equal(m.windowStart, ago(SCORE_WINDOW_DAYS));
+    assert.equal(m.writers[0]!.target, 2, 'hedef çarpılmaz');
+
+    // 8 gün önceki teslim pencerenin dışında kalır
+    const snap = board();
+    snap.actions.push(move('c11', L.yaz!, L.onay!, 8));
+    snap.cards.push(card('c11', L.onay!, ['m1']));
+    const ids = scoreWriters(snap, monthly, { 'Onur Yılmaz': 2 }).writers[0]!.deliveredCards.map((c) => c.id);
+    assert.deepEqual(ids, ['c1']);
   });
 
   it('hedef yoksa hiç kimseyi puanlamaz', () => {

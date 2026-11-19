@@ -8,15 +8,18 @@ import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analy
  *   İLK kez girişi, yazım ya da transkript aşamasından gelerek. Onaya ilk kez revize listesinden giren makale
  *   (düzeltilmeyi bekleyen eski makale) sayılmaz; revize sonrası yeniden teslim de sayılmaz. Makale, o anda karta
  *   atanmış kişilere sayılır.
- * - Geri gönderilen: onay aşamalarından revize ya da yazım listesine geri taşınan makale (dönem içinde makale başına
+ * - Geri gönderilen: onay aşamalarından revize ya da yazım listesine geri taşınan makale (son 7 günde makale başına
  *   bir kez), o anda karta atanmış kişilere sayılır.
- * - Hedef haftalıktır; aylık raporda dönemin hafta sayısıyla çarpılır.
+ * - Hedef haftalıktır ve puan rapor sıklığından bağımsız olarak HER ZAMAN rapor anından geriye son 7 güne
+ *   (SCORE_WINDOW_DAYS) bakar; aylık raporda da hedef çarpılmaz.
  * - Puan: hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla SCORE_CAP; her geri gönderilen makale için
  *   RETURN_PENALTY puan düşülür; puan sıfırın altına inmez.
  * - Yalnızca hedefi olan kişiler puanlanır.
  */
 export const SCORE_CAP = 150;
 export const RETURN_PENALTY = 5;
+/** Puanın baktığı pencere: hedef haftalık olduğu için her zaman son 7 gün */
+export const SCORE_WINDOW_DAYS = 7;
 const DAY_MS = 86_400_000;
 
 /** Kişi → haftalık hedef. Anahtar Trello üye kimliği, tam adı ya da kullanıcı adı olabilir. */
@@ -35,11 +38,11 @@ export interface WriterScore {
   id: string;
   name: string;
   weeklyTarget: number;
-  /** Dönemin hedefi (haftalık hedef × hafta sayısı) */
+  /** Haftalık hedef (son 7 günün hedefi) */
   target: number;
-  /** Dönemde biten (onaya ilk kez teslim edilen) makale */
+  /** Son 7 günde biten (onaya ilk kez teslim edilen) makale */
   delivered: number;
-  /** Dönemde onaydan geri gönderilen makale */
+  /** Son 7 günde onaydan geri gönderilen makale */
   returned: number;
   /** delivered / target (yüzde, sınırsız) */
   ratioPct: number;
@@ -50,8 +53,9 @@ export interface WriterScore {
 }
 
 export interface WriterScores {
-  /** Dönemin hafta sayısı (haftalık raporda 1) */
-  weeks: number;
+  /** Puanın baktığı son 7 gün: başlangıç ve bitiş (rapor anı) */
+  windowStart: string;
+  windowEnd: string;
   /** Teslimin sayıldığı ilk onay aşaması; panoda yazım aşaması bulunamazsa null */
   approvalStage: string | null;
   /** Puanı yüksekten düşüğe */
@@ -62,7 +66,7 @@ export interface WriterScores {
   returnPenalty: number;
 }
 
-type Opts = Pick<AnalyzeOptions, 'now' | 'periodDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames'>;
+type Opts = Pick<AnalyzeOptions, 'now' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames'>;
 
 const time = (iso: string): number => Date.parse(iso);
 const isMove = (a: TrelloAction): boolean => a.type === 'updateCard' && !!a.data.listAfter && !!a.data.listBefore;
@@ -90,9 +94,18 @@ export function scoreFor(delivered: number, target: number, returned: number): n
 }
 
 export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTargets): WriterScores {
-  const weeks = o.periodDays / 7;
+  const now = o.now.getTime();
+  const start = now - SCORE_WINDOW_DAYS * DAY_MS;
   const { byId, unknown } = resolveTargets(targets, snap.members);
-  const empty: WriterScores = { weeks, approvalStage: null, writers: [], unknownTargets: unknown, scoreCap: SCORE_CAP, returnPenalty: RETURN_PENALTY };
+  const empty: WriterScores = {
+    windowStart: new Date(start).toISOString(),
+    windowEnd: new Date(now).toISOString(),
+    approvalStage: null,
+    writers: [],
+    unknownTargets: unknown,
+    scoreCap: SCORE_CAP,
+    returnPenalty: RETURN_PENALTY,
+  };
   if (!byId.size) return empty;
 
   const isDone = makeNameMatcher(o.doneListNames);
@@ -115,7 +128,7 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
   };
   const scores = new Map<string, WriterScore>(
     [...byId].map(([id, weekly]) => {
-      const target = Math.max(1, Math.round(weekly * weeks));
+      const target = Math.max(1, Math.round(weekly));
       return [id, { id, name: memberName(id), weeklyTarget: weekly, target, delivered: 0, returned: 0, ratioPct: 0, score: 0, met: false, deliveredCards: [], returnedCards: [] }];
     }),
   );
@@ -168,8 +181,6 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
     return [...set];
   };
 
-  const now = o.now.getTime();
-  const start = now - o.periodDays * DAY_MS;
   const inPeriod = (iso: string): boolean => {
     const t = time(iso);
     return t >= start && t <= now;
@@ -196,7 +207,7 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
       }
     }
 
-    // Geri gönderilen: onaydan revize ya da yazım listesine (dönemde makale başına bir kez)
+    // Geri gönderilen: onaydan revize ya da yazım listesine (son 7 günde makale başına bir kez)
     const back = moves.find((a) => inPeriod(a.date) && isApproval(a.data.listBefore) && ['revise', 'writer'].includes(kindOfRef(a.data.listAfter)));
     if (back) {
       for (const id of assigneesAt(cardId, card, time(back.date))) {

@@ -514,10 +514,12 @@ function cardNames(cards: { name: string }[], max: number): string {
 }
 
 /** Bölüm: yazar hedefleri ve puanlar (yalnızca hedef tanımlıysa) */
-function writersSection({ s, brand, limits, when, nums }: Ctx): string[] {
+function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
   const w = s.writers;
   if (!w || !nums.writers) return [];
-  const rows = [sectionHead(nums.writers, SECTIONS.writers.id, SECTIONS.writers.title, `${cap(when)} kim hedefini tutturdu, kaç puan aldı`, brand)];
+  // Puan rapor sıklığından bağımsız olarak her zaman son 7 güne bakar (eski arşiv kayıtlarında pencere yoktur)
+  const span = w.windowStart && w.windowEnd ? ` (${d.range(w.windowStart, w.windowEnd)})` : '';
+  const rows = [sectionHead(nums.writers, SECTIONS.writers.id, SECTIONS.writers.title, `Son 7 günde${span} kim haftalık hedefini tutturdu, kaç puan aldı`, brand)];
   if (!w.approvalStage) {
     rows.push(emptyLine('Panoda yazım aşaması bulunamadığı için biten makaleler sayılamadı. WRITER_LIST_NAMES ("Yazım aşamaları") ayarını kontrol edin.'));
   }
@@ -554,10 +556,9 @@ function writersSection({ s, brand, limits, when, nums }: Ctx): string[] {
       .join('');
     if (detail) rows.push(`<tr><td style="padding:14px 0 0;font:400 13px/1.55 ${FONT};color:${C.muted}">${detail}</td></tr>`);
   }
-  const target = w.weeks === 1 ? 'Hedef haftalıktır.' : `Hedef: haftalık hedef × ${n(Math.round(w.weeks * 10) / 10)} hafta.`;
   rows.push(
     noteLine(
-      `Biten: makalenin ${when} yazım ya da transkript aşamasından "${esc(w.approvalStage ?? 'onay')}" aşamasına ilk kez geçmesi; o anda karta atanmış kişiye sayılır. Revize listesinden gelenler ve yeniden teslimler sayılmaz. ${target} Puan: hedefin tamamı 100, fazlası en fazla ${n(w.scoreCap)}; onaydan geri gönderilen her makale −${n(w.returnPenalty)}.`,
+      `Biten: makalenin son 7 günde yazım ya da transkript aşamasından "${esc(w.approvalStage ?? 'onay')}" aşamasına ilk kez geçmesi; o anda karta atanmış kişiye sayılır. Revize listesinden gelenler ve yeniden teslimler sayılmaz. Hedef haftalıktır; rapor aylık gönderilse de puan son 7 güne bakar. Puan: hedefin tamamı 100, fazlası en fazla ${n(w.scoreCap)}; onaydan geri gönderilen her makale −${n(w.returnPenalty)}.`,
     ),
   );
   if (w.unknownTargets.length) {
@@ -845,7 +846,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
   for (const s of stats) {
     if (stats.length > 1) lines.push('', `== ${s.board.name} (${s.board.url}) ==`);
     if (s.writers && nums.writers) {
-      lines.push('', head('writers', ' (hedef / biten / geri gönderilen → puan)'));
+      lines.push('', head('writers', ' — son 7 gün (hedef / biten / geri gönderilen → puan)'));
       for (const x of s.writers.writers) {
         lines.push(`- ${x.name}: ${x.target} / ${x.delivered} / ${x.returned} → ${x.score} puan${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
       }
