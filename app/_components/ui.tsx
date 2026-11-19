@@ -13,8 +13,10 @@ export const btn = {
     'inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-bad px-4 text-sm font-semibold text-surface transition hover:brightness-110 disabled:opacity-60',
 };
 
-export const field =
-  'block w-full rounded-lg border border-line bg-sunken px-3 py-2 text-sm text-ink placeholder:text-faint focus-visible:border-transparent focus-visible:outline-2 focus-visible:outline-accent';
+/** Girdi kutusu görünümü, genişlik olmadan (yan yana dizilen küçük kutular için, örn. w-24) */
+export const fieldBox =
+  'block rounded-lg border border-line bg-sunken px-3 py-2 text-sm text-ink placeholder:text-faint focus-visible:border-transparent focus-visible:outline-2 focus-visible:outline-accent';
+export const field = `${fieldBox} w-full`;
 
 const PILL: Record<Tone, string> = {
   good: 'bg-good-soft text-good',

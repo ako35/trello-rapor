@@ -7,7 +7,7 @@ import type { ReportSettings } from '../../../src/settings.ts';
 /** settings.ts'teki TARGET_FIELD_PREFIX ile aynı (istemci paketine sunucu modülü taşınmasın diye kopya) */
 const TARGET_FIELD_PREFIX = 'target:';
 import { SubmitButton } from '../../_components/submit-button.tsx';
-import { btn, Card, field, Notice } from '../../_components/ui.tsx';
+import { btn, Card, field, fieldBox, Notice } from '../../_components/ui.tsx';
 import { saveSettingsAction, type SettingsState } from '../actions.ts';
 
 function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: string; children: ReactNode }) {
@@ -145,7 +145,7 @@ export function SettingsForm({
                 const value = raw?.[id] ?? (targets[m.id] ? String(targets[m.id]) : '');
                 return (
                   <li key={m.id} className="flex items-center gap-3 py-2">
-                    <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm">
+                    <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm font-medium text-ink" title={m.name}>
                       {m.name}
                     </label>
                     <input
@@ -159,7 +159,7 @@ export function SettingsForm({
                       placeholder="–"
                       defaultValue={value}
                       aria-label={`${m.name} haftalık hedef`}
-                      className={`${field} w-24 text-right tabular-nums`}
+                      className={`${fieldBox} w-24 shrink-0 text-right tabular-nums`}
                     />
                     <span className="w-16 shrink-0 text-xs text-muted">/ hafta</span>
                   </li>
