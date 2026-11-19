@@ -100,7 +100,7 @@ const CARDS: Spec[] = [
   ['Evliya Enbiya Asfiya Penceresi', 'icOnay', ['pencereler'], ['ayse', 'can'], 22, 'revize'],
   ['Asr Suresi', 'icOnay', ['sureler'], [], 5, 'revize'],
   ['Fil Suresi', 'icOnay', ['sureler'], [], 18, 'revize'],
-  // İki kez revizeye gidip yazara döndü: sorumluda 28 gün, revizede 10 gün, atanmadan 2 gün
+  // İki kez revizeye gidip yazara döndü: yazarda 22 gün, revizede 10 gün (2 kez), diğer aşamalarda 8 gün
   [
     'Fıkıh 10 / Rüya Çeşitleri',
     'icOnay',
@@ -126,7 +126,7 @@ const CARDS: Spec[] = [
   ['Namaz (9. Söz) 4', 'seoSon', ['namaz'], ['mehmet', 'can'], 2, 'yayinda'], // yayına alındı sanıldı, geri çekildi
 
   // Bu dönem yayına alınanlar
-  // Baştan sona: sorumluda 59 gün, revizede 8 gün (2 kez), atanmadan 2 gün
+  // Baştan sona: yazarda 26 gün, revizede 8 gün (2 kez), diğer aşamalarda 35 gün
   [
     'Fıkıh 12',
     'yayinda',

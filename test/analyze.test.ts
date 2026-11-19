@@ -13,6 +13,7 @@ import {
   snapshotOptions,
   sumTotals,
   type AnalyzeOptions,
+  type CardTimes,
 } from '../src/report/analyze.ts';
 import type { TrelloAction, TrelloCard } from '../src/trello/types.ts';
 
@@ -187,35 +188,81 @@ describe('analyze (örnek makale panosu)', () => {
   });
 });
 
-describe('sorumluda ve revizede geçen süre', () => {
-  const OPTS_REVISE: AnalyzeOptions = { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'] };
+describe('aşama süreleri ve yazarın gerçek süresi', () => {
+  const OPTS_REVISE: AnalyzeOptions = { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'], writerListNames: ['Başlanan'] };
   const s = analyze(demoSnapshot(NOW), OPTS_REVISE);
-  const times = (cards: { name: string; times?: unknown }[], name: string) => cards.find((c) => c.name === name)?.times;
+  /** Karşılaştırma için süre kalemleri (aşama dökümü ayrı denetlenir) */
+  const times = (cards: { name: string; times?: CardTimes }[], name: string) => {
+    const t = cards.find((c) => c.name === name)?.times;
+    if (!t) return undefined;
+    const { stages: _stages, ...rest } = t;
+    return rest;
+  };
 
-  it('yayına alınan makalede yayın anına kadar: revizedeyken sorumlunun süresi durur, dönünce devam eder', () => {
+  it('yazarın süresi yalnızca yazım aşamasında işler; revize ve diğer aşamalar ayrı, aşama aşama tutulur', () => {
     assert.deepEqual(s.reviseListNames, ['Makale Revize']);
-    // 70 gün önce oluşturuldu, 68 gün önce yazara atandı; 40-36 ve 30-26 gün önce revizede; 1 gün önce yayında
-    assert.deepEqual(times(s.completed, 'Fıkıh 12'), { ownerDays: 59, reviseDays: 8, reviseCount: 2, waitDays: 2 });
-    assert.deepEqual(times(s.completed, 'Siyer 6 Şemail-i Şerif'), { ownerDays: 30, reviseDays: 0, reviseCount: 0, waitDays: 0 });
+    assert.deepEqual(s.writerListNames, ['Makaleye Başlananlar']);
+    // 70 gün önce transkriptte oluşturuldu; 60-40 ve 36-30 gün önce yazımda; 40-36 ve 30-26 gün önce revizede;
+    // sonra onay, görsel, SEO, uzman onayı, yayına hazır ve SEO ayarları; 1 gün önce yayında
+    assert.deepEqual(times(s.completed, 'Fıkıh 12'), { writerDays: 26, reviseDays: 8, reviseCount: 2, otherDays: 35, waitDays: 0 });
+    assert.deepEqual(
+      s.completed[0]!.times!.stages.map((x) => [x.name, x.days]),
+      [
+        ['Transkript ve İçerik Ekleme', 10],
+        ['Makaleye Başlananlar', 26],
+        ['Makale Revize', 8],
+        ['Makale İç Onay', 4],
+        ['Görsel Ekleme', 2],
+        ['SEO Onayı', 2],
+        ['Uzman Onayı', 8],
+        ['Makale Yayına Hazır', 2],
+        ['Yayın Öncesi SEO Ayarları', 7],
+      ],
+    );
+    // Yalnızca SEO ayarlarında beklemiş makale: yazarda süre yok
+    assert.deepEqual(times(s.completed, 'Siyer 6 Şemail-i Şerif'), { writerDays: 0, reviseDays: 0, reviseCount: 0, otherDays: 30, waitDays: 0 });
   });
 
-  it('hattaki makaleleri sorumluda en uzun kalandan başlayarak verir; kimseye atanmamışları almaz', () => {
-    assert.deepEqual(names(s.durations).slice(0, 3), ['Fıkıh 21', 'Fıkıh 5', 'Fıkıh 14']);
-    assert.deepEqual(times(s.durations, 'Fıkıh 21'), { ownerDays: 90, reviseDays: 0, reviseCount: 0, waitDays: 0, atLeast: 'owner' });
-    assert.deepEqual(times(s.durations, 'Fıkıh 10 / Rüya Çeşitleri'), { ownerDays: 28, reviseDays: 10, reviseCount: 2, waitDays: 2 });
-    // Şu an revizede: sorumlunun 30 günü korunur, revize süresi işlemeye devam eder
-    assert.deepEqual(times(s.durations, 'Siyer 10 - Nadr bin Haris'), { ownerDays: 30, reviseDays: 16, reviseCount: 1, waitDays: 0 });
-    for (const name of ['Kevser Suresi', 'Hastalar Risalesi 9', 'Tesettür Risalesi 3']) assert.ok(!names(s.durations).includes(name), name);
-    assert.equal(s.durations.length, 21);
+  it('yazar süreleri listesi: yazımda en uzun kalandan başlar; yazım aşamasına hiç girmemiş ya da atanmamış olanlar yok', () => {
+    assert.deepEqual(names(s.durations).slice(0, 4), ['Fıkıh 21', 'Siyer 10 - Nadr bin Haris', 'Dua Penceresi', 'Namaza Başla 7']);
+    assert.deepEqual(times(s.durations, 'Fıkıh 21'), { writerDays: 90, reviseDays: 0, reviseCount: 0, otherDays: 0, waitDays: 0, atLeast: 'writer' });
+    assert.deepEqual(times(s.durations, 'Fıkıh 10 / Rüya Çeşitleri'), { writerDays: 22, reviseDays: 10, reviseCount: 2, otherDays: 8, waitDays: 0 });
+    // Şu an revizede: yazarın 30 günü korunur, revize süresi işlemeye devam eder
+    assert.deepEqual(times(s.durations, 'Siyer 10 - Nadr bin Haris'), { writerDays: 30, reviseDays: 16, reviseCount: 1, otherDays: 0, waitDays: 0 });
+    for (const name of ['Fıkıh 5', 'Kevser Suresi', 'Tesettür Risalesi 3']) assert.ok(!names(s.durations).includes(name), name);
+    assert.equal(s.durations.length, 11);
   });
 
-  it('revize listesi tanımlı değilse tüm süre sorumluya yazılır', () => {
+  it('aşama başına ortalama süreyi pano sırasıyla verir; geçmişten eski süre alt sınır olarak işaretlenir', () => {
+    assert.deepEqual(
+      s.stageTimes.map((x) => [x.name, x.avgDays, x.atLeast, x.cards]),
+      [
+        ['Transkript ve İçerik Ekleme', 25.9, true, 14],
+        ['Makaleye Başlananlar', 25.7, true, 13],
+        ['Makale Revize', 14.1, false, 10],
+        ['Makale İç Onay', 19.1, false, 9],
+        ['Görsel Ekleme', 2, false, 1],
+        ['SEO Onayı', 2, false, 1],
+        ['Uzman Onayı', 30, true, 8],
+        ['Makale Yayına Hazır', 15.2, false, 5],
+        ['Yayın Öncesi SEO Ayarları', 19.4, false, 5],
+      ],
+    );
+  });
+
+  it('yazım aşaması panoda yoksa revize ve yayın dışındaki tüm süre yazara yazılır', () => {
+    const r = analyze(demoSnapshot(NOW), { ...OPTS_REVISE, writerListNames: ['Böyle liste yok'] });
+    assert.deepEqual(r.writerListNames, []);
+    assert.deepEqual(times(r.completed, 'Fıkıh 12'), { writerDays: 59, reviseDays: 8, reviseCount: 2, otherDays: 0, waitDays: 2 });
+  });
+
+  it('revize listesi tanımlı değilse revizede geçen süre de diğer aşamalara yazılır', () => {
     const r = analyze(demoSnapshot(NOW), { ...OPTS_REVISE, reviseListNames: [] });
     assert.deepEqual(r.reviseListNames, []);
-    assert.deepEqual(times(r.completed, 'Fıkıh 12'), { ownerDays: 67, reviseDays: 0, reviseCount: 0, waitDays: 2 });
+    assert.deepEqual(times(r.completed, 'Fıkıh 12'), { writerDays: 26, reviseDays: 0, reviseCount: 0, otherDays: 43, waitDays: 0 });
   });
 
-  it('yayından geri çekilince süre devam eder; üye çıkarılınca süre "atanmadan" işler', () => {
+  it('yayından geri çekilince süre devam eder; yazımda atanmamışken geçen süre yazara yazılmaz', () => {
     const at = (daysAgo: number): string => new Date(NOW.getTime() - daysAgo * DAY).toISOString();
     const id = Math.floor((NOW.getTime() - 20 * DAY) / 1000).toString(16) + '0000000000000001';
     const L = {
@@ -252,10 +299,11 @@ describe('sorumluda ve revizede geçen süre', () => {
         ],
         fetchedAt: at(0),
       },
-      OPTS_REVISE,
+      { ...OPTS_REVISE, writerListNames: ['Yazım'] },
     );
-    // atanmadan: 20-18 ve son gün · sorumluda: 18-12, 10-6, 4-1 · revizede: 12-10 · yayında geçen 6-4 sayılmaz
-    assert.deepEqual(r.durations[0]!.times, { ownerDays: 13, reviseDays: 2, reviseCount: 1, waitDays: 3 });
+    // yazarda: 18-12, 10-6 · atanmadan (yazımda): 20-18 · revizede: 12-10 · diğer (onay): 4-0 · yayında geçen 6-4 sayılmaz
+    assert.deepEqual(times(r.durations, 'Makale'), { writerDays: 10, reviseDays: 2, reviseCount: 1, otherDays: 4, waitDays: 2 });
+    assert.deepEqual(r.durations[0]!.times!.stages.map((x) => [x.name, x.days]), [['Yazım', 12], ['Makale Revize', 2], ['Onay', 4]]);
   });
 
   it('panodan ayrılan üye kayıtsız çıkarılır: süresi panoda en son görüldüğü anda kesilir', () => {
@@ -278,9 +326,9 @@ describe('sorumluda ve revizede geçen süre', () => {
         ],
         fetchedAt: at(0),
       },
-      OPTS_REVISE,
+      { ...OPTS_REVISE, writerListNames: ['Yazım'] },
     );
-    assert.deepEqual(r.durations[0]!.times, { ownerDays: 15, reviseDays: 0, reviseCount: 0, waitDays: 15 });
+    assert.deepEqual(times(r.durations, 'Eski yazarın makalesi'), { writerDays: 15, reviseDays: 0, reviseCount: 0, otherDays: 0, waitDays: 15 });
   });
 
   it('geri gönderilen makalede gönderildiği aşamayı ve şu anki aşamasını ayrı verir', () => {
@@ -300,7 +348,7 @@ describe('sorumluda ve revizede geçen süre', () => {
     snap.actionsSince = new Date(NOW.getTime() - 120 * DAY).toISOString();
     const r = analyze(snap, OPTS_REVISE);
     assert.equal(r.historyDays, 120);
-    assert.deepEqual(times(r.durations, 'Fıkıh 21'), { ownerDays: 120, reviseDays: 0, reviseCount: 0, waitDays: 0, atLeast: 'owner' });
+    assert.deepEqual(times(r.durations, 'Fıkıh 21'), { writerDays: 120, reviseDays: 0, reviseCount: 0, otherDays: 0, waitDays: 0, atLeast: 'writer' });
   });
 });
 

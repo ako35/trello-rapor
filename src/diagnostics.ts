@@ -121,8 +121,13 @@ function boardCheck(s: BoardStats, listNames: string[]): Check {
   if (s.ignoredListNames.length) notes.push(`Rapor dışı: ${s.ignoredListNames.join(', ')}.`);
   notes.push(
     s.reviseListNames.length
-      ? `Revize sayılan: ${s.reviseListNames.join(', ')} (sorumlunun süresi burada durur).`
-      : 'Revize sayılan liste yok: tüm süre sorumluya yazılır.',
+      ? `Revize sayılan: ${s.reviseListNames.join(', ')} (yazarın süresi burada durur).`
+      : 'Revize sayılan liste yok: revize süresi ayrı tutulmaz.',
+  );
+  notes.push(
+    s.writerListNames.length
+      ? `Yazım aşaması: ${s.writerListNames.join(', ')} (yazarın süresi yalnızca burada işler).`
+      : 'Yazım aşaması bulunamadı: revize ve yayın dışındaki tüm süre yazara yazılır (WRITER_LIST_NAMES).',
   );
   notes.push(`Süreler son ${s.historyDays} günün hareketlerinden hesaplanıyor.`);
   const skipped = [s.excluded.templates && `${s.excluded.templates} şablon`, s.excluded.separators && `${s.excluded.separators} bölüm başlığı kartı`].filter(Boolean);

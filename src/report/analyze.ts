@@ -22,6 +22,11 @@ export interface AnalyzeOptions {
   ignoreListNames?: string[];
   /** Adı bu kelimelerden birini içeren listeler revize sayılır (örn. "Makale Revize") */
   reviseListNames?: string[];
+  /**
+   * Yazım aşamaları (örn. "Makaleye Başlananlar"): yazarın süresi yalnızca bu listelerde, kart bir kişiye
+   * atanmışken işler. Panoda hiçbiri eşleşmezse revize ve yayın dışındaki tüm aşamalar yazım sayılır.
+   */
+  writerListNames?: string[];
 }
 
 export interface LabelTag {
@@ -29,21 +34,43 @@ export interface LabelTag {
   color: string | null;
 }
 
+/** Bir aşamada geçen toplam süre (aynı aşamaya birden çok giriş toplanır) */
+export interface StageTime {
+  name: string;
+  days: number;
+  /** Kart bu aşamadayken okunan geçmiş başladı: gerçek süre daha uzun */
+  atLeast?: boolean;
+}
+
 /** Bir makalenin hatta geçirdiği süre (gün, ondalıklı), kartın oluşturulduğu andan yayına alınana ya da bugüne kadar. */
 export interface CardTimes {
-  /** Kart bir kişiye atanmışken revize ve yayın listeleri dışında geçen süre */
-  ownerDays: number;
+  /** Yazarın gerçek süresi: yazım aşamalarında, kart bir kişiye atanmışken geçen süre */
+  writerDays: number;
   /** Revize listelerinde geçen süre */
   reviseDays: number;
   /** Revizeye kaç kez girdi */
   reviseCount: number;
-  /** Kimseye atanmamışken (örn. sıra beklerken) geçen süre */
+  /** Diğer aşamalarda (onaylar, görsel, SEO, yayına hazır…) geçen süre */
+  otherDays: number;
+  /** Yazım aşamasında kimseye atanmamışken (örn. sıra beklerken) geçen süre */
   waitDays: number;
+  /** Aşama başına süre, pano sırasıyla (yalnızca süre geçen aşamalar) */
+  stages: StageTime[];
   /**
    * Kart okunan hareket geçmişinden eski: başlangıçtaki süre bilinmez, bu kalemdeki değer bir alt sınırdır
    * ("90+ gün" gibi gösterilir).
    */
-  atLeast?: 'owner' | 'revise' | 'wait';
+  atLeast?: 'writer' | 'revise' | 'other' | 'wait';
+}
+
+/** Aşama başına ortalama süre: hattaki ve dönemde yayına alınan makalelerin o aşamada geçirdiği süre */
+export interface StageTimeStat {
+  name: string;
+  avgDays: number;
+  /** Ortalamaya giren makalelerden en az biri için süre alt sınır */
+  atLeast: boolean;
+  /** Bu aşamada süre geçirmiş makale sayısı */
+  cards: number;
 }
 
 export interface CardRef {
@@ -152,6 +179,10 @@ export interface BoardStats {
   ignoredListNames: string[];
   /** Revize sayılan listeler (reviseListNames ile eşleşen) */
   reviseListNames: string[];
+  /** Yazım aşaması sayılan listeler (writerListNames ile eşleşen); boşsa yayın ve revize dışındaki tüm aşamalar */
+  writerListNames: string[];
+  /** Aşama başına ortalama süre, pano sırasıyla */
+  stageTimes: StageTimeStat[];
   /** Sayılmayan kartlar: şablonlar ve bölüm başlığı (tam kapaklı) kartlar */
   excluded: { templates: number; separators: number };
   /** Panoda teslim tarihi kullanılıyor mu; kullanılmıyorsa geciken/yaklaşan bölümleri gösterilmez */
@@ -211,7 +242,7 @@ export function historyDaysFor(periodDays: number, staleDays: number): number {
 
 /** Yapılandırmadan analiz seçenekleri (rapor, önizleme ve kurulum kontrolü aynı hesabı kullanır). */
 export function analyzeOptions(
-  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames'>,
+  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames'>,
   now: Date,
   periodDays: number,
 ): AnalyzeOptions {
@@ -223,6 +254,7 @@ export function analyzeOptions(
     doneListNames: config.doneListNames,
     ignoreListNames: config.ignoreListNames,
     reviseListNames: config.reviseListNames,
+    writerListNames: config.writerListNames,
   };
 }
 
@@ -393,15 +425,20 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   }
   const ageOf = (c: TrelloCard): { days: number; atLeast: boolean } => stageAge.get(c.id) ?? { days: 0, atLeast: false };
 
-  // --- Sorumluda ve revizede geçen süre: kartın tüm liste ve üye hareketleri baştan sona yürünür ---
-  type Kind = 'work' | 'revise' | 'done' | 'off';
+  // --- Aşama süreleri ve yazarın süresi: kartın tüm liste ve üye hareketleri baştan sona yürünür ---
+  // Yazım aşamaları panoda yoksa (başka düzende pano) revize ve yayın dışındaki tüm aşamalar yazım sayılır
+  const isWriterName = makeNameMatcher(o.writerListNames ?? []);
+  const plainStage = (l: { id: string; name: string }): boolean => !doneListIds.has(l.id) && !isDoneName(l.name) && !isReviseName(l.name);
+  const writerOnBoard = stageLists.some((l) => plainStage(l) && isWriterName(l.name));
+  type Kind = 'writer' | 'other' | 'revise' | 'done' | 'off';
   /** Liste türü; panoda artık olmayan listeler hareketteki adıyla sınıflanır */
   const kindOf = (l: { id: string; name?: string } | undefined): Kind => {
     if (!l) return 'off';
     const name = listById.get(l.id)?.name ?? l.name ?? '';
     if (doneListIds.has(l.id) || isDoneName(name)) return 'done';
     if (ignoredListIds.has(l.id) || isIgnoredName(name)) return 'off';
-    return isReviseName(name) ? 'revise' : 'work';
+    if (isReviseName(name)) return 'revise';
+    return !writerOnBoard || isWriterName(name) ? 'writer' : 'other';
   };
   const isMove = (a: TrelloAction): boolean => a.type === 'updateCard' && !!a.data.listAfter;
   const memberOf = (a: TrelloAction): string | undefined => a.data.idMember ?? a.data.member?.id;
@@ -426,7 +463,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   }
   const roundDays = (ms: number): number => Math.round((ms / DAY) * 10) / 10;
   const timesCache = new Map<string, CardTimes>();
-  /** Kartın sorumluda / revizede / atanmadan geçirdiği süre. card yoksa (silinmiş) yalnızca hareketlerden. */
+  /** Kartın aşama aşama ve yazarda / revizede / diğer aşamalarda geçirdiği süre. card yoksa (silinmiş) yalnızca hareketlerden. */
   const timesOf = (cardId: string, card: TrelloCard | undefined): CardTimes => {
     const cached = timesCache.get(cardId);
     if (cached) return cached;
@@ -480,19 +517,27 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       open = true; // geçmişten önceki süre bilinmiyor
     }
     const start = t;
-    const ms = { owner: 0, revise: 0, wait: 0 };
+    const ms = { writer: 0, revise: 0, other: 0, wait: 0 };
     const bucket = (): keyof typeof ms | null => {
       const k = kindOf(list);
-      if (k === 'revise') return 'revise';
-      if (k === 'work') return members.size ? 'owner' : 'wait';
+      if (k === 'writer') return members.size ? 'writer' : 'wait';
+      if (k === 'revise' || k === 'other') return k;
       return null; // yayında ya da rapor dışı listede süre işlemez
     };
+    /** Aşama başına süre (liste kimliğiyle; adı panodan ya da hareketten) */
+    const perStage = new Map<string, { name: string; ms: number; atLeast: boolean }>();
     const atLeast = open ? (bucket() ?? undefined) : undefined;
+    const openStage = open ? list?.id : undefined;
     let reviseCount = kindOf(list) === 'revise' ? 1 : 0;
     const advance = (until: number): void => {
       if (until <= t) return;
       const b = bucket();
       if (b) ms[b] += until - t;
+      if (b && list) {
+        const s = perStage.get(list.id) ?? { name: listById.get(list.id)?.name ?? list.name ?? '', ms: 0, atLeast: list.id === openStage };
+        s.ms += until - t;
+        perStage.set(list.id, s);
+      }
       t = until;
     };
     for (const e of events) {
@@ -511,20 +556,27 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       }
     }
     advance(now);
+    const stages = [...perStage.entries()]
+      .sort(([a], [b]) => (order.get(a) ?? Number.MAX_SAFE_INTEGER) - (order.get(b) ?? Number.MAX_SAFE_INTEGER))
+      .map(([, s]): StageTime => ({ name: s.name, days: roundDays(s.ms), ...(s.atLeast ? { atLeast: true } : {}) }))
+      .filter((s) => s.days > 0 || s.atLeast);
     const result: CardTimes = {
-      ownerDays: roundDays(ms.owner),
+      writerDays: roundDays(ms.writer),
       reviseDays: roundDays(ms.revise),
       reviseCount,
+      otherDays: roundDays(ms.other),
       waitDays: roundDays(ms.wait),
+      stages,
       ...(atLeast ? { atLeast } : {}),
     };
     timesCache.set(cardId, result);
     return result;
   };
+  // Yazar süreleri listesi: yazım aşamasında kişiye atanmış süre geçmiş hattaki makaleler, en uzun önce
   const durationCards = active
     .map((c) => ({ c, t: timesOf(c.id, c) }))
-    .filter(({ t }) => t.ownerDays > 0 || t.atLeast === 'owner')
-    .sort((a, b) => b.t.ownerDays - a.t.ownerDays || b.t.reviseDays - a.t.reviseDays || a.c.name.localeCompare(b.c.name, 'tr'));
+    .filter(({ t }) => t.writerDays > 0 || t.atLeast === 'writer')
+    .sort((a, b) => b.t.writerDays - a.t.writerDays || b.t.reviseDays - a.t.reviseDays || a.c.name.localeCompare(b.c.name, 'tr'));
   const staleCards = active
     .filter((c) => ageOf(c).days >= o.staleDays)
     // Yayına en yakın aşamadakiler önce (en değerli tıkanıklık), aynı aşamada en uzun bekleyen önce
@@ -602,6 +654,27 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       return card && isVisible(card) ? ref(card, extra) : refFromAction(a, { ...extra, listName: a.data.listAfter?.name ?? '' });
     })
     .sort((x, y) => time(y.returnedAt) - time(x.returnedAt));
+
+  // --- Aşama başına ortalama süre: hattaki ve dönemde yayına alınan makalelerin her aşamada geçirdiği süre ---
+  const stageAcc = new Map<string, { sum: number; cards: number; atLeast: boolean }>();
+  const addStages = (t: CardTimes | undefined): void => {
+    for (const st of t?.stages ?? []) {
+      const a = stageAcc.get(st.name) ?? { sum: 0, cards: 0, atLeast: false };
+      a.sum += st.days;
+      a.cards++;
+      a.atLeast ||= !!st.atLeast;
+      stageAcc.set(st.name, a);
+    }
+  };
+  for (const c of active) addStages(timesOf(c.id, c));
+  for (const x of completed) addStages(x.ref.times);
+  const stagePosition = (name: string): number => {
+    const i = stageLists.findIndex((l) => l.name === name);
+    return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+  };
+  const stageTimes: StageTimeStat[] = [...stageAcc.entries()]
+    .sort(([a], [b]) => stagePosition(a) - stagePosition(b))
+    .map(([name, a]) => ({ name, avgDays: Math.round((a.sum / a.cards) * 10) / 10, atLeast: a.atLeast, cards: a.cards }));
 
   // --- Aşamalar ---
   const stages: StageStat[] = stageLists.map((l) => {
@@ -698,6 +771,8 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     doneListNames: snap.lists.filter((l) => doneListIds.has(l.id) && !l.closed).map((l) => l.name),
     ignoredListNames: snap.lists.filter((l) => ignoredListIds.has(l.id) && !l.closed).map((l) => l.name),
     reviseListNames: stageLists.filter((l) => kindOf(l) === 'revise').map((l) => l.name),
+    writerListNames: writerOnBoard ? stageLists.filter((l) => kindOf(l) === 'writer').map((l) => l.name) : [],
+    stageTimes,
     excluded,
     usesDue,
     staleDays: o.staleDays,

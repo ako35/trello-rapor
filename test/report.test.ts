@@ -142,24 +142,29 @@ describe('HTML rapor', () => {
     assert.equal(daysText(90, true), '90+ gün');
     assert.equal(durationText(0.4), '1 günden az');
     assert.equal(durationText(33.6), '34 gün');
-    assert.equal(timesText({ ownerDays: 90, reviseDays: 0, reviseCount: 0, waitDays: 0.3, atLeast: 'owner' }), 'sorumluda 90+ gün');
+    const t = { writerDays: 90, reviseDays: 0, reviseCount: 0, otherDays: 0, waitDays: 0.3, stages: [], atLeast: 'writer' as const };
+    assert.equal(timesText(t), 'yazarda 90+ gün');
+    assert.equal(timesText({ ...t, writerDays: 12, atLeast: undefined, reviseDays: 3, reviseCount: 1, otherDays: 9.6 }), 'yazarda 12 gün · revizede 3 gün (1 kez) · diğer aşamalarda 10 gün');
   });
 
-  it('makale başına sorumluda ve revizede geçen süreyi gösterir', () => {
+  it('makale başına yazarda, revizede ve diğer aşamalarda geçen süreyi ayrı gösterir', () => {
     const r = renderReport(demoStats(), meta);
     // Yayına alınanlar: kişiler ve süreler tek bilgi satırında, seri etiketi adın yanında
-    assert.match(r.html, /Mehmet Kaya, Can Öztürk · sorumluda 59 gün · revizede 8 gün \(2 kez\)<\/div>/);
+    assert.match(r.html, /Mehmet Kaya, Can Öztürk · yazarda 26 gün · revizede 8 gün \(2 kez\) · diğer aşamalarda 35 gün<\/div>/);
     assert.match(r.html, />Fıkıh 12<span[^>]*>Fıkıh<\/span><\/div>/);
-    assert.match(r.html, /Ortalama süre: sorumluda 37 gün, revizede 2 gün · revizeye giren: 1 \/ 4 makale/);
-    assert.ok(!r.html.includes('atanmadan'), 'atanmadan geçen süre gösterilmez');
-    // Makale süreleri: sorumlu süresi rozette, altında aşama ve kişiler; ilk 8 makale gösterilir, kalanı bağlantıyla
-    assert.match(r.html, /Uzman Onayı · Mehmet Kaya<\/div>/);
+    assert.match(r.html, /Ortalama süre: yazarda 7 gün, revizede 2 gün, diğer aşamalarda 31 gün · revizeye giren: 1 \/ 4 makale/);
+    assert.ok(!r.html.includes('atanmadan') && !r.html.includes('sorumluda'), 'eski "sorumluda" kalemi ve atanmadan geçen süre gösterilmez');
+    // Aşamalarda geçen süre: her aşamanın ortalaması, yazım aşaması işaretli
+    assert.ok(r.html.includes('>Aşamalarda geçen süre<') && r.html.includes('>Yazar süreleri<'));
+    assert.match(r.html, />Makaleye Başlananlar<\/td>[\s\S]{0,400}?>26\+ gün<\/td>[\s\S]{0,600}?13 makale · yazım aşaması/);
+    // Yazar süreleri: yazar süresi rozette, altında aşama, kişiler, revize ve diğer aşamalar; ilk 8 makale, kalanı bağlantıyla
+    assert.match(r.html, /Makale Revize · Zeynep Demir, Can Öztürk · revizede 16 gün \(1 kez\)<\/div>/);
     assert.match(r.html, />90\+ gün<\/span>/);
-    assert.match(r.html, /\+ 13 makale daha/);
+    assert.match(r.html, /\+ 3 makale daha/);
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
     assert.match(r.text, /6\. MAKALE SÜRELERİ/);
-    assert.match(r.text, /- Fıkıh 4 — Uzman Onayı · sorumluda 45 gün \(Ayşe Yılmaz, Can Öztürk\)/);
-    assert.match(r.text, /- \+ 13 makale daha/);
+    assert.match(r.text, /- Fıkıh 14 — Makaleye Başlananlar · yazarda 30 gün · diğer aşamalarda 30 gün \(Ayşe Yılmaz\)/);
+    assert.match(r.text, /- \+ 3 makale daha/);
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {

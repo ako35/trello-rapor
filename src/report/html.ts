@@ -89,7 +89,7 @@ const FONT ="-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 /** Kart listelerinde gösterilecek en fazla kart sayısı; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
 export interface ListLimits {
   completed: number;
-  /** Sorumluda geçen süre listesi */
+  /** Yazar süreleri listesi */
   durations: number;
   returned: number;
   stale: number;
@@ -173,12 +173,20 @@ export function reviseText(t: CardTimes | undefined): string {
   return t && (t.reviseCount > 0 || t.reviseDays > 0) ? `revizede ${durationText(t.reviseDays, t.atLeast === 'revise')} (${n(t.reviseCount)} kez)` : '';
 }
 
-/** "sorumluda 34 gün · revizede 6 gün (2 kez)": olmayan kalemler yazılmaz */
+/** "yazarda 34 gün" (yazım aşamasında, kişiye atanmışken); yazım aşamasında süre geçmediyse boş */
+export function writerText(t: CardTimes | undefined): string {
+  return t && (t.writerDays > 0 || t.atLeast === 'writer') ? `yazarda ${durationText(t.writerDays, t.atLeast === 'writer')}` : '';
+}
+
+/** "diğer aşamalarda 9 gün" (onaylar, görsel, SEO, yayına hazır…); süre geçmediyse boş */
+export function otherText(t: CardTimes | undefined): string {
+  return t && (t.otherDays > 0 || t.atLeast === 'other') ? `diğer aşamalarda ${durationText(t.otherDays, t.atLeast === 'other')}` : '';
+}
+
+/** "yazarda 34 gün · revizede 6 gün (2 kez) · diğer aşamalarda 9 gün": olmayan kalemler yazılmaz */
 export function timesText(t: CardTimes | undefined): string {
   if (!t) return '';
-  return [t.ownerDays > 0 || t.atLeast === 'owner' ? `sorumluda ${durationText(t.ownerDays, t.atLeast === 'owner')}` : '', reviseText(t)]
-    .filter(Boolean)
-    .join(' · ');
+  return [writerText(t), reviseText(t), otherText(t)].filter(Boolean).join(' · ');
 }
 
 function dates(timezone: string) {
@@ -385,23 +393,26 @@ type SectionKey = keyof typeof SECTIONS;
 /** Ortanca bekleme karşılaştırması: "90+" değerler daha uzun sayılır */
 const waitKey = (s: StageStat): number => (s.medianDays ?? -1) + (s.medianAtLeast ? 0.5 : 0);
 
-/** Yayına alınanların ortalama süreleri; süre bilgisi yoksa null */
-function averageOf(cards: CardRef[]): { owner: string; revise: string; revised: number; total: number } | null {
-  const timed = cards.map((c) => c.times).filter((t): t is CardTimes => !!t);
+/** Yayına alınanların ortalama süreleri; süre bilgisi yoksa (ya da eski biçimdeyse) null */
+function averageOf(cards: CardRef[]): { writer: string; revise: string; other: string; revised: number; total: number } | null {
+  const timed = cards.map((c) => c.times).filter((t): t is CardTimes => !!t && typeof t.writerDays === 'number');
   if (!timed.length) return null;
   const avg = (f: (t: CardTimes) => number): number => timed.reduce((a, t) => a + f(t), 0) / timed.length;
   return {
-    owner: durationText(avg((t) => t.ownerDays), timed.some((t) => t.atLeast === 'owner')),
+    writer: durationText(avg((t) => t.writerDays), timed.some((t) => t.atLeast === 'writer')),
     revise: durationText(avg((t) => t.reviseDays), timed.some((t) => t.atLeast === 'revise')),
+    other: durationText(avg((t) => t.otherDays), timed.some((t) => t.atLeast === 'other')),
     revised: timed.filter((t) => t.reviseCount > 0).length,
     total: timed.length,
   };
 }
 
-/** "Ortalama süre: sorumluda 37 gün, revizede 2 gün · revizeye giren: 1 / 4 makale" */
+/** "Ortalama süre: yazarda 26 gün, revizede 2 gün, diğer aşamalarda 30 gün · revizeye giren: 1 / 4 makale" */
 export function averageTimes(cards: CardRef[]): string {
   const a = averageOf(cards);
-  return a ? `Ortalama süre: sorumluda ${a.owner}, revizede ${a.revise} · revizeye giren: ${n(a.revised)} / ${n(a.total)} makale` : '';
+  return a
+    ? `Ortalama süre: yazarda ${a.writer}, revizede ${a.revise}, diğer aşamalarda ${a.other} · revizeye giren: ${n(a.revised)} / ${n(a.total)} makale`
+    : '';
 }
 
 /** Özetteki "Öne çıkanlar" cümleleri (« » vurgulu) */
@@ -415,7 +426,7 @@ function highlights(s: BoardStats, when: string): string[] {
     out.push(`En uzun bekleme ${B(slowest.name)} aşamasında: makaleler genelde ${B(daysText(slowest.medianDays, slowest.medianAtLeast) + 'dür')} orada.`);
   }
   const avg = averageOf(s.completed);
-  if (avg) out.push(`${cap(when)} yayına alınan makaleler sorumlusunda ortalama ${B(avg.owner)}, revizede ${B(avg.revise)} kaldı.`);
+  if (avg) out.push(`${cap(when)} yayına alınan makaleler yazarda ortalama ${B(avg.writer)}, revizede ${B(avg.revise)}, diğer aşamalarda ${B(avg.other)} kaldı.`);
   if (s.totals.created) out.push(`${cap(when)} ${B(`${n(s.totals.created)} yeni makale`)} eklendi.`);
   if (s.totals.unassigned) out.push(`${B(`${n(s.totals.unassigned)} makale`)} henüz kimseye atanmamış.`);
   if (s.usesDue && s.totals.overdue) out.push(`${B(`${n(s.totals.overdue)} makalenin`)} teslim tarihi geçti.`);
@@ -615,19 +626,45 @@ function peopleSection({ s, brand, limits, when }: Ctx): string[] {
   return rows;
 }
 
-/** Bölüm 6: hattaki makalelerin sorumluda geçirdiği süre */
+/** Bölüm 6: aşama başına süre ve yazarın gerçek süresi */
 function durationsSection({ s, brand, limits }: Ctx): string[] {
-  const rows = [sectionHead(6, SECTIONS.durations.id, SECTIONS.durations.title, 'Yayına hazırlanan her makale sorumlusunda toplam ne kadar kaldı', brand)];
-  // Eski arşiv kayıtlarında bu bilgi yoktur
+  const rows = [sectionHead(6, SECTIONS.durations.id, SECTIONS.durations.title, 'Makaleler hangi aşamada ne kadar kalıyor, yazarda ne kadar süre geçiyor', brand)];
+
+  // Aşamalarda geçen süre: her aşamanın ortalaması (aynı aşamaya birden çok giriş toplanır)
+  const stageTimes = s.stageTimes ?? [];
+  if (stageTimes.length) {
+    rows.push(subHead('Aşamalarda geçen süre', 'Hattaki ve bu dönem yayına alınan makalelerin her aşamada ortalama ne kadar kaldığı'));
+    const max = Math.max(...stageTimes.map((x) => x.avgDays), 1);
+    rows.push(
+      `<tr><td>${table(
+        stageTimes
+          .map((x) =>
+            metricRow(
+              x.name,
+              `${n(x.cards)} makale${s.writerListNames?.includes(x.name) ? ' · yazım aşaması' : s.reviseListNames?.includes(x.name) ? ' · revize' : ''}`,
+              x.avgDays,
+              max,
+              C.accent,
+              durationText(x.avgDays, x.atLeast),
+            ),
+          )
+          .join(''),
+      )}</td></tr>`,
+    );
+  }
+
+  // Yazar süreleri: yazım aşamasında, kişiye atanmışken geçen süre (onay, görsel, SEO ve revize hariç)
   const cards = s.durations ?? [];
+  const writerNames = s.writerListNames ?? [];
   rows.push(
-    noteLine(
-      s.reviseListNames?.length
-        ? 'Makale revizeye gidince sorumlunun süresi durur, revizeden dönünce kaldığı yerden devam eder. Sorumluda en uzun kalanlar önce.'
-        : 'Revize listesi tanımlı olmadığı için tüm süre sorumluya yazılıyor. Sorumluda en uzun kalanlar önce.',
+    subHead(
+      'Yazar süreleri',
+      writerNames.length
+        ? `Yalnızca yazım aşamasında (${esc(writerNames.join(', '))}) makale bir kişiye atanmışken geçen süre; revize, onay ve diğer aşamalar ayrı. En uzun önce.`
+        : 'Yazım aşaması bulunamadığı için revize ve yayın dışındaki tüm süre yazara yazılıyor (WRITER_LIST_NAMES ayarını kontrol edin). En uzun önce.',
     ),
   );
-  if (!cards.length) return [...rows, emptyLine('Kimseye atanmış makale yok.')];
+  if (!cards.length) return [...rows, emptyLine('Yazım aşamasında kimseye atanmış makale yok.')];
   rows.push(
     cardList(
       s,
@@ -635,8 +672,8 @@ function durationsSection({ s, brand, limits }: Ctx): string[] {
       limits,
       cards,
       limits.durations,
-      (c) => chip(durationText(c.times?.ownerDays ?? 0, c.times?.atLeast === 'owner'), C.ink, C.slateSoft),
-      (c) => [[c.listName, people(c)].filter(Boolean).join(' · '), reviseText(c.times)],
+      (c) => chip(durationText(c.times?.writerDays ?? 0, c.times?.atLeast === 'writer'), C.ink, C.slateSoft),
+      (c) => [[c.listName, people(c)].filter(Boolean).join(' · '), reviseText(c.times), otherText(c.times)],
     ),
   );
   return rows;
@@ -768,7 +805,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       head('people', ' (üzerinde / ilerleyen / yayınlanan / bekleyen)'),
       ...(s.members.length ? s.members.map((m) => `- ${m.name}: ${m.active} / ${m.advanced} / ${m.completed} / ${m.stale}`) : ['Kimseye atanmış makale yok.']),
       '',
-      head('durations', ' (sorumluda geçen süre, en uzun önce)'),
+      head('durations', ' (yazar süreleri: yazım aşamasında geçen süre, en uzun önce)'),
       ...listOf(
         s.durations ?? [],
         LIMIT_LEVELS[0]!.durations,
@@ -825,7 +862,7 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
   // Yalnızca bir şey ters gittiğinde: ayarlar panoyla eşleşmezse rapor sessizce yanıltmasın
   const warnings = [
     doneNames.length ? '' : 'Uyarı: hiçbir liste "yayında/tamamlandı" olarak eşleşmedi; DONE_LIST_NAMES ("Yayında sayılan listeler") ortam değişkenini kontrol edin.',
-    reviseNames.length ? '' : 'Uyarı: revize listesi bulunamadı; tüm süre sorumluya yazılıyor. REVISE_LIST_NAMES ("Revize listeleri") ortam değişkenini kontrol edin.',
+    reviseNames.length ? '' : 'Uyarı: revize listesi bulunamadı; revize süresi ayrı tutulmuyor. REVISE_LIST_NAMES ("Revize listeleri") ortam değişkenini kontrol edin.',
   ].filter(Boolean);
   const warningBox = warnings.length
     ? `<div style="margin-top:28px;padding:14px 16px;border-radius:12px;background:${C.amberSoft};font:400 13px/1.55 ${FONT};color:${C.amber}">${warnings.map((w) => `<div>${w}</div>`).join('')}</div>`
