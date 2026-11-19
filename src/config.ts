@@ -26,6 +26,8 @@ export interface Config {
    * Panelde kaydedilen hedefler bunun yerine geçer. Hedefi olmayan kişiler puanlanmaz.
    */
   writerTargets: Record<string, number>;
+  /** Panelde yazar olarak işaretlenen kişiler (Trello üye kimliği). Yalnızca panelden gelir; yoksa hedefi olanlar yazardır. */
+  writers?: string[];
   /** Otomatik gönderim açık mı (panelden duraklatılabilir) */
   enabled: boolean;
   /** weekly: her hafta `weekday` günü · monthly: her ay `monthDay` günü */

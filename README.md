@@ -38,7 +38,7 @@ Uzun listeler ve tablolar e-posta boyut sınırına (Gmail 102 KB'ı aşan ileti
 
 ### Yazar hedefleri ve puan
 
-Panelde **Rapor ayarları → Yazar hedefleri** bölümünden panodaki her kişiye haftalık hedef girilir (boş bırakılan puanlanmaz). Yerel denemede `WRITER_TARGETS` ortam değişkeni de kullanılabilir.
+Panelde **Rapor ayarları → Yazar hedefleri** bölümünde önce **Yazarları seç** listesinden yazarlar işaretlenir; hedef satırları yalnızca yazarlar için görünür ve yalnızca onların hedefi kaydedilir (Kontrol, SEO ya da kurum hesapları gibi yazar olmayan pano üyeleri listede çıkmaz). Her yazara haftalık hedef girilir; hedefi boş bırakılan yazar puanlanmaz. Yazar seçimi hiç kaydedilmemişse hedefi olan kişiler yazar sayılır. Yerel denemede `WRITER_TARGETS` ortam değişkeni de kullanılabilir.
 
 | Kural | Açıklama |
 |---|---|

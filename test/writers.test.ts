@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { loadConfig, parseWriterTargets } from '../src/config.ts';
-import { parseSettingsForm, settingsFromConfig, TARGET_FIELD_PREFIX } from '../src/settings.ts';
+import { applySettings, parseSettingsForm, settingsFromConfig, TARGET_FIELD_PREFIX, WRITER_FIELD, WRITER_SECTION_FIELD } from '../src/settings.ts';
 import { RETURN_PENALTY, SCORE_CAP, SCORE_WINDOW_DAYS, scoreFor, scoreWriters } from '../src/report/writers.ts';
 import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloList } from '../src/trello/types.ts';
 
@@ -224,5 +224,50 @@ describe('hedef ayarları', () => {
     f.set('weekday', '1');
     f.set('monthDay', '1');
     assert.deepEqual(parseSettingsForm(f, current).value.writerTargets, { m1: 3 });
+  });
+
+  const settingsForm = (): FormData => {
+    const f = new FormData();
+    f.set('recipients', 'a@b.com');
+    f.set('frequency', 'weekly');
+    f.set('weekday', '1');
+    f.set('monthDay', '1');
+    return f;
+  };
+
+  it('yalnızca yazar olarak işaretlenenleri kaydeder; yazar olmayanın hedefi atılır', () => {
+    const current = settingsFromConfig(loadConfig({ REPORT_TO: 'a@b.com' }));
+    const f = settingsForm();
+    f.set(WRITER_SECTION_FIELD, '1');
+    f.append(WRITER_FIELD, 'm1');
+    f.append(WRITER_FIELD, 'm2');
+    f.append(WRITER_FIELD, 'm1');
+    f.set(`${TARGET_FIELD_PREFIX}m1`, '3');
+    f.set(`${TARGET_FIELD_PREFIX}m3`, '3'); // yazar değil (gizli satırda kalmış hedef)
+    const { value, errors } = parseSettingsForm(f, current);
+    assert.deepEqual(errors, {});
+    assert.deepEqual(value.writers, ['m1', 'm2']);
+    assert.deepEqual(value.writerTargets, { m1: 3 });
+  });
+
+  it('hiç yazar işaretlenmezse yazar listesi boş kaydedilir; bölüm yoksa kayıtlı seçim korunur', () => {
+    const current = { ...settingsFromConfig(loadConfig({ REPORT_TO: 'a@b.com' })), writers: ['m1'], writerTargets: { m1: 3 } };
+    const empty = settingsForm();
+    empty.set(WRITER_SECTION_FIELD, '1');
+    empty.set(`${TARGET_FIELD_PREFIX}m1`, '3');
+    assert.deepEqual(parseSettingsForm(empty, current).value.writers, []);
+    assert.deepEqual(parseSettingsForm(empty, current).value.writerTargets, {});
+
+    const kept = parseSettingsForm(settingsForm(), current).value;
+    assert.deepEqual([kept.writers, kept.writerTargets], [['m1'], { m1: 3 }]);
+  });
+
+  it('rapora yalnızca yazarların hedefi geçer (eski kayıtta yazar dışı hedef kalmışsa yok sayılır)', () => {
+    const env = loadConfig({ REPORT_TO: 'a@b.com', WRITER_TARGETS: 'Onur Yılmaz=4' });
+    assert.deepEqual(applySettings(env, { writers: ['m1'], writerTargets: { m1: 3, m3: 3 } }).writerTargets, { m1: 3 });
+    // Yazar seçimi hiç kaydedilmemişse kayıtlı hedeflerin hepsi geçerli
+    assert.deepEqual(applySettings(env, { writerTargets: { m1: 3, m3: 3 } }).writerTargets, { m1: 3, m3: 3 });
+    // Panelde hedef yoksa .env hedefleri kullanılır
+    assert.deepEqual(applySettings(env, { recipients: ['x@y.com'] }).writerTargets, { 'Onur Yılmaz': 4 });
   });
 });

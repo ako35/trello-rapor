@@ -4,11 +4,14 @@ import { useActionState, useState, type ReactNode } from 'react';
 import { WEEKDAY_NAMES } from '../../../src/schedule.ts';
 import type { ReportSettings } from '../../../src/settings.ts';
 
-/** settings.ts'teki TARGET_FIELD_PREFIX ile aynı (istemci paketine sunucu modülü taşınmasın diye kopya) */
-const TARGET_FIELD_PREFIX = 'target:';
 import { SubmitButton } from '../../_components/submit-button.tsx';
 import { btn, Card, field, fieldBox, Notice } from '../../_components/ui.tsx';
 import { saveSettingsAction, type SettingsState } from '../actions.ts';
+
+// settings.ts'teki form alanı adlarıyla aynı (istemci paketine sunucu modülü taşınmasın diye kopya)
+const TARGET_FIELD_PREFIX = 'target:';
+const WRITER_FIELD = 'writer';
+const WRITER_SECTION_FIELD = 'writerSection';
 
 function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: string; children: ReactNode }) {
   return (
@@ -37,6 +40,7 @@ export function SettingsForm({
   members,
   membersError,
   targets,
+  writers,
   rules,
 }: {
   settings: ReportSettings;
@@ -49,6 +53,8 @@ export function SettingsForm({
   membersError: string | null;
   /** Kayıtlı haftalık hedefler, kişi kimliğine göre */
   targets: Record<string, number>;
+  /** Yazar olarak işaretli kişiler (kimlik); yalnızca bunların hedef satırı görünür */
+  writers: string[];
   /** Puan kuralları (sunucudaki hesapla aynı sayılar) */
   rules: { maxTarget: number; scoreCap: number; returnPenalty: number };
 }) {
@@ -64,6 +70,39 @@ export function SettingsForm({
     recipients: raw?.recipients ?? settings.recipients.join('\n'),
   };
   const [frequency, setFrequency] = useState(v.frequency);
+  // Yazar seçimi formun dışında tutulur: kayıt sonrası form yeniden kurulsa da seçim kaybolmaz
+  const [writerIds, setWriterIds] = useState(writers);
+  const [pickerOpen] = useState(!writers.length);
+  const toggleWriter = (id: string, on: boolean): void =>
+    setWriterIds((ids) => (on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id)));
+  const firstWriter = members.find((m) => writerIds.includes(m.id))?.id;
+  // Yazar olmayanın satırı gizlenir ama silinmez: yeniden işaretlenince yazılan hedef kaybolmaz (sunucu da kaydetmez)
+  const targetRow = (m: { id: string; name: string }): ReactNode => {
+    const id = `${TARGET_FIELD_PREFIX}${m.id}`;
+    const value = raw?.[id] ?? (targets[m.id] ? String(targets[m.id]) : '');
+    const shown = writerIds.includes(m.id);
+    return (
+      <li key={m.id} className={`${shown ? 'flex' : 'hidden'} items-center gap-3 py-2 ${shown && m.id !== firstWriter ? 'border-t border-line' : ''}`}>
+        <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm font-medium text-ink" title={m.name}>
+          {m.name}
+        </label>
+        <input
+          id={id}
+          name={id}
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={rules.maxTarget}
+          step={1}
+          placeholder="–"
+          defaultValue={value}
+          aria-label={`${m.name} haftalık hedef`}
+          className={`${fieldBox} w-24 shrink-0 text-right tabular-nums`}
+        />
+        <span className="w-16 shrink-0 text-xs text-muted">/ hafta</span>
+      </li>
+    );
+  };
   const hour = `${String(sendHour).padStart(2, '0')}:00`;
   const invalid = (k: keyof ReportSettings) => (errors[k] ? { 'aria-invalid': true, 'aria-describedby': `${k}-error` } : {});
 
@@ -130,42 +169,44 @@ export function SettingsForm({
 
       <Card
         title="Yazar hedefleri"
-        description={`Haftalık hedef: kişinin bir haftada bitirmesi beklenen makale sayısı; makalenin revizeye ya da onaya gitmesi bitmiş sayılır. Boş bırakılan kişi puanlanmaz. Puan: hedefin tamamı 100, fazlası en fazla ${rules.scoreCap}; teslimden sonra yazım listesine geri gönderilen her makale −${rules.returnPenalty}.`}
+        description={`Haftalık hedef: yazarın bir haftada bitirmesi beklenen makale sayısı; makalenin revizeye ya da onaya gitmesi bitmiş sayılır. Hedefi boş bırakılan yazar puanlanmaz. Puan: hedefin tamamı 100, fazlası en fazla ${rules.scoreCap}; teslimden sonra yazım listesine geri gönderilen her makale −${rules.returnPenalty}.`}
       >
         {membersError ? (
           <Notice tone="warn" title="Kişiler Trello'dan alınamadı">
-            {membersError} Kayıtlı hedefler korunuyor.
+            {membersError} Kayıtlı yazarlar ve hedefler korunuyor.
           </Notice>
         ) : (
           <div className="flex flex-col">
+            <input type="hidden" name={WRITER_SECTION_FIELD} value="1" />
             {errors.writerTargets ? <p className="mb-2 text-xs text-bad">{errors.writerTargets}</p> : null}
-            <ul className="divide-y divide-line">
-              {members.map((m) => {
-                const id = `${TARGET_FIELD_PREFIX}${m.id}`;
-                const value = raw?.[id] ?? (targets[m.id] ? String(targets[m.id]) : '');
-                return (
-                  <li key={m.id} className="flex items-center gap-3 py-2">
-                    <label htmlFor={id} className="min-w-0 flex-1 truncate text-sm font-medium text-ink" title={m.name}>
-                      {m.name}
+            {writerIds.length ? null : (
+              <p className="py-2 text-sm text-muted">Henüz yazar seçilmedi. Aşağıdaki listeden yazarları işaretleyin, sonra hedeflerini girin.</p>
+            )}
+            <ul>{members.map(targetRow)}</ul>
+
+            <details className="mt-3 rounded-lg border border-line" open={pickerOpen}>
+              <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-ink">
+                Yazarları seç <span className="font-normal text-muted">({writerIds.length} / {members.length} kişi yazar)</span>
+              </summary>
+              <div className="border-t border-line px-3 py-3">
+                <p className="mb-3 text-xs text-muted">Yalnızca işaretli kişiler hedef alır ve raporda puanlanır. Değişiklik &quot;Kaydet&quot; ile geçerli olur.</p>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
+                  {members.map((m) => (
+                    <label key={m.id} className="flex min-w-0 items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        name={WRITER_FIELD}
+                        value={m.id}
+                        checked={writerIds.includes(m.id)}
+                        onChange={(e) => toggleWriter(m.id, e.target.checked)}
+                        className="h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                      />
+                      <span className="truncate">{m.name}</span>
                     </label>
-                    <input
-                      id={id}
-                      name={id}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={rules.maxTarget}
-                      step={1}
-                      placeholder="–"
-                      defaultValue={value}
-                      aria-label={`${m.name} haftalık hedef`}
-                      className={`${fieldBox} w-24 shrink-0 text-right tabular-nums`}
-                    />
-                    <span className="w-16 shrink-0 text-xs text-muted">/ hafta</span>
-                  </li>
-                );
-              })}
-            </ul>
+                  ))}
+                </div>
+              </div>
+            </details>
           </div>
         )}
       </Card>

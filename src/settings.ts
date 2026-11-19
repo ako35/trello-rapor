@@ -2,6 +2,10 @@ import { EMAIL, MAX_WRITER_TARGET, parseFrequency, type Config, type Frequency }
 
 /** Formda yazar hedefi alanlarının ön eki: target:<Trello üye kimliği> */
 export const TARGET_FIELD_PREFIX = 'target:';
+/** Formda "yazar" kutuları (değer: Trello üye kimliği) */
+export const WRITER_FIELD = 'writer';
+/** Formda yazar seçimi bölümünün bulunduğunu belirten gizli alan (hiç kutu işaretli değilse de gönderilir) */
+export const WRITER_SECTION_FIELD = 'writerSection';
 
 /**
  * Panelden değiştirilebilen ayarlar: gönderim takvimi ve alıcılar. Neon'daki `settings` tablosunda
@@ -18,6 +22,15 @@ export interface ReportSettings {
   monthDay: number;
   /** Yazarların haftalık hedefi (Trello üye kimliği → biten makale). Eski kayıtlarda yoktur. */
   writerTargets?: Record<string, number>;
+  /** Yazar olarak işaretlenen kişiler (Trello üye kimliği). Hedef yalnızca bunlara verilir. Eski kayıtlarda yoktur. */
+  writers?: string[];
+}
+
+/** Hedefleri yalnızca yazar olarak işaretlenen kişilere indirir */
+function onlyWriters(targets: Record<string, number>, writers: string[] | undefined): Record<string, number> {
+  if (!writers) return targets;
+  const keep = new Set(writers);
+  return Object.fromEntries(Object.entries(targets).filter(([id]) => keep.has(id)));
 }
 
 export function settingsFromConfig(c: Config): ReportSettings {
@@ -28,6 +41,7 @@ export function settingsFromConfig(c: Config): ReportSettings {
     weekday: c.weekday,
     monthDay: c.monthDay,
     writerTargets: c.writerTargets,
+    writers: c.writers,
   };
 }
 
@@ -41,7 +55,9 @@ export function applySettings(c: Config, s: Partial<ReportSettings> | null | und
     frequency: s.frequency ?? c.frequency,
     weekday: s.weekday ?? c.weekday,
     monthDay: s.monthDay ?? c.monthDay,
-    writerTargets: s.writerTargets ?? c.writerTargets,
+    // Panelde kaydedilen hedefler kişi kimliğiyledir ve yalnızca yazarlar için geçerlidir
+    writerTargets: s.writerTargets ? onlyWriters(s.writerTargets, s.writers) : c.writerTargets,
+    writers: s.writers ?? c.writers,
   };
 }
 
@@ -70,7 +86,12 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
   const frequency = parseFrequency(str('frequency'));
   if (!frequency) errors.frequency = 'Sıklık haftalık ya da aylık olmalı.';
 
-  // Yazar hedefleri: formda bu bölüm yoksa (Trello'ya ulaşılamadıysa) mevcut hedefler korunur
+  // Yazarlar: formda bu bölüm yoksa (Trello'ya ulaşılamadıysa) mevcut seçim korunur
+  const writers = form.has(WRITER_SECTION_FIELD)
+    ? [...new Set(form.getAll(WRITER_FIELD).map((v) => String(v).trim()).filter(Boolean))]
+    : current.writers;
+
+  // Yazar hedefleri: formda bu bölüm yoksa mevcut hedefler korunur; yazar olmayanın hedefi kaydedilmez
   let writerTargets = current.writerTargets;
   const targetFields = [...form.keys()].filter((k) => k.startsWith(TARGET_FIELD_PREFIX));
   if (targetFields.length) {
@@ -84,7 +105,7 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
       else if (n > 0) next[k.slice(TARGET_FIELD_PREFIX.length)] = n;
     }
     if (badTargets.length) errors.writerTargets = `Hedef 0 ile ${MAX_WRITER_TARGET} arasında bir tam sayı olmalı (hatalı: ${badTargets.join(', ')}).`;
-    else writerTargets = next;
+    else writerTargets = onlyWriters(next, writers);
   }
 
   const value: ReportSettings = {
@@ -94,6 +115,7 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
     weekday: int('weekday', 1, 7, 'Gün'),
     monthDay: int('monthDay', 1, 28, 'Ayın günü'),
     writerTargets,
+    writers,
   };
   return { value, errors };
 }

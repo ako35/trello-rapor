@@ -15,6 +15,8 @@ export default async function SettingsPage() {
   // Hedefler kişi kimliğiyle saklanır; .env'den (WRITER_TARGETS) adla gelmişse kimliğe çevrilir
   const { members, error: membersError } = await boardMembers(p.config);
   const targets = Object.fromEntries(resolveTargets(p.settings.writerTargets ?? {}, members).byId);
+  // Yazar seçimi henüz kaydedilmediyse hedefi olan kişiler yazar sayılır
+  const writers = p.settings.writers ?? Object.keys(targets);
   return (
     <>
       <PageHeader title="Rapor ayarları" description="Raporun ne zaman ve kime gönderileceği, yazarların haftalık hedefleri. Değişiklikler bir sonraki raporda geçerli olur." />
@@ -33,6 +35,7 @@ export default async function SettingsPage() {
           members={members.map((m) => ({ id: m.id, name: m.fullName || m.username }))}
           membersError={membersError}
           targets={targets}
+          writers={writers}
           rules={{ maxTarget: MAX_WRITER_TARGET, scoreCap: SCORE_CAP, returnPenalty: RETURN_PENALTY }}
         />
       </div>

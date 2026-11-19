@@ -100,7 +100,7 @@ describe('panel ayarları', () => {
     assert.equal(value.weekday, 3);
     assert.equal(value.enabled, true);
     // Panelde yalnızca takvim, alıcılar ve yazar hedefleri saklanır; pano ve rapor içeriği ortam değişkenlerindedir
-    assert.deepEqual(Object.keys(value).sort(), ['enabled', 'frequency', 'monthDay', 'recipients', 'weekday', 'writerTargets']);
+    assert.deepEqual(Object.keys(value).sort(), ['enabled', 'frequency', 'monthDay', 'recipients', 'weekday', 'writerTargets', 'writers']);
   });
 
   it('hatalı alanları ayrı ayrı bildirir', () => {
