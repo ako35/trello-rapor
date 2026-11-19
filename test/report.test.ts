@@ -6,7 +6,7 @@ import { after, before, describe, it } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
-import { analyze, analyzeOptions } from '../src/report/analyze.ts';
+import { analyze, analyzeOptions, membersOnlyWriters, UNASSIGNED } from '../src/report/analyze.ts';
 import { changeBadge, compareLabel, daysText, durationText, esc, renderPanelHtml, renderReport, textOn, timesText } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { fakeTrello } from './helpers.ts';
@@ -257,5 +257,30 @@ describe('Resend', () => {
       assert.match(err.message, /REPORT_FROM/);
       return true;
     });
+  });
+});
+
+describe('kişiler tablosu ve yazar seçimi', () => {
+  const meta = { title: 'Haftalık Trello Raporu', brandColor: '#1F4ED8', timezone: 'Europe/Istanbul', generatedAt: NOW };
+
+  it('yazar seçimi varsa yalnızca yazarları ve "Atanmamış" satırını gösterir', () => {
+    const [all] = demoStats();
+    assert.ok(all!.members.some((m) => m.id === 'm-can'), 'örnek panoda Can Öztürk var');
+    const st = membersOnlyWriters(all!, ['m-ayse', 'm-mehmet']);
+    assert.equal(st.writersOnly, true);
+    assert.deepEqual(st.members.map((m) => m.id).filter((id) => id !== UNASSIGNED).sort(), ['m-ayse', 'm-mehmet']);
+    assert.equal(st.members.some((m) => m.id === UNASSIGNED), all!.members.some((m) => m.id === UNASSIGNED));
+
+    const html = renderPanelHtml([st], meta);
+    const people = html.slice(html.indexOf('id="kisiler"'), html.indexOf('id="sureler"'));
+    assert.ok(people.includes('Ayşe Yılmaz') && people.includes('Mehmet Kaya'));
+    assert.ok(!people.includes('Can Öztürk') && !people.includes('Zeynep Demir'), 'yazar olmayanlar listelenmez');
+    assert.match(people, /yazar olarak seçilen kişiler gösterilir/);
+  });
+
+  it('yazar seçimi yoksa ya da boşsa herkesi gösterir', () => {
+    const [all] = demoStats();
+    assert.equal(membersOnlyWriters(all!, undefined), all);
+    assert.equal(membersOnlyWriters(all!, []), all);
   });
 });

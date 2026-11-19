@@ -663,7 +663,7 @@ function attentionSection({ s, brand, d, limits, when, nums }: Ctx): string[] {
 /** Bölüm 5: kişi başına makale sayıları */
 function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   const rows = [sectionHead(nums.people, SECTIONS.people.id, SECTIONS.people.title, `Kimin üzerinde kaç makale var, ${when} ne kadarı ilerledi`, brand)];
-  if (!s.members.length) return [...rows, emptyLine('Kimseye atanmış makale yok.')];
+  if (!s.members.length) return [...rows, emptyLine(s.writersOnly ? 'Seçilen yazarlara atanmış makale yok.' : 'Kimseye atanmış makale yok.')];
   const cols: { title: string; value: (m: BoardStats['members'][number]) => number; color: string }[] = [
     { title: 'Üzerinde', value: (m) => m.active, color: C.ink },
     { title: 'İlerleyen', value: (m) => m.advanced, color: C.ink },
@@ -681,7 +681,7 @@ function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   const named = s.members.filter((m) => m.id !== UNASSIGNED);
   const shown = [...named.slice(0, limits.tableRows), ...s.members.filter((m) => m.id === UNASSIGNED)];
   rows.push(`<tr><td style="padding-top:8px">${table(
-    `<tr>${th('Kişi', 'left')}${cols.map((c) => th(c.title)).join('')}</tr>` +
+    `<tr>${th(s.writersOnly ? 'Yazar' : 'Kişi', 'left')}${cols.map((c) => th(c.title)).join('')}</tr>` +
       shown
         .map(
           (m) => `<tr>
@@ -694,7 +694,7 @@ function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   )}</td></tr>`);
   rows.push(
     noteLine(
-      `Üzerinde: kişiye atanmış, henüz yayınlanmamış makale · İlerleyen ve Yayınlanan: ${when} · Bekleyen: ${n(s.staleDays)}+ gündür aynı aşamada. Birden çok kişiye atanmış makale her birinde sayılır.`,
+      `Üzerinde: kişiye atanmış, henüz yayınlanmamış makale · İlerleyen ve Yayınlanan: ${when} · Bekleyen: ${n(s.staleDays)}+ gündür aynı aşamada. Birden çok kişiye atanmış makale her birinde sayılır.${s.writersOnly ? ' Yalnızca panelde yazar olarak seçilen kişiler gösterilir.' : ''}`,
     ),
   );
   return rows;

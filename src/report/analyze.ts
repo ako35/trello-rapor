@@ -195,6 +195,8 @@ export interface BoardStats {
   stages: StageStat[];
   series: SeriesStat[];
   members: MemberStat[];
+  /** Kişiler tablosu panelde seçilen yazarlara indirildiyse true (bkz. membersOnlyWriters) */
+  writersOnly?: boolean;
   completed: CardRef[];
   /** Hattaki makaleler, sorumluda geçen süreye göre (en uzun önce); hiç kimseye atanmamış olanlar hariç */
   durations: CardRef[];
@@ -212,6 +214,16 @@ export const MAX_HISTORY_DAYS = 730;
 const MEMBER_ACTIONS = new Set(['addMemberToCard', 'removeMemberFromCard']);
 export const NO_LABEL = '__none__';
 export const UNASSIGNED = '__none__';
+
+/**
+ * Kişiler tablosunu panelde yazar olarak seçilen kişilere indirir; "Atanmamış" satırı kalır (yazarlara
+ * dağıtılacak işi gösterir). Yazar seçimi yoksa ya da boşsa herkes olduğu gibi kalır.
+ */
+export function membersOnlyWriters(st: BoardStats, writers: readonly string[] | undefined): BoardStats {
+  if (!writers?.length) return st;
+  const keep = new Set(writers);
+  return { ...st, members: st.members.filter((m) => m.id === UNASSIGNED || keep.has(m.id)), writersOnly: true };
+}
 /** Kart oluşturan hareketler (data.list: oluşturulduğu liste) */
 export const CREATE_ACTIONS = new Set(['createCard', 'copyCard', 'moveCardToBoard', 'convertToCardFromCheckItem']);
 
