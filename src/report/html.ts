@@ -5,6 +5,10 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type Ca
  * güvenilir biçimde göstermediği için tablo tabanlı düzen, satır içi stiller ve tablo hücresinden
  * çizilen çubuk grafikler kullanılır. Görsel dosya üretmeye gerek kalmaz.
  *
+ * Görünüm kart tabanlı bir göstergedir: renkli başlık bandı, içindekiler rozetleri ve her bölüm ayrı bir kart
+ * (beyaz zemin, ince kenar, yuvarlak köşe). Özet büyük sayılı kutularla, yazar hedefleri halka ve ilerleme
+ * çubuğuyla gösterilir. Panel sürümünde halkalar gerçek orandadır (conic-gradient); e-postada renkli çerçeve.
+ *
  * Rapor bir makale üretim hattını numaralı bölümlerle, sade bir dille anlatır:
  *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Yayına alınanlar · Makaleler nerede? ·
  *   Dikkat gerekenler · Kişiler · Makale süreleri · Seriler — numaralar sırayla, boşluksuz verilir.
@@ -42,6 +46,10 @@ const EMAIL_COLORS = {
   amberSoft: '#FEF0C7',
   green: '#067647',
   greenSoft: '#DCFAE6',
+  /** Çubuk ve halka dolguları: yazı renklerinden daha canlı tonlar (yazı için koyu tonlar kalır) */
+  greenFill: '#17B26A',
+  amberFill: '#F79009',
+  redFill: '#F04438',
   slateSoft: '#F4F5F8',
   /** Vurgu (kurumsal renk); her raporda REPORT_BRAND_COLOR'dan yeniden hesaplanır */
   accent: '#1F4ED8',
@@ -72,8 +80,11 @@ const PANEL_COLORS: Palette = {
   amberSoft: 'var(--color-warn-soft)',
   green: 'var(--color-good)',
   greenSoft: 'var(--color-good-soft)',
-  // Panelde kartlar sayfa zemininden yüzey rengiyle ayrılır (koyu temada daha belirgin)
-  slateSoft: 'var(--color-surface)',
+  greenFill: 'var(--color-good-fill)',
+  amberFill: 'var(--color-warn-fill)',
+  redFill: 'var(--color-bad-fill)',
+  // Bölümler yüzey renginde kartlardır; kart içindeki yumuşak zeminler (özet kutuları, tablo başlığı) bir ton koyu
+  slateSoft: 'var(--color-sunken)',
   accent: 'var(--color-accent)',
   accentSoft: 'var(--color-accent-soft)',
   onAccent: 'var(--color-accent-ink)',
@@ -84,7 +95,19 @@ const PANEL_COLORS: Palette = {
  * Üretim tamamen eşzamanlı olduğundan iki üretim birbirine karışmaz.
  */
 let C: Palette = EMAIL_COLORS;
-const FONT ="-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
+const EMAIL_FONT = "-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
+/** Yazı ailesi: e-postada sistem yazıları, panelde panelin yazısı (Inter) */
+let FONT = EMAIL_FONT;
+/** Panel sürümü üretiliyor mu: tarayıcıya özgü süsler (oranlı halka, gölge) yalnızca panelde */
+let PANEL = false;
+
+/** İki rengi karıştırır (amount: 0 a, 1 b): başlık bandının ikinci ton rengi için */
+function mixHex(a: string, b: string, amount: number): string {
+  const x = parseInt(a.slice(1), 16);
+  const y = parseInt(b.slice(1), 16);
+  const ch = (sh: number): string => Math.round(((x >> sh) & 255) + (((y >> sh) & 255) - ((x >> sh) & 255)) * amount).toString(16).padStart(2, '0');
+  return `#${ch(16)}${ch(8)}${ch(0)}`.toUpperCase();
+}
 
 /** Kart listelerinde gösterilecek en fazla kart sayısı; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
 export interface ListLimits {
@@ -243,20 +266,71 @@ function metricRow(label: string, sub: string, value: number, max: number, color
 }
 
 /**
- * Bölüm başlığı: yumuşak zeminli numara, ad ve bölümün yanıtladığı soru. Bölümler geniş boşluk ve ince
- * bir çizgiyle ayrılır.
+ * Bölüm başlığı (kartın üst satırı): yumuşak zeminli numara, ad ve bölümün yanıtladığı soru.
  */
 function sectionHead(num: number, id: string, title: string, question: string, _brand: string): string {
-  const spacer = num > 1 ? `<tr><td style="height:36px;font-size:0;line-height:0">&nbsp;</td></tr>` : '';
-  return `${spacer}<tr><td id="${id}" style="padding:${num > 1 ? '30px' : '20px'} 0 12px;${num > 1 ? `border-top:1px solid ${C.rule}` : ''}">
+  return `<tr><td id="${id}" style="padding:0 0 16px">
     ${table(`<tr>
-      <td width="44" valign="top"><div style="width:32px;height:32px;border-radius:9px;background:${C.accentSoft};color:${C.accent};font:700 15px/32px ${FONT};text-align:center">${num}</div></td>
-      <td valign="top">
-        <div style="font:700 20px/1.3 ${FONT};color:${C.ink};letter-spacing:-.01em">${esc(title)}</div>
-        <div style="font:400 14px/1.5 ${FONT};color:${C.muted};padding-top:2px">${question}</div>
+      <td width="48" valign="top"><div style="width:36px;height:36px;border-radius:11px;background:${C.accentSoft};color:${C.accent};font:700 15px/36px ${FONT};text-align:center">${num}</div></td>
+      <td valign="middle">
+        <div style="font:700 19px/1.3 ${FONT};color:${C.ink};letter-spacing:-.015em">${esc(title)}</div>
+        <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${question}</div>
       </td>
     </tr>`)}
   </td></tr>`;
+}
+
+/**
+ * Bölüm kartı: beyaz (panelde yüzey rengi) zemin, ince kenar ve yuvarlak köşe; kartlar arasında boşluk.
+ * Satırlar boşsa (örn. hedef tanımlı değilse) hiçbir şey çizilmez.
+ */
+function sectionCard(rows: string[]): string {
+  const inner = rows.filter(Boolean).join('');
+  if (!inner) return '';
+  const shadow = PANEL ? ';box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.05)' : '';
+  return `<tr><td style="padding-top:16px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" style="border-collapse:separate;background:${C.card};border:1px solid ${C.rule};border-radius:18px${shadow}">
+      <tr><td class="card" style="padding:24px 24px 20px">${table(inner)}</td></tr>
+    </table>
+  </td></tr>`;
+}
+
+/** Durum rengi: hedef tuttu yeşil, yarısını geçti amber, altında kırmızı (fg yazı, bg rozet zemini, fill çubuk/halka) */
+const scoreTone = (met: boolean, ratioPct: number): { fg: string; bg: string; fill: string } =>
+  met
+    ? { fg: C.green, bg: C.greenSoft, fill: C.greenFill }
+    : ratioPct >= 50
+      ? { fg: C.amber, bg: C.amberSoft, fill: C.amberFill }
+      : { fg: C.red, bg: C.redSoft, fill: C.redFill };
+
+/**
+ * Hedef halkası: ortada oran. Panelde halka gerçek oranda dolar (conic-gradient); e-posta istemcileri bunu
+ * göstermediği için e-postada durum renginde tam çerçeve çizilir.
+ */
+function ring(pct: number, color: string, size = 56): string {
+  const label = `<span style="font:700 ${size >= 56 ? 14 : 12}px/1 ${FONT};color:${C.ink};letter-spacing:-.02em">%${n(pct)}</span>`;
+  if (!PANEL) {
+    const inner = size - 10;
+    return `<div style="width:${inner}px;height:${inner}px;border-radius:50%;border:5px solid ${color};text-align:center;line-height:${inner}px">${label}</div>`;
+  }
+  const fill = Math.max(0, Math.min(100, pct));
+  const hole = size - 12;
+  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:conic-gradient(${color} ${fill}%,${C.track} 0);position:relative">
+    <div style="position:absolute;top:6px;left:6px;width:${hole}px;height:${hole}px;border-radius:50%;background:${C.card};display:flex;align-items:center;justify-content:center">${label}</div>
+  </div>`;
+}
+
+/** Ad baş harfleri rozeti: "Onur Yılmaz" → "OY"; atanmamış satır için soluk tire */
+function avatar(name: string, muted = false): string {
+  const initials = muted
+    ? '–'
+    : name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w.charAt(0).toLocaleUpperCase('tr-TR'))
+        .join('');
+  return `<span class="av" style="display:inline-block;width:30px;height:30px;border-radius:50%;background:${muted ? C.slateSoft : C.accentSoft};color:${muted ? C.faint : C.accent};font:700 12px/30px ${FONT};text-align:center;vertical-align:middle;margin-right:10px">${esc(initials)}</span>`;
 }
 
 /** Bölüm içindeki alt başlık (örn. "Uzun süredir bekleyenler (12)") */
@@ -321,13 +395,13 @@ function moreLine(hidden: number, boardUrl: string, _brand: string, noun = 'maka
   }</td></tr>`;
 }
 
-/** Özet kartı: yumuşak zeminde büyük sayı, ne olduğu ve bir satırlık açıklaması */
-function kpiTile(value: string, label: string, hint: string, color: string, change = ''): string {
+/** Özet kartı: üstte renkli nokta ve ne olduğu, ortada büyük sayı, altta açıklama ve değişim rozeti */
+function kpiTile(value: string, label: string, hint: string, color: string, change = '', dot = color): string {
   // Zemin hücrenin kendisinde: aynı satırdaki kartlar eşit boyda olur
-  return `<td class="kpi" width="25%" valign="top" bgcolor="${C.slateSoft}" style="padding:16px;border-radius:12px;background:${C.slateSoft}">
-    <div style="font:700 32px/1.1 ${FONT};color:${color};letter-spacing:-.02em">${value}</div>
-    <div style="font:600 14px/1.35 ${FONT};color:${C.ink};padding-top:8px">${label}</div>
-    <div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${hint}</div>
+  return `<td class="kpi" width="25%" valign="top" bgcolor="${C.slateSoft}" style="padding:16px 16px 14px;border-radius:14px;background:${C.slateSoft}">
+    <div style="font:600 12px/1.3 ${FONT};color:${C.muted};white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${dot};margin-right:7px;vertical-align:1px"></span>${label}</div>
+    <div style="font:700 34px/1.05 ${FONT};color:${color};letter-spacing:-.03em;padding-top:12px;font-variant-numeric:tabular-nums">${value}</div>
+    <div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:6px">${hint}</div>
     ${change}
   </td>`;
 }
@@ -337,9 +411,12 @@ function kpiTile(value: string, label: string, hint: string, color: string, chan
  * şeffaf kenar kartlar arasında boşluk bırakır; kişi tablosunun yazı ve boşlukları küçülür.
  */
 const mobileCss = (scope: string): string => `@media (max-width: 540px) {
+  ${scope}.card { padding:18px 14px 16px !important; }
+  ${scope}.av { display:none !important; }
+  ${scope}.hero { padding:22px 20px !important; }
   ${scope}.kpi { display:inline-block !important; width:50% !important; box-sizing:border-box !important; vertical-align:top; border:5px solid transparent !important; background-clip:padding-box !important; }
-  ${scope}.tr-th { padding:8px 4px !important; font-size:9px !important; letter-spacing:0 !important; }
-  ${scope}.tr-td { padding:10px 4px !important; font-size:13px !important; }
+  ${scope}.tr-th { padding:8px 3px !important; font-size:8.5px !important; letter-spacing:0 !important; }
+  ${scope}.tr-td { padding:10px 3px !important; font-size:13px !important; }
 }`;
 
 /** "geçen haftaya göre", "geçen aya göre", "önceki 10 güne göre" */
@@ -362,10 +439,12 @@ const cap = (s: string): string => s.charAt(0).toLocaleUpperCase('tr-TR') + s.sl
 /** Değişim oku. good: artışın iyi mi (up), kötü mü (down) yoksa nötr mü (none) olduğu. */
 export function changeBadge(cur: number, prev: number, good: 'up' | 'down' | 'none', unit = ''): string {
   const d = cur - prev;
-  if (d === 0) return `<div style="font:500 12px/1.3 ${FONT};color:${C.faint};padding-top:4px">= değişmedi</div>`;
+  const pill = (text: string, fg: string, bg: string, weight = 600): string =>
+    `<div style="padding-top:10px"><span style="display:inline-block;padding:3px 9px;border-radius:999px;background:${bg};font:${weight} 12px/1.3 ${FONT};color:${fg};white-space:nowrap">${text}</span></div>`;
+  if (d === 0) return pill('= değişmedi', C.faint, C.card, 500);
   const up = d > 0;
-  const color = good === 'none' ? C.muted : (good === 'up') === up ? C.green : C.red;
-  return `<div style="font:600 12px/1.3 ${FONT};color:${color};padding-top:4px">${up ? '▲' : '▼'} ${n(Math.abs(d))}${unit}</div>`;
+  const tone = good === 'none' ? { fg: C.muted, bg: C.card } : (good === 'up') === up ? { fg: C.green, bg: C.greenSoft } : { fg: C.red, bg: C.redSoft };
+  return pill(`${up ? '▲' : '▼'} ${n(Math.abs(d))}${unit}`, tone.fg, tone.bg);
 }
 
 /**
@@ -455,10 +534,10 @@ function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, day
   const advanced = t.advanced ?? 0;
   const returned = t.returned ?? 0;
   const tiles = [
-    kpiTile(n(t.completed), 'Yayına alındı', 'Canlı yayına giren makale', t.completed ? C.green : C.ink, ch(t.completed, prev?.completed, 'up')),
-    kpiTile(n(advanced), 'İlerledi', 'Sonraki aşamaya geçen makale', C.ink, ch(advanced, prev?.advanced, 'up')),
-    kpiTile(n(returned), 'Geri gönderildi', 'Önceki aşamaya dönen makale', C.ink, ch(returned, prev?.returned, 'none')),
-    kpiTile(n(t.stale), 'Uzun süredir bekliyor', `${n(staleDays)}+ gündür aynı aşamada`, t.stale ? C.amber : C.ink, ch(t.stale, prev?.stale, 'down')),
+    kpiTile(n(t.completed), 'Yayına alındı', 'Canlı yayına giren makale', t.completed ? C.green : C.ink, ch(t.completed, prev?.completed, 'up'), C.green),
+    kpiTile(n(advanced), 'İlerledi', 'Sonraki aşamaya geçen makale', C.ink, ch(advanced, prev?.advanced, 'up'), C.accent),
+    kpiTile(n(returned), 'Geri gönderildi', 'Önceki aşamaya dönen makale', C.ink, ch(returned, prev?.returned, 'none'), C.red),
+    kpiTile(n(t.stale), 'Uzun süredir bekliyor', `${n(staleDays)}+ gündür aynı aşamada`, t.stale ? C.amber : C.ink, ch(t.stale, prev?.stale, 'down'), C.amber),
   ].join('');
   const multi = stats.length > 1;
   const points = stats.flatMap((s) => highlights(s, when).map((h) => (multi ? `${B(s.board.name)}: ${h}` : h)));
@@ -467,20 +546,20 @@ function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, day
     sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, `${cap(when)} neler oldu, makaleler genel olarak ne durumda?`, brand),
     `<tr><td style="padding-top:4px">${table(`<tr>${tiles}</tr>`, 'border-collapse:separate;border-spacing:10px 0')}</td></tr>`,
     prev ? noteLine(`Oklar ${compareLabel(days)} değişimi gösterir.`) : '',
-    // Yayındaki pay: solda ne olduğu, sağda sayı; altında kalın çubuk
-    `<tr><td style="padding:20px 0 0">
+    // Yayındaki pay: solda ne olduğu, sağda büyük yüzde; altında kalın çubuk
+    `<tr><td style="padding:22px 0 0">
       ${table(`<tr>
-        <td style="font:600 15px/1.4 ${FONT};color:${C.ink}">Yayında</td>
-        <td align="right" style="font:400 14px/1.4 ${FONT};color:${C.muted};white-space:nowrap"><strong style="color:${C.ink};font-size:16px">${n(t.done)}</strong> / ${n(total)} makale · %${t.progressPct}</td>
+        <td valign="bottom" style="font:600 15px/1.4 ${FONT};color:${C.ink}">Yayında<div style="font:400 13px/1.5 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">${n(t.done)}</strong> / ${n(total)} makale canlı yayında</div></td>
+        <td align="right" valign="bottom" style="font:700 26px/1 ${FONT};color:${C.green};letter-spacing:-.02em;white-space:nowrap">%${t.progressPct}</td>
       </tr>`)}
-      <div style="padding-top:8px">${bar(t.done, total, C.green, 10)}</div>
+      <div style="padding-top:10px">${bar(t.done, total, C.greenFill, 12)}</div>
     </td></tr>`,
   ];
   if (points.length) {
-    // Öne çıkanlar: vurgu renginde ince kenarlı, yumuşak zeminli kutu
+    // Öne çıkanlar: vurgu renginin yumuşak tonunda kutu
     rows.push(`<tr><td style="padding-top:22px">
-      <div style="padding:16px 18px;border-radius:12px;background:${C.accentSoft};border-left:4px solid ${C.accent}">
-        <div style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-bottom:6px">Öne çıkanlar</div>
+      <div style="padding:16px 18px 12px;border-radius:14px;background:${C.accentSoft}">
+        <div style="font:700 14px/1.4 ${FONT};color:${C.accent};padding-bottom:6px;letter-spacing:.01em">✦ Öne çıkanlar</div>
         ${points.map((p) => `<div style="font:400 14px/1.55 ${FONT};color:${C.ink};padding:4px 0 4px 16px;text-indent:-16px">•&nbsp;&nbsp;${asHtml(p)}</div>`).join('')}
       </div>
     </td></tr>`);
@@ -524,37 +603,45 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
     rows.push(emptyLine('Panoda yazım aşaması bulunamadığı için biten makaleler sayılamadı. WRITER_LIST_NAMES ("Yazım aşamaları") ayarını kontrol edin.'));
   }
   if (w.writers.length) {
-    const th = (t: string, align = 'right'): string =>
-      `<th class="tr-th" align="${align}" bgcolor="${C.slateSoft}" style="padding:10px ${align === 'left' ? '12px' : '10px'};background:${C.slateSoft};font:600 11px/1.3 ${FONT};letter-spacing:.04em;text-transform:uppercase;color:${C.muted}">${t}</th>`;
-    const td = (html: string, color = C.ink, weight = 700): string =>
-      `<td class="tr-td" align="right" style="padding:12px 10px;border-top:1px solid ${C.rule};font:${weight} 15px/1.3 ${FONT};color:${color};font-variant-numeric:tabular-nums;white-space:nowrap">${html}</td>`;
-    rows.push(`<tr><td style="padding-top:8px">${table(
-      `<tr>${th('Yazar', 'left')}${th('Hedef')}${th('Biten')}${th('Geri')}${th('Puan')}</tr>` +
-        w.writers
-          .map(
-            (x) => `<tr>
-              <td class="tr-td" style="padding:12px;border-top:1px solid ${C.rule};font:600 15px/1.3 ${FONT};color:${C.ink}">${esc(x.name)}
-                <div style="padding-top:4px">${x.met ? chip('Hedef tuttu', C.green, C.greenSoft) : chip(`%${n(x.ratioPct)}`, C.amber, C.amberSoft)}</div>
-              </td>
-              ${td(n(x.target), C.muted, 400)}
-              ${td(n(x.delivered), x.delivered ? C.ink : C.faint)}
-              ${td(x.returned ? `−${n(x.returned)}` : '–', x.returned ? C.red : C.faint, x.returned ? 700 : 400)}
-              ${td(`<span style="font-size:18px">${n(x.score)}</span>`, x.met ? C.green : C.ink)}
-            </tr>`,
-          )
-          .join(''),
+    // Üst satır: kaç yazar, kaçı hedefini tuttu, ortalama puan
+    const met = w.writers.filter((x) => x.met).length;
+    const avgScore = Math.round(w.writers.reduce((a, x) => a + x.score, 0) / w.writers.length);
+    // Kutular arasındaki boşluk ayrı hücreyle: kenarlar kartın diğer içeriğiyle hizalı kalır (dar ekranda da üçü yan yana)
+    const stat = (value: string, label: string, color: string): string =>
+      `<td width="32%" valign="top" bgcolor="${C.slateSoft}" style="padding:12px 14px;border-radius:12px;background:${C.slateSoft}">
+        <div style="font:700 22px/1.1 ${FONT};color:${color};letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap">${value}</div>
+        <div style="font:500 12px/1.4 ${FONT};color:${C.muted};padding-top:4px">${label}</div>
+      </td>`;
+    const gap = '<td width="2%" style="font-size:0;line-height:0">&nbsp;</td>';
+    rows.push(`<tr><td style="padding:0 0 8px">${table(
+      `<tr>${stat(n(w.writers.length), 'yazar', C.ink)}${gap}${stat(`${n(met)} / ${n(w.writers.length)}`, 'hedefini tuttu', met ? C.green : C.ink)}${gap}${stat(n(avgScore), 'ortalama puan', C.accent)}</tr>`,
+      'border-collapse:separate',
     )}</td></tr>`);
 
-    // Hangi makaleler sayıldı: puanın kaynağı görünsün
-    const detail = w.writers
-      .filter((x) => x.delivered || x.returned)
-      .map(
-        (x) => `<div style="padding:6px 0;border-top:1px solid ${C.rule}"><strong style="color:${C.ink}">${esc(x.name)}</strong>${
-          x.delivered ? ` · biten: ${cardNames(x.deliveredCards, limits.completed || 3)}` : ''
-        }${x.returned ? ` · <span style="color:${C.red}">geri gönderilen: ${cardNames(x.returnedCards, 3)}</span>` : ''}</div>`,
-      )
-      .join('');
-    if (detail) rows.push(`<tr><td style="padding:14px 0 0;font:400 13px/1.55 ${FONT};color:${C.muted}">${detail}</td></tr>`);
+    // Her yazar: solda hedef halkası, ortada ad, durum ve hedefe doğru çubuk, sağda puan; altında sayılan makaleler
+    for (const x of w.writers) {
+      const tone = scoreTone(x.met, x.ratioPct);
+      const facts = [`<strong style="color:${C.ink}">${n(x.delivered)} / ${n(x.target)}</strong> makale`, x.returned ? `<span style="color:${C.red}">${n(x.returned)} geri gönderildi (−${n(x.returned * w.returnPenalty)})</span>` : ''].filter(Boolean);
+      const detail = [
+        x.delivered ? `Biten: ${cardNames(x.deliveredCards, limits.completed || 3)}` : '',
+        x.returned ? `<span style="color:${C.red}">Geri gönderilen: ${cardNames(x.returnedCards, 3)}</span>` : '',
+      ].filter(Boolean);
+      rows.push(`<tr><td style="padding:16px 0 14px;border-top:1px solid ${C.rule}">
+        ${table(`<tr>
+          <td width="68" valign="middle">${ring(x.ratioPct, tone.fill)}</td>
+          <td valign="middle" style="padding-right:12px">
+            <div style="font:600 16px/1.35 ${FONT};color:${C.ink}">${esc(x.name)} &nbsp;${chip(x.met ? 'Hedef tuttu' : `%${n(x.ratioPct)}`, tone.fg, tone.bg)}</div>
+            <div style="padding-top:8px">${bar(x.delivered, x.target, tone.fill, 8)}</div>
+            <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:6px">${facts.join(' &nbsp;·&nbsp; ')}</div>
+          </td>
+          <td width="64" align="right" valign="middle" style="white-space:nowrap">
+            <div style="font:700 28px/1 ${FONT};color:${tone.fg};letter-spacing:-.03em;font-variant-numeric:tabular-nums">${n(x.score)}</div>
+            <div style="font:500 12px/1.4 ${FONT};color:${C.muted};padding-top:4px">puan</div>
+          </td>
+        </tr>`)}
+        ${detail.length ? `<div style="font:400 13px/1.55 ${FONT};color:${C.muted};padding:10px 0 0 68px">${detail.join('<br>')}</div>` : ''}
+      </td></tr>`);
+    }
   }
   const stages = [...(w.reviseStages ?? []), w.approvalStage ?? 'onay'].map((x) => `"${esc(x)}"`).join(' ya da ');
   rows.push(
@@ -685,7 +772,7 @@ function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
       shown
         .map(
           (m) => `<tr>
-            <td class="tr-td" style="padding:12px;border-top:1px solid ${C.rule};font:${m.id === UNASSIGNED ? 400 : 600} 15px/1.3 ${FONT};color:${m.id === UNASSIGNED ? C.muted : C.ink}">${esc(m.name)}</td>
+            <td class="tr-td" style="padding:10px 12px;border-top:1px solid ${C.rule};font:${m.id === UNASSIGNED ? 400 : 600} 15px/1.3 ${FONT};color:${m.id === UNASSIGNED ? C.muted : C.ink};overflow-wrap:anywhere">${avatar(m.name, m.id === UNASSIGNED)}${esc(m.name)}</td>
             ${cols.map((c) => td(c.value(m), c.color)).join('')}
           </tr>`,
         )
@@ -797,27 +884,38 @@ function cardList(
 function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits, when: string, nums: SectionNums): string {
   const rows: string[] = [];
   const url = safeUrl(s.board.url);
+  // Çok panoda her panonun özeti kendi kartında (yalnızca özet kademesinde ayrıntı bağlantısıyla)
   if (multi || limits.sections === 'summary') {
-    rows.push(`<tr><td style="padding:34px 0 0">
-      <div style="font:700 19px/1.3 ${FONT};color:${C.ink}">${
+    const head = [`<tr><td>
+      <div style="font:700 19px/1.3 ${FONT};color:${C.ink};letter-spacing:-.015em">${
         url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(s.board.name)}</a>` : esc(s.board.name)
       }</div>
-      <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding:4px 0 8px">${asHtml(progressText(s.totals))}</div>
-      ${bar(s.totals.done, s.totals.active + s.totals.done, C.green)}
-      <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:8px">${[
+      <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding:4px 0 10px">${asHtml(progressText(s.totals))}</div>
+      ${bar(s.totals.done, s.totals.active + s.totals.done, C.greenFill, 10)}
+      <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:10px">${[
         `${n(s.totals.completed)} yayına alındı`,
         `${n(s.totals.advanced ?? 0)} ilerledi`,
         `${n(s.totals.returned ?? 0)} geri gönderildi`,
         `${n(s.totals.stale)} uzun süredir bekliyor`,
       ].join(' &nbsp;·&nbsp; ')}</div>
-    </td></tr>`);
+    </td></tr>`];
+    if (limits.sections === 'summary' && url) {
+      head.push(`<tr><td style="padding:10px 0 0;font:600 13px/1.5 ${FONT}"><a href="${esc(url)}" style="color:${brand};text-decoration:none">Ayrıntılar panoda →</a></td></tr>`);
+    }
+    rows.push(sectionCard(head));
   }
-  if (limits.sections === 'summary') {
-    if (url) rows.push(`<tr><td style="padding:6px 0 0;font:400 13px/1.5 ${FONT}"><a href="${esc(url)}" style="color:${brand};text-decoration:none">Ayrıntılar panoda →</a></td></tr>`);
-    return table(rows.join(''));
-  }
+  if (limits.sections === 'summary') return table(rows.join(''));
   const ctx: Ctx = { s, brand, d, limits, when, nums };
-  rows.push(...writersSection(ctx), ...completedSection(ctx), ...stagesSection(ctx), ...attentionSection(ctx), ...peopleSection(ctx), ...durationsSection(ctx), ...seriesSection(ctx));
+  // Her bölüm kendi kartında
+  rows.push(
+    sectionCard(writersSection(ctx)),
+    sectionCard(completedSection(ctx)),
+    sectionCard(stagesSection(ctx)),
+    sectionCard(attentionSection(ctx)),
+    sectionCard(peopleSection(ctx)),
+    sectionCard(durationsSection(ctx)),
+    sectionCard(seriesSection(ctx)),
+  );
   return table(rows.join(''));
 }
 
@@ -937,15 +1035,17 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
 
   // İçindekiler: tek panoda bölümlere bağlantı verir; yazar hedefleri yalnızca hedef tanımlıysa
   const nums = sectionNums(stats.some(hasWriters));
+  // Rozetler: kart renginde, ince kenarlı yuvarlak düğmeler (çok panoda bağlantısız)
+  const tocChip = `display:inline-block;margin:0 6px 8px 0;padding:6px 12px;border-radius:999px;background:${C.card};border:1px solid ${C.rule};color:${C.ink};font:500 13px/1.3 ${FONT};text-decoration:none;white-space:nowrap`;
   const toc = limits.sections === 'summary'
     ? ''
     : (Object.keys(SECTIONS) as SectionKey[])
         .filter((k) => nums[k] > 0)
         .map((k) => {
           const x = SECTIONS[k];
-          return multi ? `${nums[k]} ${x.title}` : `<a href="#${x.id}" style="color:${C.muted};text-decoration:none">${nums[k]}&nbsp;${esc(x.title)}</a>`;
+          return multi ? `<span style="${tocChip}">${nums[k]}&nbsp;${esc(x.title)}</span>` : `<a href="#${x.id}" style="${tocChip}">${nums[k]}&nbsp;${esc(x.title)}</a>`;
         })
-        .join(' &nbsp;·&nbsp; ');
+        .join('');
 
   // Yalnızca bir şey ters gittiğinde: ayarlar panoyla eşleşmezse rapor sessizce yanıltmasın
   const warnings = [
@@ -953,10 +1053,10 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
     reviseNames.length ? '' : 'Uyarı: revize listesi bulunamadı; revize süresi ayrı tutulmuyor. REVISE_LIST_NAMES ("Revize listeleri") ortam değişkenini kontrol edin.',
   ].filter(Boolean);
   const warningBox = warnings.length
-    ? `<div style="margin-top:28px;padding:14px 16px;border-radius:12px;background:${C.amberSoft};font:400 13px/1.55 ${FONT};color:${C.amber}">${warnings.map((w) => `<div>${w}</div>`).join('')}</div>`
+    ? `<div style="margin-top:16px;padding:14px 16px;border-radius:14px;background:${C.amberSoft};font:400 13px/1.55 ${FONT};color:${C.amber}">${warnings.map((w) => `<div>${w}</div>`).join('')}</div>`
     : '';
 
-  const body = `${table(summarySection(stats, t, meta.previous ?? null, days, when, brand))}
+  const body = `${table(sectionCard([summarySection(stats, t, meta.previous ?? null, days, when, brand)]))}
       ${stats.map((s) => boardSection(s, brand, d, multi, limits, when, nums)).join('')}
       ${warningBox}`;
   // E-postanın en altındaki tek satır: ne zaman oluşturulduğu (ve listeler kısaltıldıysa nedeni)
@@ -971,12 +1071,14 @@ export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): 
   const brand = meta.brandColor;
   const onBrand = textOn(brand);
   // Vurgu tonları kurumsal renkten: numaralar, bağlantılar ve "Öne çıkanlar" kutusu
-  const previous = C;
+  const previous = { C, FONT, PANEL };
   C = { ...EMAIL_COLORS, accent: brand, accentSoft: tint(brand, 0.9), onAccent: onBrand };
+  FONT = EMAIL_FONT;
+  PANEL = false;
   try {
     return emailDocument(stats, meta, level, brand, onBrand);
   } finally {
-    C = previous;
+    ({ C, FONT, PANEL } = previous);
   }
 }
 
@@ -992,26 +1094,21 @@ function emailDocument(stats: BoardStats[], meta: RenderMeta, level: number, bra
 <meta name="supported-color-schemes" content="light">
 <title>${esc(meta.title)}</title>
 <style>
-  @media (max-width: 540px) { .wrap { padding: 20px 16px !important; } }
   ${mobileCss('')}
 </style>
 </head>
 <body style="margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.page}">${esc(p.preheader)}</div>
-${table(`<tr><td align="center" style="padding:24px 12px">
-  <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:separate;background:${C.card};border-radius:16px;overflow:hidden">
-    <tr><td bgcolor="${brand}" style="background:${brand};padding:28px 32px" class="wrap">
-      <div style="font:600 12px/1.4 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${onBrand};opacity:.85">${esc(p.range)}</div>
-      <div style="font:700 26px/1.25 ${FONT};color:${onBrand};padding-top:8px;letter-spacing:-.01em">${esc(meta.title)}</div>
-      <div style="font:400 15px/1.4 ${FONT};color:${onBrand};opacity:.9;padding-top:4px">${esc(p.boards)}</div>
+${table(`<tr><td align="center" style="padding:24px 12px 32px">
+  <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse">
+    <tr><td>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${brand}" style="border-collapse:separate;background:${brand};background-image:linear-gradient(135deg,${brand} 0%,${mixHex(brand, '#0B1020', 0.35)} 100%);border-radius:20px">
+        <tr><td class="hero" style="padding:28px 30px">${heroInner(p, meta, onBrand)}</td></tr>
+      </table>
     </td></tr>
-    ${p.toc ? `<tr><td class="wrap" style="padding:14px 32px;background:${C.slateSoft};font:400 13px/1.7 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</td></tr>` : ''}
-    <tr><td class="wrap" style="padding:12px 32px 36px">
-      ${p.body}
-    </td></tr>
-    <tr><td class="wrap" style="padding:22px 32px 28px;border-top:1px solid ${C.rule};font:400 13px/1.6 ${FONT};color:${C.faint}">
-      ${p.footer}
-    </td></tr>
+    ${p.toc ? `<tr><td style="padding:18px 0 0">${tocBlock(p.toc)}</td></tr>` : ''}
+    <tr><td>${p.body}</td></tr>
+    <tr><td align="center" style="padding:26px 12px 0;font:400 13px/1.6 ${FONT};color:${C.faint};text-align:center">${p.footer}</td></tr>
   </table>
 </td></tr>`, `background:${C.page}`)}
 </body>
@@ -1020,25 +1117,40 @@ ${table(`<tr><td align="center" style="padding:24px 12px">
   return { subject: p.subject, html: minifyHtml(html), text: textVersion(stats, meta, p.t, p.range, p.when) };
 }
 
+/** Başlık bandının içi: dönem, rapor adı, panolar ve yayındaki pay rozeti (e-posta ve panel ortak) */
+function heroInner(p: ReturnType<typeof reportParts>, meta: RenderMeta, fg: string): string {
+  const total = p.t.active + p.t.done;
+  return `<div style="font:600 12px/1.4 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${fg};opacity:.85">${esc(p.range)}</div>
+    <div style="font:700 26px/1.25 ${FONT};color:${fg};padding-top:8px;letter-spacing:-.02em">${esc(meta.title)}</div>
+    <div style="font:400 15px/1.4 ${FONT};color:${fg};opacity:.9;padding-top:4px">${esc(p.boards)}</div>
+    <div style="padding-top:16px"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.18);font:600 13px/1.3 ${FONT};color:${fg};white-space:nowrap">Yayında %${p.t.progressPct} · ${n(p.t.done)} / ${n(total)} makale</span></div>`;
+}
+
+/** İçindekiler: küçük başlık ve bölüm rozetleri */
+const tocBlock = (toc: string): string =>
+  `<div style="font:600 11px/1.4 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${C.muted};padding:0 0 10px 2px">Bu raporda:</div><div>${toc}</div>`;
+
 /**
- * Panelde sayfaya gömülen rapor: e-postayla aynı bölümler, ama ayrı bir belge değil bir HTML parçası.
- * Panelin tema renklerini (açık/koyu) kullanır; çerçeve, gri kenar boşluğu ve renkli başlık bandı yoktur.
+ * Panelde sayfaya gömülen rapor: e-postayla aynı bölümler ve kartlar, ama ayrı bir belge değil bir HTML
+ * parçası. Panelin tema renklerini (açık/koyu) ve yazısını kullanır; halkalar gerçek orandadır.
  * Trello'dan gelen tüm metinler esc() ile kaçışlıdır; dış bağlantılar yeni sekmede açılır.
  */
 export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
-  const previous = C;
+  const previous = { C, FONT, PANEL };
   C = PANEL_COLORS;
+  FONT = 'var(--font-sans)';
+  PANEL = true;
   try {
     const p = reportParts(stats, meta, 0, 'var(--color-accent)');
     const html = `<div class="tr-rapor" style="font:400 15px/1.55 ${FONT};color:${C.ink}">
   <style>${mobileCss('.tr-rapor ')}</style>
-  <div style="font:600 12px/1.4 ${FONT};letter-spacing:.06em;text-transform:uppercase;color:${C.muted}">${esc(p.range)} · ${esc(p.boards)}</div>
-  ${p.toc ? `<div style="margin-top:10px;padding:12px 16px;border-radius:12px;background:${C.slateSoft};font:400 13px/1.7 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">Bu raporda:</strong> &nbsp;${p.toc}</div>` : ''}
+  <div class="hero" style="padding:26px 28px;border-radius:20px;background:linear-gradient(135deg,var(--color-accent),var(--color-accent-2));box-shadow:0 10px 30px -12px rgba(31,78,216,.45)">${heroInner(p, meta, C.onAccent)}</div>
+  ${p.toc ? `<div style="padding-top:18px">${tocBlock(p.toc)}</div>` : ''}
   ${p.body}
 </div>`;
     // Kart ve pano bağlantıları paneli terk etmesin: yeni sekmede açılır (içindekiler bağlantıları sayfa içidir)
     return minifyHtml(html).replace(/<a href="http/g, '<a target="_blank" rel="noopener noreferrer" href="http');
   } finally {
-    C = previous;
+    ({ C, FONT, PANEL } = previous);
   }
 }

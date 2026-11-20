@@ -28,10 +28,10 @@ export default async function ArchivePage() {
       {header}
       <Card>
         {runs.length ? (
-          <div className="-mx-5 overflow-x-auto px-5">
+          <div className="-mx-6 overflow-x-auto px-6">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead>
-                <tr className="text-xs text-faint">
+                <tr className="text-[11px] tracking-wider text-faint uppercase">
                   <th className="pb-2 pr-4 font-medium">Tarih</th>
                   <th className="pb-2 pr-4 font-medium">Dönem</th>
                   <th className="pb-2 pr-4 font-medium">Konu</th>

@@ -26,14 +26,19 @@ export function ReportPreviewSkeleton() {
   return (
     <div className="flex flex-col gap-4" aria-busy="true">
       <p className="text-sm text-muted">Trello panosu okunuyor ve rapor hazırlanıyor… (birkaç saniye sürebilir)</p>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="h-20 animate-pulse rounded-lg bg-sunken" />
-        ))}
+      <div className="h-36 animate-pulse rounded-[20px] bg-accent-soft" />
+      <div className="rounded-[18px] border border-line bg-surface p-6 shadow-card">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="h-28 animate-pulse rounded-[14px] bg-sunken" />
+          ))}
+        </div>
+        <div className="mt-6 flex flex-col gap-3">
+          {Array.from({ length: 4 }, (_, i) => (
+            <div key={i} className="h-4 animate-pulse rounded-full bg-sunken" style={{ width: `${90 - i * 12}%` }} />
+          ))}
+        </div>
       </div>
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="h-4 animate-pulse rounded bg-sunken" style={{ width: `${90 - i * 9}%` }} />
-      ))}
     </div>
   );
 }

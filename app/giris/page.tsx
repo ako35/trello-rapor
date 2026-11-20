@@ -14,10 +14,12 @@ export default async function LoginPage() {
   const configured = sessionKey(process.env) !== null;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-surface p-7">
-        <Brand />
-        <h1 className="mt-6 text-xl font-bold">Yönetim paneline giriş</h1>
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
+      {/* Arka planda yumuşak renk geçişi */}
+      <div aria-hidden="true" className="pointer-events-none absolute -top-48 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-linear-to-br from-accent/25 via-accent-2/15 to-transparent blur-3xl" />
+      <div className="relative w-full max-w-sm rounded-3xl border border-line bg-surface/90 p-8 shadow-card backdrop-blur">
+        <Brand subtitle={null} />
+        <h1 className="mt-7 text-2xl font-semibold tracking-tight">Yönetim paneline giriş</h1>
         <p className="mt-1 mb-6 text-sm text-muted">Raporu, gönderim takvimini ve alıcıları buradan yönetirsiniz.</p>
         {configured ? (
           <LoginForm />

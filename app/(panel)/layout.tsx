@@ -5,12 +5,19 @@ import { btn } from '../_components/ui.tsx';
 import { requireLogin } from '../_lib/auth.ts';
 import { logoutAction } from './actions.ts';
 
+const logoutIcon = (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" />
+  </svg>
+);
+
 export default async function PanelLayout({ children }: { children: ReactNode }) {
   await requireLogin();
   return (
     <div className="min-h-dvh md:flex">
-      <aside className="flex flex-col gap-3 border-b border-line bg-surface px-4 py-3 md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:border-r md:border-b-0 md:px-3 md:py-5">
-        <div className="flex items-center justify-between md:px-3 md:pb-3">
+      {/* Dar ekranda üstte yapışkan çubuk, geniş ekranda solda sabit menü */}
+      <aside className="sticky top-0 z-20 flex flex-col gap-3 border-b border-line bg-surface/85 px-4 py-3 backdrop-blur-md md:h-dvh md:w-64 md:shrink-0 md:border-r md:border-b-0 md:px-4 md:py-6">
+        <div className="flex items-center justify-between md:px-2 md:pb-5">
           <Brand />
           <form action={logoutAction} className="md:hidden">
             <button type="submit" className={btn.quiet}>
@@ -18,14 +25,16 @@ export default async function PanelLayout({ children }: { children: ReactNode })
             </button>
           </form>
         </div>
+        <p className="hidden px-3 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase md:block">Menü</p>
         <Nav />
-        <form action={logoutAction} className="mt-auto hidden md:block">
-          <button type="submit" className={`${btn.quiet} w-full justify-start`}>
+        <form action={logoutAction} className="mt-auto hidden border-t border-line pt-4 md:block">
+          <button type="submit" className={`${btn.quiet} w-full justify-start gap-2.5`}>
+            {logoutIcon}
             Çıkış yap
           </button>
         </form>
       </aside>
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
+      <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-10">
         <div className="mx-auto max-w-5xl">{children}</div>
       </main>
     </div>
