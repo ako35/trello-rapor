@@ -14,7 +14,7 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 Pano bir **üretim hattı** olarak okunur: listeler soldan sağa aşamalardır, "yayında" listesi (örn. *Makale Canlı Yayında*) hattın sonudur, etiketler serileri gösterir.
 
-Rapor altı numaralı bölümden oluşur (yazar hedefi tanımlıysa yedi: Özet'ten sonra **Yazar hedefleri** gelir ve sonraki numaralar bir kayar); her bölümün başında o bölümün yanıtladığı soru yazar. Başlık bandının altında ayrıca içindekiler satırı yoktur.
+Rapor beş numaralı bölümden oluşur (yazar hedefi tanımlıysa altı: Özet'ten sonra **Yazar hedefleri** gelir ve sonraki numaralar bir kayar); her bölümün başında o bölümün yanıtladığı soru yazar. Başlık bandının altında ayrıca içindekiler satırı yoktur.
 
 | Bölüm | Ne gösterir, nasıl hesaplanır |
 |---|---|
@@ -22,10 +22,9 @@ Rapor altı numaralı bölümden oluşur (yazar hedefi tanımlıysa yedi: Özet'
 | 2. Makaleler nerede? | Her aşamadaki makale sayısı; aşamadaki makalelerin genelde ne kadardır orada beklediği (ortanca) ve bekleme sınırını aşanlar |
 | 3. Dikkat gerekenler | Uzun süredir aynı aşamada bekleyenler (yayına en yakın olanlar önce) ve dönemde geri gönderilenler (nereden nereye). Kartlarda teslim tarihi kullanılıyorsa teslimi geçenler ve yaklaşanlar da burada. |
 | 4. Kişiler | Kişi başına üzerindeki, dönemde ilerleyen, yayınlanan ve bekleyen makale; atanmamışlar ayrı satırda |
-| 5. Makale süreleri | **Aşamalarda geçen süre:** hattaki ve dönemde yayına alınan makalelerin her aşamada ortalama ne kadar kaldığı (aynı aşamaya birden çok giriş toplanır). **Yazar süreleri:** yazarın gerçek süresi, yani yalnızca yazım aşamasında (`WRITER_LIST_NAMES`, varsayılan adında *Başlanan*, *Yazım* geçen listeler) makale bir kişiye atanmışken geçen süre; en uzun önce. Revize (`REVISE_LIST_NAMES`) ve diğer aşamalar (onaylar, görsel, SEO, yayına hazır) ayrı yazılır; makale revizeden dönünce yazarın süresi kaldığı yerden devam eder. Yazım aşaması panoda yoksa revize ve yayın dışındaki tüm süre yazara yazılır. Süreler kartların liste ve üye hareketlerinden hesaplanır; hattaki en eski kartın oluşturulduğu güne kadar (en fazla 2 yıl) geriye bakılır, daha eskiyse alt sınırla gösterilir (örn. "90+ gün"). |
-| 6. Seriler | Her etiket için kaç makalenin yayında olduğu ve dönemde yayına alınanlar |
+| 5. Seriler | Her etiket için kaç makalenin yayında olduğu ve dönemde yayına alınanlar |
 
-Dönemde yayına alınan makalelerin ayrı listesi (eski "Yayına alınanlar" bölümü) rapordan kaldırıldı; sayısı ve ortalama süresi Özet'te kalır.
+Kullanıcı isteğiyle kaldırılan bölümler: dönemde yayına alınan makalelerin ayrı listesi (eski "Yayına alınanlar"; sayısı ve ortalama süresi Özet'te kalır) ve "Makale süreleri" (aşamalarda geçen süre, yazar süreleri). Süreler yine hesaplanır ve arşive yazılır, ama raporda gösterilmez.
 
 Uzun listeler ve tablolar e-posta boyut sınırına (Gmail 102 KB'ı aşan iletiyi kırpar) sığacak kadar kısaltılır; kalanı için "+ N makale daha — panoda görün" bağlantısı verilir.
 

@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions, membersOnlyWriters, UNASSIGNED } from '../src/report/analyze.ts';
-import { changeBadge, compareLabel, daysText, durationText, esc, renderPanelHtml, renderReport, textOn, timesText } from '../src/report/html.ts';
+import { changeBadge, compareLabel, daysText, durationText, esc, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { fakeTrello } from './helpers.ts';
 
@@ -59,7 +59,7 @@ describe('HTML rapor', () => {
 
   it('raporu sırasıyla numaralı bölümlere ayırır, içindekiler satırı yok; teslim tarihi yoksa geciken bölümü yok', () => {
     const html = renderReport(demoStats(), meta).html;
-    const titles = ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler'];
+    const titles = ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Seriler'];
     // Kullanıcı isteğiyle kaldırıldı: "Yayına alınanlar" listesi (sayısı Özet'te kalır) ve "Bu raporda:" içindekiler satırı
     assert.ok(!html.includes('Yayına alınanlar') && !html.includes('#yayinlananlar'), 'Yayına alınanlar bölümü yok');
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'içindekiler satırı yok');
@@ -89,8 +89,9 @@ describe('HTML rapor', () => {
 
   it('kart adlarındaki HTML\'i etkisizleştirir, güvensiz bağlantıyı kullanmaz', () => {
     const snap = demoSnapshot(NOW);
-    // Makale süreleri listesinde görünen kart
-    const listed = snap.cards.find((c) => c.name === 'Fıkıh 14')!;
+    // "Uzun süredir bekleyenler" listesinde görünen kart
+    const staleName = demoStats()[0]!.stale[0]!.name;
+    const listed = snap.cards.find((c) => c.name === staleName)!;
     listed.name = '<img src=x onerror=alert(1)>';
     listed.shortUrl = 'javascript:alert(1)';
     snap.board.name = 'Pano "A" & <B>';
@@ -125,7 +126,8 @@ describe('HTML rapor', () => {
 
   it('panel sürümü sayfaya gömülür: ayrı belge değil, panelin tema renkleriyle; e-posta sürümünü etkilemez', () => {
     const snap = demoSnapshot(NOW);
-    const card = snap.cards.find((c) => c.name === 'Fıkıh 14')!;
+    const staleName = demoStats()[0]!.stale[0]!.name;
+    const card = snap.cards.find((c) => c.name === staleName)!;
     card.name = '<img src=x onerror=alert(1)>';
     card.shortUrl = 'https://trello.com/c/abc';
     const html = renderPanelHtml(demoStats(snap), meta);
@@ -133,7 +135,7 @@ describe('HTML rapor', () => {
     assert.ok(!/<html|<body|<!doctype/i.test(html), 'tam belge değil, HTML parçası');
     assert.ok(html.includes('var(--color-ink)') && html.includes('var(--color-accent)'), 'panel renkleri');
     assert.ok(!html.includes('#F2F4F7') && !html.includes('#1F4ED8'), 'e-postanın gri kenarı ve renkli bandı yok');
-    for (const title of ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
+    for (const title of ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
     assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'kart adı kaçışlı');
     assert.match(html, /<a target="_blank" rel="noopener noreferrer" href="https:\/\/trello\.com\/c\/abc"/);
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'panelde de içindekiler satırı yok');
@@ -146,27 +148,17 @@ describe('HTML rapor', () => {
     assert.equal(daysText(90, true), '90+ gün');
     assert.equal(durationText(0.4), '1 günden az');
     assert.equal(durationText(33.6), '34 gün');
-    const t = { writerDays: 90, reviseDays: 0, reviseCount: 0, otherDays: 0, waitDays: 0.3, stages: [], atLeast: 'writer' as const };
-    assert.equal(timesText(t), 'yazarda 90+ gün');
-    assert.equal(timesText({ ...t, writerDays: 12, atLeast: undefined, reviseDays: 3, reviseCount: 1, otherDays: 9.6 }), 'yazarda 12 gün · revizede 3 gün (1 kez) · diğer aşamalarda 10 gün');
   });
 
-  it('makale başına yazarda, revizede ve diğer aşamalarda geçen süreyi ayrı gösterir', () => {
+  it('"Makale süreleri" bölümü yok; yayına alınanların ortalama süresi Özet\'te kalır', () => {
     const r = renderReport(demoStats(), meta);
-    // Yayına alınanların ortalama süresi Özet'teki öne çıkanlarda kalır
     assert.match(r.html, /yayına alınan makaleler yazarda ortalama <strong[^>]*>7 gün<\/strong>, revizede <strong[^>]*>2 gün<\/strong>/);
+    // Kullanıcı isteğiyle kaldırıldı: aşamalarda geçen süre ve yazar süreleri
+    for (const gone of ['Makale süreleri', 'Aşamalarda geçen süre', 'Yazar süreleri', '#sureler']) assert.ok(!r.html.includes(gone), gone);
+    assert.ok(!r.text.includes('MAKALE SÜRELERİ'));
+    assert.match(r.text, /5\. SERİLER/);
     assert.ok(!r.html.includes('atanmadan') && !r.html.includes('sorumluda'), 'eski "sorumluda" kalemi ve atanmadan geçen süre gösterilmez');
-    // Aşamalarda geçen süre: her aşamanın ortalaması, yazım aşaması işaretli
-    assert.ok(r.html.includes('>Aşamalarda geçen süre<') && r.html.includes('>Yazar süreleri<'));
-    assert.match(r.html, />Makaleye Başlananlar<\/td>[\s\S]{0,400}?>26\+ gün<\/td>[\s\S]{0,600}?13 makale · yazım aşaması/);
-    // Yazar süreleri: yazar süresi rozette, altında aşama, kişiler, revize ve diğer aşamalar; ilk 8 makale, kalanı bağlantıyla
-    assert.match(r.html, /Makale Revize · Zeynep Demir, Can Öztürk · revizede 16 gün \(1 kez\)<\/div>/);
-    assert.match(r.html, />90\+ gün<\/span>/);
-    assert.match(r.html, /\+ 3 makale daha/);
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
-    assert.match(r.text, /5\. MAKALE SÜRELERİ/);
-    assert.match(r.text, /- Fıkıh 14 — Makaleye Başlananlar · yazarda 30 gün · diğer aşamalarda 30 gün \(Ayşe Yılmaz\)/);
-    assert.match(r.text, /- \+ 3 makale daha/);
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {

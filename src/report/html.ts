@@ -11,10 +11,10 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type Ca
  *
  * Rapor bir makale üretim hattını numaralı bölümlerle, sade bir dille anlatır:
  *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makaleler nerede? ·
- *   Dikkat gerekenler · Kişiler · Makale süreleri · Seriler — numaralar sırayla, boşluksuz verilir.
+ *   Dikkat gerekenler · Kişiler · Seriler — numaralar sırayla, boşluksuz verilir.
  * Her bölümün başında hangi soruyu yanıtladığı yazar; teknik terimler (ortanca, giriş/çıkış) kullanılmaz.
- * Yayına alınan makale sayısı Özet'te kalır; ayrı "Yayına alınanlar" listesi ve başlık bandının altındaki
- * "Bu raporda:" içindekiler satırı kullanıcı isteğiyle kaldırıldı.
+ * Kullanıcı isteğiyle kaldırılanlar: ayrı "Yayına alınanlar" listesi (sayısı Özet'te kalır), başlık bandının
+ * altındaki "Bu raporda:" içindekiler satırı ve "Makale süreleri" bölümü (aşamalarda geçen süre, yazar süreleri).
  */
 export interface RenderMeta {
   title: string;
@@ -115,8 +115,6 @@ function mixHex(a: string, b: string, amount: number): string {
 export interface ListLimits {
   /** Yazar hedeflerinde "Biten" satırındaki en fazla makale adı */
   completed: number;
-  /** Yazar süreleri listesi */
-  durations: number;
   returned: number;
   stale: number;
   overdue: number;
@@ -130,14 +128,14 @@ export interface ListLimits {
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { completed: 8, durations: 8, returned: 5, stale: 8, overdue: 5, dueSoon: 5, tableRows: 25, labels: true, sections: 'full' },
-  { completed: 6, durations: 6, returned: 4, stale: 6, overdue: 4, dueSoon: 4, tableRows: 20, labels: true, sections: 'full' },
-  { completed: 4, durations: 4, returned: 3, stale: 4, overdue: 3, dueSoon: 3, tableRows: 15, labels: false, sections: 'full' },
-  { completed: 3, durations: 4, returned: 3, stale: 3, overdue: 3, dueSoon: 2, tableRows: 12, labels: false, sections: 'full' },
+  { completed: 8, returned: 5, stale: 8, overdue: 5, dueSoon: 5, tableRows: 25, labels: true, sections: 'full' },
+  { completed: 6, returned: 4, stale: 6, overdue: 4, dueSoon: 4, tableRows: 20, labels: true, sections: 'full' },
+  { completed: 4, returned: 3, stale: 4, overdue: 3, dueSoon: 3, tableRows: 15, labels: false, sections: 'full' },
+  { completed: 3, returned: 3, stale: 3, overdue: 3, dueSoon: 2, tableRows: 12, labels: false, sections: 'full' },
   // Kart adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
-  { completed: 0, durations: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 10, labels: false, sections: 'full' },
+  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 10, labels: false, sections: 'full' },
   // Son kademe (çok pano): pano başına özet; ayrıntı panelde ve Trello'da
-  { completed: 0, durations: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 0, labels: false, sections: 'summary' },
+  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 0, labels: false, sections: 'summary' },
 ];
 
 /** Gmail 102 KB'ı aşan iletileri "kırpılmış" gösterir; pay bırakılarak bu sınırın altında kalınır. */
@@ -192,27 +190,6 @@ export const daysText = (days: number, atLeast = false): string => `${n(days)}${
 export function durationText(days: number, atLeast = false): string {
   const d = Math.round(days);
   return d < 1 && !atLeast ? '1 günden az' : daysText(d, atLeast);
-}
-
-/** "revizede 6 gün (2 kez)"; revizeye hiç girmediyse boş */
-export function reviseText(t: CardTimes | undefined): string {
-  return t && (t.reviseCount > 0 || t.reviseDays > 0) ? `revizede ${durationText(t.reviseDays, t.atLeast === 'revise')} (${n(t.reviseCount)} kez)` : '';
-}
-
-/** "yazarda 34 gün" (yazım aşamasında, kişiye atanmışken); yazım aşamasında süre geçmediyse boş */
-export function writerText(t: CardTimes | undefined): string {
-  return t && (t.writerDays > 0 || t.atLeast === 'writer') ? `yazarda ${durationText(t.writerDays, t.atLeast === 'writer')}` : '';
-}
-
-/** "diğer aşamalarda 9 gün" (onaylar, görsel, SEO, yayına hazır…); süre geçmediyse boş */
-export function otherText(t: CardTimes | undefined): string {
-  return t && (t.otherDays > 0 || t.atLeast === 'other') ? `diğer aşamalarda ${durationText(t.otherDays, t.atLeast === 'other')}` : '';
-}
-
-/** "yazarda 34 gün · revizede 6 gün (2 kez) · diğer aşamalarda 9 gün": olmayan kalemler yazılmaz */
-export function timesText(t: CardTimes | undefined): string {
-  if (!t) return '';
-  return [writerText(t), reviseText(t), otherText(t)].filter(Boolean).join(' · ');
 }
 
 function dates(timezone: string) {
@@ -467,7 +444,6 @@ const SECTIONS = {
   stages: { id: 'asamalar', title: 'Makaleler nerede?' },
   attention: { id: 'dikkat', title: 'Dikkat gerekenler' },
   people: { id: 'kisiler', title: 'Kişiler' },
-  durations: { id: 'sureler', title: 'Makale süreleri' },
   series: { id: 'seriler', title: 'Seriler' },
 } as const;
 type SectionKey = keyof typeof SECTIONS;
@@ -771,60 +747,7 @@ function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   return rows;
 }
 
-/** Bölüm 5: aşama başına süre ve yazarın gerçek süresi */
-function durationsSection({ s, brand, limits, nums }: Ctx): string[] {
-  const rows = [sectionHead(nums.durations, SECTIONS.durations.id, SECTIONS.durations.title, 'Makaleler hangi aşamada ne kadar kalıyor, yazarda ne kadar süre geçiyor', brand)];
-
-  // Aşamalarda geçen süre: her aşamanın ortalaması (aynı aşamaya birden çok giriş toplanır)
-  const stageTimes = s.stageTimes ?? [];
-  if (stageTimes.length) {
-    rows.push(subHead('Aşamalarda geçen süre', 'Hattaki ve bu dönem yayına alınan makalelerin her aşamada ortalama ne kadar kaldığı'));
-    const max = Math.max(...stageTimes.map((x) => x.avgDays), 1);
-    rows.push(
-      `<tr><td>${table(
-        stageTimes
-          .map((x) =>
-            metricRow(
-              x.name,
-              `${n(x.cards)} makale${s.writerListNames?.includes(x.name) ? ' · yazım aşaması' : s.reviseListNames?.includes(x.name) ? ' · revize' : ''}`,
-              x.avgDays,
-              max,
-              C.accent,
-              durationText(x.avgDays, x.atLeast),
-            ),
-          )
-          .join(''),
-      )}</td></tr>`,
-    );
-  }
-
-  // Yazar süreleri: yazım aşamasında, kişiye atanmışken geçen süre (onay, görsel, SEO ve revize hariç)
-  const cards = s.durations ?? [];
-  const writerNames = s.writerListNames ?? [];
-  rows.push(
-    subHead(
-      'Yazar süreleri',
-      writerNames.length
-        ? `Yalnızca yazım aşamasında (${esc(writerNames.join(', '))}) makale bir kişiye atanmışken geçen süre; revize, onay ve diğer aşamalar ayrı. En uzun önce.`
-        : 'Yazım aşaması bulunamadığı için revize ve yayın dışındaki tüm süre yazara yazılıyor (WRITER_LIST_NAMES ayarını kontrol edin). En uzun önce.',
-    ),
-  );
-  if (!cards.length) return [...rows, emptyLine('Yazım aşamasında kimseye atanmış makale yok.')];
-  rows.push(
-    cardList(
-      s,
-      brand,
-      limits,
-      cards,
-      limits.durations,
-      (c) => chip(durationText(c.times?.writerDays ?? 0, c.times?.atLeast === 'writer'), C.ink, C.slateSoft),
-      (c) => [[c.listName, people(c)].filter(Boolean).join(' · '), reviseText(c.times), otherText(c.times)],
-    ),
-  );
-  return rows;
-}
-
-/** Bölüm 6: seriler (etiketler) */
+/** Bölüm 5: seriler (etiketler) */
 function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
   const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, 'Her serinin (Trello etiketinin) kaç makalesi yayında', brand)];
   const named = s.series.filter((x) => x.key !== NO_LABEL);
@@ -864,7 +787,7 @@ function cardList(
   )}</td></tr>`;
 }
 
-/** Bölüm 2–6 (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
+/** Bölüm 2–5 (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
 function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits, when: string, nums: SectionNums): string {
   const rows: string[] = [];
   const url = safeUrl(s.board.url);
@@ -896,7 +819,6 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
     sectionCard(stagesSection(ctx)),
     sectionCard(attentionSection(ctx)),
     sectionCard(peopleSection(ctx)),
-    sectionCard(durationsSection(ctx)),
     sectionCard(seriesSection(ctx)),
   );
   return table(rows.join(''));
@@ -956,14 +878,6 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       '',
       head('people', ' (üzerinde / ilerleyen / yayınlanan / bekleyen)'),
       ...(s.members.length ? s.members.map((m) => `- ${m.name}: ${m.active} / ${m.advanced} / ${m.completed} / ${m.stale}`) : ['Kimseye atanmış makale yok.']),
-      '',
-      head('durations', ' (yazar süreleri: yazım aşamasında geçen süre, en uzun önce)'),
-      ...listOf(
-        s.durations ?? [],
-        LIMIT_LEVELS[0]!.durations,
-        (c) => `${c.name} — ${c.listName} · ${timesText(c.times)} (${people(c)})`,
-        'Kimseye atanmış makale yok.',
-      ),
       '',
       head('series'),
       ...s.series.filter((x) => x.key !== NO_LABEL).map((x) => `- ${x.name}: ${x.done} / ${x.done + x.active} yayında (%${x.progressPct})`),
