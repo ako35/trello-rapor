@@ -28,6 +28,11 @@ export interface AnalyzeOptions {
    * atanmışken işler. Panoda hiçbiri eşleşmezse revize ve yayın dışındaki tüm aşamalar yazım sayılır.
    */
   writerListNames?: string[];
+  /**
+   * Panelde yazar olarak seçilen üyeler (Trello üye kimliği). Makale listesinde "yazar" bu kişiler arasından
+   * seçilir (örn. kartlara ortak atanan kontrol hesabı yazar sayılmaz). Boşsa yazım aşamasında atanmış herkes.
+   */
+  writerIds?: string[];
 }
 
 export interface LabelTag {
@@ -99,6 +104,10 @@ export interface CardRef {
   returnedAt?: string;
   /** Sorumluda ve revizede geçen süre (yayına alınanlarda yayın anına kadar) */
   times?: CardTimes;
+  /** Makale listesi: yazan kişi(ler), yazım aşamasında en uzun atanmış olan önce (panelde seçilen yazarlar arasından) */
+  writers?: string[];
+  /** Makale listesi: teslimden sonra düzeltme için geri gönderilme sayısı (onaydan revizeye ya da revizeden yazım listesine) */
+  sentBack?: number;
 }
 
 export interface StageStat {
@@ -200,6 +209,11 @@ export interface BoardStats {
   completed: CardRef[];
   /** Hattaki makaleler, sorumluda geçen süreye göre (en uzun önce); hiç kimseye atanmamış olanlar hariç */
   durations: CardRef[];
+  /**
+   * Hattaki (yayına girmemiş) tüm makaleler, adına göre: aşaması, yazarı, yazarda geçen süre ve geri gönderilme
+   * sayısıyla ("Makaleler nerede?" bölümündeki proje listesi). Eski arşiv kayıtlarında yoktur.
+   */
+  articles?: CardRef[];
   stale: CardRef[];
   returned: CardRef[];
   overdue: CardRef[];
@@ -257,7 +271,7 @@ export function historyDaysFor(periodDays: number, staleDays: number): number {
 
 /** Yapılandırmadan analiz seçenekleri (rapor, önizleme ve kurulum kontrolü aynı hesabı kullanır). */
 export function analyzeOptions(
-  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames'>,
+  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames' | 'writers'>,
   now: Date,
   periodDays: number,
 ): AnalyzeOptions {
@@ -270,6 +284,7 @@ export function analyzeOptions(
     ignoreListNames: config.ignoreListNames,
     reviseListNames: config.reviseListNames,
     writerListNames: config.writerListNames,
+    writerIds: config.writers,
   };
 }
 
@@ -478,6 +493,14 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   }
   const roundDays = (ms: number): number => Math.round((ms / DAY) * 10) / 10;
   const timesCache = new Map<string, CardTimes>();
+  /** Yürüyüşün ek sonuçları: yazım aşamasında kişi başına geçen süre ve teslimden sonra geri gönderilme sayısı */
+  const walkExtra = new Map<string, { writerMs: Map<string, number>; sentBack: number }>();
+  /** Yazım listelerinin en sağdaki sırası: bundan sonraki listeler (revize, onaylar…) teslim sonrasıdır */
+  const lastWriterPos = Math.max(-1, ...stageLists.filter((l) => kindOf(l) === 'writer').map((l) => order.get(l.id) ?? -1));
+  const afterDelivery = (l: { id: string; name?: string } | undefined): boolean => {
+    const k = kindOf(l);
+    return k === 'revise' || (k === 'other' && (order.get(l!.id) ?? -1) > lastWriterPos);
+  };
   /** Kartın aşama aşama ve yazarda / revizede / diğer aşamalarda geçirdiği süre. card yoksa (silinmiş) yalnızca hareketlerden. */
   const timesOf = (cardId: string, card: TrelloCard | undefined): CardTimes => {
     const cached = timesCache.get(cardId);
@@ -544,10 +567,13 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     const atLeast = open ? (bucket() ?? undefined) : undefined;
     const openStage = open ? list?.id : undefined;
     let reviseCount = kindOf(list) === 'revise' ? 1 : 0;
+    let sentBack = 0;
+    const writerMs = new Map<string, number>();
     const advance = (until: number): void => {
       if (until <= t) return;
       const b = bucket();
       if (b) ms[b] += until - t;
+      if (b === 'writer') for (const m of members) writerMs.set(m, (writerMs.get(m) ?? 0) + until - t);
       if (b && list) {
         const s = perStage.get(list.id) ?? { name: listById.get(list.id)?.name ?? list.name ?? '', ms: 0, atLeast: list.id === openStage };
         s.ms += until - t;
@@ -561,9 +587,15 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       if (!Number.isFinite(et)) continue;
       advance(Math.max(et, start));
       if (isMove(e)) {
-        const wasRevise = kindOf(list) === 'revise';
+        const prev = list;
+        const wasRevise = kindOf(prev) === 'revise';
         list = e.data.listAfter;
-        if (!wasRevise && kindOf(list) === 'revise') reviseCount++;
+        const k = kindOf(list);
+        if (!wasRevise && k === 'revise') reviseCount++;
+        // Geri gönderilme: teslim sonrası bir aşamadan (revize, onaylar…) revizeye ya da yazım listesine geri taşınma
+        const from = prev ? order.get(prev.id) : undefined;
+        const to = list ? order.get(list.id) : undefined;
+        if ((k === 'revise' || k === 'writer') && afterDelivery(prev) && from !== undefined && to !== undefined && to < from) sentBack++;
       } else {
         const m = memberOf(e);
         if (m && e.type === 'addMemberToCard') members.add(m);
@@ -585,7 +617,22 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       ...(atLeast ? { atLeast } : {}),
     };
     timesCache.set(cardId, result);
+    walkExtra.set(cardId, { writerMs, sentBack });
     return result;
+  };
+  /**
+   * Makaleyi yazan: yazım aşamasında karta en uzun atanmış kişi(ler). Panelde yazar seçildiyse yalnızca onlar
+   * (ortak atanan kontrol hesapları elenir); yazım süresi yoksa kartta şu an atanmış (yazar) kişiler.
+   */
+  const writerKeep = o.writerIds?.length ? new Set(o.writerIds) : null;
+  const writersOf = (c: TrelloCard): string[] => {
+    timesOf(c.id, c);
+    const byTime = [...(walkExtra.get(c.id)?.writerMs ?? new Map<string, number>()).entries()]
+      .filter(([id, ms]) => ms > 0 && (!writerKeep || writerKeep.has(id)))
+      .sort((a, b) => b[1] - a[1])
+      .map(([id]) => id);
+    const ids = byTime.length ? byTime : c.idMembers.filter((id) => !writerKeep || writerKeep.has(id));
+    return ids.map(memberName);
   };
   // Yazar süreleri listesi: yazım aşamasında kişiye atanmış süre geçmiş hattaki makaleler, en uzun önce
   const durationCards = active
@@ -810,6 +857,19 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     members,
     completed: completed.map((x) => x.ref),
     durations: durationCards.map(({ c, t }) => ref(c, { times: t })),
+    articles: [...active]
+      .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }))
+      .map((c) => {
+        // Aşama dökümü listede gösterilmez: arşiv kaydı küçük kalsın
+        const t = timesOf(c.id, c);
+        return ref(c, {
+          times: { ...t, stages: [] },
+          writers: writersOf(c),
+          sentBack: walkExtra.get(c.id)?.sentBack ?? 0,
+          daysInStage: ageOf(c).days,
+          daysInStageAtLeast: ageOf(c).atLeast,
+        });
+      }),
     stale: staleCards.map((c) => ref(c, { daysInStage: ageOf(c).days, daysInStageAtLeast: ageOf(c).atLeast })),
     returned,
     overdue: overdueCards.map((c) => ref(c, { daysLate: Math.floor((now - time(c.due)) / DAY) })),

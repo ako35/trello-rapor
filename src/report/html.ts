@@ -119,6 +119,8 @@ export interface ListLimits {
   stale: number;
   overdue: number;
   dueSoon: number;
+  /** "Makaleler nerede?" proje listesinde proje başına en fazla makale (e-posta; panelde hepsi) */
+  articles: number;
   /** Kişi ve seri tablolarında en fazla satır (atanmamışlar satırı hariç) */
   tableRows: number;
   /** Kartların altındaki etiket (seri) rozetleri */
@@ -128,14 +130,14 @@ export interface ListLimits {
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { completed: 8, returned: 5, stale: 8, overdue: 5, dueSoon: 5, tableRows: 25, labels: true, sections: 'full' },
-  { completed: 6, returned: 4, stale: 6, overdue: 4, dueSoon: 4, tableRows: 20, labels: true, sections: 'full' },
-  { completed: 4, returned: 3, stale: 4, overdue: 3, dueSoon: 3, tableRows: 15, labels: false, sections: 'full' },
-  { completed: 3, returned: 3, stale: 3, overdue: 3, dueSoon: 2, tableRows: 12, labels: false, sections: 'full' },
+  { completed: 8, articles: 3, returned: 5, stale: 8, overdue: 5, dueSoon: 5, tableRows: 25, labels: true, sections: 'full' },
+  { completed: 6, articles: 2, returned: 4, stale: 6, overdue: 4, dueSoon: 4, tableRows: 20, labels: true, sections: 'full' },
+  { completed: 4, articles: 2, returned: 3, stale: 4, overdue: 3, dueSoon: 3, tableRows: 15, labels: false, sections: 'full' },
+  { completed: 3, articles: 1, returned: 3, stale: 3, overdue: 3, dueSoon: 2, tableRows: 12, labels: false, sections: 'full' },
   // Kart adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
-  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 10, labels: false, sections: 'full' },
+  { completed: 0, articles: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 10, labels: false, sections: 'full' },
   // Son kademe (çok pano): pano başına özet; ayrıntı panelde ve Trello'da
-  { completed: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 0, labels: false, sections: 'summary' },
+  { completed: 0, articles: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 0, labels: false, sections: 'summary' },
 ];
 
 /** Gmail 102 KB'ı aşan iletileri "kırpılmış" gösterir; pay bırakılarak bu sınırın altında kalınır. */
@@ -626,8 +628,19 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
 }
 
 /** Bölüm 2: aşamalardaki makale sayısı ve tipik bekleme */
-function stagesSection({ s, brand, when, nums }: Ctx): string[] {
-  const rows = [sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, 'Panodaki her aşamada şu an kaç makale var ve genelde ne kadardır orada bekliyor', brand)];
+function stagesSection(ctx: Ctx): string[] {
+  const { s, brand, when, nums } = ctx;
+  const rows = [
+    sectionHead(
+      nums.stages,
+      SECTIONS.stages.id,
+      SECTIONS.stages.title,
+      s.articles
+        ? 'Her aşamada kaç makale var; her projenin makaleleri tek tek: nerede, kim yazıyor, kaç kez geri gönderildi, yazarda ne kadar kaldı'
+        : 'Panodaki her aşamada şu an kaç makale var ve genelde ne kadardır orada bekliyor',
+      brand,
+    ),
+  ];
   if (!s.stages.length) return [...rows, emptyLine('Panoda açık liste yok.')];
   const working = s.stages.filter((x) => !x.done);
   const max = Math.max(...working.map((x) => x.count), 1);
@@ -655,6 +668,103 @@ function stagesSection({ s, brand, when, nums }: Ctx): string[] {
     .join('');
   rows.push(`<tr><td>${table(body + finish)}</td></tr>`);
   rows.push(noteLine('Sayılar aşamadaki makale sayısıdır. "Genelde" aşamadaki makalelerin yarısının en az bu kadar süredir orada beklediğini gösterir.'));
+  rows.push(...projectArticles(ctx));
+  return rows;
+}
+
+export interface ProjectGroup {
+  name: string;
+  color: string | null;
+  cards: CardRef[];
+  /** Projenin yayındaki makale sayısı (Seriler bölümüyle aynı) */
+  done: number;
+  /** Etiketsiz makaleler ("Serisiz"): her zaman sonda */
+  none: boolean;
+}
+
+/** Hattaki makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce. */
+export function projectGroups(s: BoardStats): ProjectGroup[] {
+  const map = new Map<string, ProjectGroup>();
+  for (const c of s.articles ?? []) {
+    for (const l of c.labels.length ? c.labels : [null]) {
+      const key = l ? l.name : NO_LABEL;
+      let g = map.get(key);
+      if (!g) map.set(key, (g = { name: l ? l.name : 'Serisiz', color: l?.color ?? null, cards: [], done: 0, none: !l }));
+      g.cards.push(c);
+    }
+  }
+  for (const x of s.series) {
+    const g = map.get(x.key === NO_LABEL ? NO_LABEL : x.name);
+    if (g) g.done += x.done;
+  }
+  return [...map.values()].sort((a, b) => Number(a.none) - Number(b.none) || b.cards.length - a.cards.length || a.name.localeCompare(b.name, 'tr'));
+}
+
+/** Makalenin yazarda geçen süresi: "34 gün", alt sınırsa "90+ gün", hiç yazım süresi yoksa "–" */
+const writerTime = (c: CardRef): string => {
+  const t = c.times;
+  return t && (t.writerDays > 0 || t.atLeast === 'writer') ? durationText(t.writerDays, t.atLeast === 'writer') : '–';
+};
+
+/**
+ * Makale satırı: ad; altında aşama ve yazar, geri gönderilme sayısı; sağda yazarda geçen süre.
+ * Bir projede onlarca satır olabildiği için yazı tipi hücre başına bir kez verilir (e-posta boyut sınırı).
+ */
+function articleRow(c: CardRef): string {
+  const url = safeUrl(c.url);
+  const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
+  const writer = c.writers?.length ? `Yazar: ${esc(c.writers.join(', '))}` : 'Yazar atanmamış';
+  const back = c.sentBack
+    ? `<b style="color:${C.amber};font-weight:600">↩ ${n(c.sentBack)} kez geri gönderildi</b>`
+    : `<span style="color:${C.faint}">Geri gönderilmedi</span>`;
+  return `<tr><td style="padding:10px 10px 10px 0;border-top:1px solid ${C.rule};vertical-align:top;font:400 13px/1.5 ${FONT};color:${C.muted};overflow-wrap:anywhere"><b style="font-weight:600;font-size:15px;line-height:1.4;color:${C.ink}">${name}</b><br>${esc(c.listName)} · ${writer}<br>${back}</td><td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap;font:400 12px/1.5 ${FONT};color:${C.muted}"><b style="font-size:15px;color:${C.ink}">${writerTime(c)}</b><br>yazarda</td></tr>`;
+}
+
+/**
+ * "Makaleler nerede?" bölümünün proje listesi: her proje başlığının altında makaleler tek tek. Panelde her
+ * proje açılır kapanır (details); e-postada proje başına ilk birkaç makale, kalanı için pano bağlantısı.
+ */
+function projectArticles({ s, brand, limits }: Ctx): string[] {
+  if (!s.articles) return []; // eski arşiv kaydı
+  const rows = [
+    subHead(
+      'Projeler',
+      'Henüz yayına girmemiş makaleler seriye (Trello etiketine) göre. Yazarda: yazım aşamasında kişiye atanmışken geçen süre. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş.',
+    ),
+  ];
+  if (!s.articles.length) return [...rows, emptyLine('Hatta makale yok.')];
+  const chevron = PANEL ? ` <span class="chev" style="display:inline-block;margin-left:6px;color:${C.faint};transition:transform .15s">›</span>` : '';
+  const groups = projectGroups(s).map((g) => {
+    const back = g.cards.filter((c) => c.sentBack).length;
+    const sub = [`${n(g.cards.length)} makale hatta`, `${n(g.done)} yayında`, back ? `<span style="color:${C.amber}">${n(back)} makale geri gönderildi</span>` : '']
+      .filter(Boolean)
+      .join(' &nbsp;·&nbsp; ');
+    const head = table(`<tr>
+      <td style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${swatch(g.none ? C.faint : labelHex(g.color))}${esc(g.name)}</td>
+      <td align="right" style="font:700 15px/1.4 ${FONT};color:${C.ink};white-space:nowrap">${n(g.cards.length)}${chevron}</td>
+    </tr>`);
+    const subLine = `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${sub}</div>`;
+    if (PANEL) {
+      return `<tr><td style="border-top:1px solid ${C.rule}"><details>
+        <summary style="list-style:none;cursor:pointer;padding:14px 0">${head}${subLine}</summary>
+        ${table(g.cards.map(articleRow).join(''))}
+      </details></td></tr>`;
+    }
+    // E-postada yer kısıtlı: önce geri gönderilenler, sonra yazarda en uzun kalanlar
+    const shown = [...g.cards]
+      .sort((a, b) => (b.sentBack ?? 0) - (a.sentBack ?? 0) || (b.times?.writerDays ?? 0) - (a.times?.writerDays ?? 0))
+      .slice(0, limits.articles);
+    return `<tr><td style="padding:14px 0 4px;border-top:1px solid ${C.rule}">${head}${subLine}</td></tr>
+      <tr><td>${table(shown.map(articleRow).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
+  });
+  rows.push(`<tr><td>${table(groups.join(''))}</td></tr>`);
+  rows.push(
+    noteLine(
+      PANEL
+        ? 'Projeye dokununca makaleleri açılır.'
+        : 'E-postada her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.',
+    ),
+  );
   return rows;
 }
 
@@ -868,6 +978,17 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       if (x.stale) parts.push(`${x.stale} makale ${s.staleDays}+ gündür bekliyor`);
       lines.push(`- ${x.name}: ${parts.join(' · ')}`);
     }
+    if (s.articles?.length) {
+      lines.push('', 'Projeler (hattaki makaleler: aşama · yazar · yazarda geçen süre · geri gönderilme):');
+      for (const g of projectGroups(s)) {
+        lines.push(`${g.name} — ${g.cards.length} makale hatta, ${g.done} yayında`);
+        for (const c of g.cards) {
+          const writer = c.writers?.length ? c.writers.join(', ') : 'yazar atanmamış';
+          const back = c.sentBack ? `${c.sentBack} kez geri gönderildi` : 'geri gönderilmedi';
+          lines.push(`- ${c.name} — ${c.listName} · ${writer} · yazarda ${writerTime(c)} · ${back}${c.url ? ` ${c.url}` : ''}`);
+        }
+      }
+    }
     lines.push(
       '',
       head('attention'),
@@ -901,8 +1022,8 @@ export function renderWithinBudget(stats: BoardStats[], meta: RenderMeta, maxByt
 }
 
 /** E-posta ve panel sürümünün ortak içeriği: konu, bölümler ve (varsa) ayar uyarıları */
-function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand: string) {
-  const limits = LIMIT_LEVELS[Math.min(level, LIMIT_LEVELS.length - 1)]!;
+function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand: string, overrides: Partial<ListLimits> = {}) {
+  const limits: ListLimits = { ...LIMIT_LEVELS[Math.min(level, LIMIT_LEVELS.length - 1)]!, ...overrides };
   const d = dates(meta.timezone);
   const t = sumTotals(stats);
   const first = stats[0];
@@ -1010,9 +1131,12 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
   FONT = 'var(--font-sans)';
   PANEL = true;
   try {
-    const p = reportParts(stats, meta, 0, 'var(--color-accent)');
+    // Panelde boyut sınırı yok: projelerin bütün makaleleri (açılır listelerde)
+    const p = reportParts(stats, meta, 0, 'var(--color-accent)', { articles: Number.POSITIVE_INFINITY });
     const html = `<div class="tr-rapor" style="font:400 15px/1.55 ${FONT};color:${C.ink}">
-  <style>${mobileCss('.tr-rapor ')}</style>
+  <style>${mobileCss('.tr-rapor ')}
+  .tr-rapor summary::-webkit-details-marker { display:none; }
+  .tr-rapor details[open] .chev { transform:rotate(90deg); }</style>
   <div class="hero" style="padding:26px 28px;border-radius:20px;background:linear-gradient(135deg,var(--color-accent),var(--color-accent-2));box-shadow:0 10px 30px -12px rgba(31,78,216,.45)">${heroInner(p, meta, C.onAccent)}</div>
   ${p.body}
 </div>`;

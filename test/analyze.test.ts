@@ -425,3 +425,109 @@ describe('yardımcılar', () => {
     assert.equal(o.historyFrom!(catalog, snap.lists), null);
   });
 });
+
+describe('makale listesi (projeler)', () => {
+  const at = (daysAgo: number): string => new Date(NOW.getTime() - daysAgo * DAY).toISOString();
+  const idAt = (daysAgo: number, seq: number): string => Math.floor((NOW.getTime() - daysAgo * DAY) / 1000).toString(16) + seq.toString(16).padStart(16, '0');
+  const L = {
+    transkript: { id: 'l0', name: 'Transkript', closed: false, pos: 0 },
+    yazim: { id: 'l1', name: 'Makaleye Başlananlar', closed: false, pos: 1 },
+    revize: { id: 'l2', name: 'Makale Revize', closed: false, pos: 2 },
+    onay: { id: 'l3', name: 'Makale İç Onay', closed: false, pos: 3 },
+    seo: { id: 'l4', name: 'SEO', closed: false, pos: 4 },
+    yayinda: { id: 'l9', name: 'Yayında', closed: false, pos: 9 },
+  };
+  type ListKey = keyof typeof L;
+  const OPTS_A: AnalyzeOptions = { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'], writerListNames: ['Başlanan'] };
+  const members = [
+    { id: 'yazar', fullName: 'Yazar Bir', username: 'yazar' },
+    { id: 'kontrol', fullName: 'Kontrol Seo', username: 'kontrol' },
+  ];
+  const cardOf = (seq: number, name: string, list: ListKey, idMembers: string[], idLabels: string[] = []): TrelloCard => ({
+    id: idAt(40, seq),
+    name,
+    idList: L[list].id,
+    idLabels,
+    idMembers,
+    due: null,
+    dateLastActivity: at(0),
+    shortUrl: `https://trello.com/c/k${seq}`,
+    closed: false,
+  });
+  const move = (card: TrelloCard, daysAgo: number, from: ListKey, to: ListKey): TrelloAction => ({
+    id: `m-${card.id}-${daysAgo}`,
+    type: 'updateCard',
+    date: at(daysAgo),
+    data: { card: { id: card.id, name: card.name }, listBefore: L[from], listAfter: L[to] },
+  });
+  const member = (card: TrelloCard, daysAgo: number, type: string, who: string): TrelloAction => ({
+    id: `u-${card.id}-${daysAgo}-${who}`,
+    type,
+    date: at(daysAgo),
+    data: { card: { id: card.id, name: card.name }, idMember: who },
+  });
+  const create = (card: TrelloCard, daysAgo: number, list: ListKey): TrelloAction => ({
+    id: `c-${card.id}`,
+    type: 'createCard',
+    date: at(daysAgo),
+    data: { card: { id: card.id, name: card.name }, list: L[list] },
+  });
+
+  // Seri 10: yazar 20 gün, kontrol hesabı 5 gün yazımda; teslim, onaydan revizeye ve revizeden yazıma dönüş
+  const seri10 = cardOf(1, 'Seri 10', 'onay', ['yazar', 'kontrol'], ['lab-seri']);
+  // Seri 2: yalnızca kontrol hesabı atanmış, hiç geri gönderilmemiş
+  const seri2 = cardOf(2, 'Seri 2', 'yazim', ['kontrol'], ['lab-seri']);
+  // Yayındaki makale listeye girmez
+  const yayinda = cardOf(3, 'Seri 1', 'yayinda', ['yazar'], ['lab-seri']);
+  const snap = {
+    board: { id: 'b', name: 'Pano', url: 'https://trello.com/b/x' },
+    lists: Object.values(L),
+    labels: [{ id: 'lab-seri', name: 'SERİ', color: 'green' }],
+    members,
+    cards: [seri10, seri2, yayinda],
+    actions: [
+      create(seri10, 40, 'transkript'),
+      move(seri10, 38, 'transkript', 'yazim'),
+      member(seri10, 36, 'addMemberToCard', 'yazar'),
+      member(seri10, 21, 'addMemberToCard', 'kontrol'),
+      move(seri10, 16, 'yazim', 'revize'), // teslim: sayılmaz
+      move(seri10, 14, 'revize', 'onay'),
+      move(seri10, 12, 'onay', 'revize'), // 1. geri gönderilme
+      move(seri10, 10, 'revize', 'yazim'), // 2. geri gönderilme
+      move(seri10, 8, 'yazim', 'revize'),
+      move(seri10, 6, 'revize', 'onay'),
+      move(seri10, 5, 'onay', 'seo'),
+      move(seri10, 4, 'seo', 'onay'), // onaylar arasında geri: revizeye/yazıma değil, sayılmaz
+      create(seri2, 30, 'yazim'),
+      member(seri2, 29, 'addMemberToCard', 'kontrol'),
+      create(yayinda, 40, 'yazim'),
+      move(yayinda, 20, 'yazim', 'yayinda'),
+    ],
+    fetchedAt: at(0),
+  };
+
+  it('yalnızca hattaki makaleleri, ada göre (sayılar doğal sırada) listeler', () => {
+    const s = analyze(snap, OPTS_A);
+    assert.deepEqual(names(s.articles ?? []), ['Seri 2', 'Seri 10']);
+    assert.equal(s.articles![1]!.listName, 'Makale İç Onay');
+    assert.deepEqual(s.articles![1]!.times!.stages, [], 'aşama dökümü arşivde yer kaplamasın');
+  });
+
+  it('teslimden sonra onaydan revizeye ya da revizeden yazıma her dönüşü sayar; ilk teslim ve onaylar arası dönüş sayılmaz', () => {
+    const s = analyze(snap, OPTS_A);
+    const byName = new Map((s.articles ?? []).map((c) => [c.name, c]));
+    assert.equal(byName.get('Seri 10')!.sentBack, 2);
+    assert.equal(byName.get('Seri 2')!.sentBack, 0);
+    // Yazarda geçen süre: yazımda atanmışken (36→16 ve 10→8)
+    assert.equal(byName.get('Seri 10')!.times!.writerDays, 22);
+  });
+
+  it('yazar: yazımda en uzun atanmış kişi önce; panelde yazar seçildiyse yalnızca seçilenler', () => {
+    const all = new Map((analyze(snap, OPTS_A).articles ?? []).map((c) => [c.name, c]));
+    assert.deepEqual(all.get('Seri 10')!.writers, ['Yazar Bir', 'Kontrol Seo']);
+    assert.deepEqual(all.get('Seri 2')!.writers, ['Kontrol Seo']);
+    const picked = new Map((analyze(snap, { ...OPTS_A, writerIds: ['yazar'] }).articles ?? []).map((c) => [c.name, c]));
+    assert.deepEqual(picked.get('Seri 10')!.writers, ['Yazar Bir']);
+    assert.deepEqual(picked.get('Seri 2')!.writers, [], 'kontrol hesabı yazar sayılmaz');
+  });
+});

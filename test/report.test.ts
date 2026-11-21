@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions, membersOnlyWriters, UNASSIGNED } from '../src/report/analyze.ts';
-import { changeBadge, compareLabel, daysText, durationText, esc, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
+import { changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, projectGroups, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { fakeTrello } from './helpers.ts';
 
@@ -159,6 +159,49 @@ describe('HTML rapor', () => {
     assert.match(r.text, /5\. SERİLER/);
     assert.ok(!r.html.includes('atanmadan') && !r.html.includes('sorumluda'), 'eski "sorumluda" kalemi ve atanmadan geçen süre gösterilmez');
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
+  });
+
+  it('"Makaleler nerede?": hattaki makaleler projeye göre, tek tek; e-postada proje başına en çok dikkat isteyenler', () => {
+    const stats = demoStats();
+    const r = renderReport(stats, meta);
+    const at = r.html.indexOf('>Makaleler nerede?</div>');
+    const next = r.html.indexOf('>Dikkat gerekenler</div>');
+    const section = r.html.slice(at, next);
+    assert.ok(section.includes('>Projeler<'), 'proje listesi aşamaların altında');
+    // En kalabalık proje önce; başlıkta hattaki ve yayındaki sayı
+    assert.ok(section.indexOf('>Fıkıh</td>') < section.indexOf('>Sureler</td>'), 'Fıkıh (9) Sureler\'den (5) önce');
+    assert.match(section, /9 makale hatta &nbsp;·&nbsp; 4 yayında &nbsp;·&nbsp; <span[^>]*>2 makale geri gönderildi<\/span>/);
+    // E-postada proje başına 3 makale; geri gönderilenler önce, kalanı panoya bağlantıyla
+    assert.ok(section.includes('Fıkıh 10 / Rüya Çeşitleri') && section.includes('Fıkıh 18'), 'geri gönderilenler gösterilir');
+    assert.match(section, /↩ 1 kez geri gönderildi/);
+    assert.match(section, /\+ 6 makale daha/);
+    // Satırda aşama ve yazar, sağda yazarda geçen süre
+    assert.match(section, /<br>Makale Revize · Yazar: Mehmet Kaya, Can Öztürk<br>/);
+    assert.match(section, /<br>yazarda<\/td>/);
+    assert.match(section, /Yazar atanmamış/);
+    // Düz metinde hepsi
+    assert.match(r.text, /Projeler \(hattaki makaleler/);
+    assert.match(r.text, /Fıkıh — 9 makale hatta, 4 yayında/);
+    assert.match(r.text, /- Fıkıh 10 \/ Rüya Çeşitleri — .+ · Ayşe Yılmaz, Can Öztürk · yazarda \d+ gün · 1 kez geri gönderildi/);
+    assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
+  });
+
+  it('panelde projeler açılır kapanır ve her projenin bütün makaleleri listelenir', () => {
+    const stats = demoStats();
+    const html = renderPanelHtml(stats, meta);
+    const articles = stats[0]!.articles!;
+    assert.equal((html.match(/<details>/g) ?? []).length, projectGroups(stats[0]!).length);
+    assert.equal((html.match(/<br>yazarda<\/td>/g) ?? []).length, articles.length, 'her makale bir satır');
+    for (const c of articles) assert.ok(html.includes(esc(c.name)), c.name);
+    const section = html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Dikkat gerekenler</div>'));
+    assert.ok(!section.includes('makale daha'), 'panelde proje listesi kısaltılmaz');
+    assert.match(html, /summary::-webkit-details-marker/);
+  });
+
+  it('eski arşiv kaydında (makale listesi yok) proje listesi çizilmez', () => {
+    const [s] = demoStats();
+    const html = renderReport([{ ...s!, articles: undefined }], meta).html;
+    assert.ok(html.includes('>Makaleler nerede?</div>') && !html.includes('>Projeler<'));
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {
