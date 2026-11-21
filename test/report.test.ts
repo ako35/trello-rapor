@@ -54,7 +54,8 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /1\. ÖZET\nYayına alındı: 4/);
-    assert.match(r.text, /- Uzman Onayı: 4 makale · genelde 35 gündür burada · 3 makale 14\+ gündür bekliyor/);
+    assert.match(r.text, /2\. MAKALELER NEREDE\?\nHattaki makaleler projeye göre/);
+    assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
   it('raporu sırasıyla numaralı bölümlere ayırır, içindekiler satırı yok; teslim tarihi yoksa geciken bölümü yok', () => {
@@ -72,11 +73,10 @@ describe('HTML rapor', () => {
       last = at;
     });
     for (const part of ['Uzun süredir bekleyenler (12)', 'Geri gönderilenler (3)', 'Öne çıkanlar']) assert.ok(html.includes(part), part);
-    assert.match(html, /✓ Makale Canlı Yayında/);
-    assert.match(html, /bu hafta 4 makale eklendi · 1 makale yayından geri çekildi/);
+    // "Makaleler nerede?" bölümünde aşama çubukları yok (kullanıcı isteği); aşama bilgisi Özet'teki öne çıkanlarda
+    assert.ok(!html.includes('✓ Makale Canlı Yayında') && !html.includes('gündür burada'), 'aşama çubukları kaldırıldı');
     assert.match(html, /En çok makale <strong[^>]*>Makaleye Başlananlar<\/strong> aşamasında: 8 makale\./);
     assert.match(html, /En uzun bekleme <strong[^>]*>Uzman Onayı<\/strong> aşamasında: makaleler genelde <strong[^>]*>35 gündür<\/strong> orada\./);
-    assert.match(html, /genelde 20 gündür burada<\/span> &nbsp;·&nbsp; <span[^>]*><span[^>]*>4 makale 14\+ gündür bekliyor/);
     assert.match(html, /Makale İç Onay → Makale Revize/);
     assert.match(html, /90\+ gün/);
     // "Bu rapor nasıl hazırlandı?" bölümü yok; e-postanın altında yalnızca oluşturulma satırı
@@ -167,7 +167,9 @@ describe('HTML rapor', () => {
     const at = r.html.indexOf('>Makaleler nerede?</div>');
     const next = r.html.indexOf('>Dikkat gerekenler</div>');
     const section = r.html.slice(at, next);
-    assert.ok(section.includes('>Projeler<'), 'proje listesi aşamaların altında');
+    // Bölümde yalnızca proje listesi: aşama çubukları ve "Projeler" alt başlığı yok
+    assert.ok(!section.includes('>Projeler<') && !section.includes('gündür burada'), 'yalnızca proje listesi');
+    assert.match(section, /Henüz yayına girmemiş makaleler seriye/);
     // En kalabalık proje önce; başlıkta hattaki ve yayındaki sayı
     assert.ok(section.indexOf('>Fıkıh</td>') < section.indexOf('>Sureler</td>'), 'Fıkıh (9) Sureler\'den (5) önce');
     assert.match(section, /9 makale hatta &nbsp;·&nbsp; 4 yayında &nbsp;·&nbsp; <span[^>]*>2 makale geri gönderildi<\/span>/);
@@ -180,7 +182,7 @@ describe('HTML rapor', () => {
     assert.match(section, /<br>yazarda<\/td>/);
     assert.match(section, /Yazar atanmamış/);
     // Düz metinde hepsi
-    assert.match(r.text, /Projeler \(hattaki makaleler/);
+    assert.match(r.text, /Hattaki makaleler projeye göre \(aşama/);
     assert.match(r.text, /Fıkıh — 9 makale hatta, 4 yayında/);
     assert.match(r.text, /- Fıkıh 10 \/ Rüya Çeşitleri — .+ · Ayşe Yılmaz, Can Öztürk · yazarda \d+ gün · 1 kez geri gönderildi/);
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
@@ -198,10 +200,11 @@ describe('HTML rapor', () => {
     assert.match(html, /summary::-webkit-details-marker/);
   });
 
-  it('eski arşiv kaydında (makale listesi yok) proje listesi çizilmez', () => {
+  it('eski arşiv kaydında (makale listesi yok) bölüm kısa bir notla kalır', () => {
     const [s] = demoStats();
     const html = renderReport([{ ...s!, articles: undefined }], meta).html;
-    assert.ok(html.includes('>Makaleler nerede?</div>') && !html.includes('>Projeler<'));
+    assert.ok(html.includes('>Makaleler nerede?</div>') && html.includes('Bu rapor kaydında makale listesi yok.'));
+    assert.ok(!html.includes('<br>yazarda</td>'));
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {

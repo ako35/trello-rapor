@@ -539,16 +539,6 @@ function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, day
   return rows.join('');
 }
 
-/** Aşama satırının alt bilgisi: tipik bekleme ve bekleme sınırını aşanlar */
-function stageMeta(s: StageStat, staleDays: number): string {
-  if (!s.count) return 'boş';
-  const parts: string[] = [];
-  if (s.medianDays !== null) parts.push(`genelde ${daysText(s.medianDays, s.medianAtLeast)}dür burada`);
-  if (s.stale) parts.push(`<span style="color:${C.amber};font-weight:600">${n(s.stale)} makale ${n(staleDays)}+ gündür bekliyor</span>`);
-  // Parçalar dar ekranda ortadan bölünmeden alt satıra geçer
-  return parts.map((p) => `<span style="white-space:nowrap">${p}</span>`).join(' &nbsp;·&nbsp; ');
-}
-
 interface Ctx {
   s: BoardStats;
   brand: string;
@@ -627,49 +617,16 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
   return rows;
 }
 
-/** Bölüm 2: aşamalardaki makale sayısı ve tipik bekleme */
+/**
+ * Bölüm 2 ("Makaleler nerede?"): hattaki makaleler projeye göre, tek tek. Eski aşama çubukları kullanıcı
+ * isteğiyle kaldırıldı; aşama başına sayılar Özet'teki öne çıkanlarda kalır.
+ */
 function stagesSection(ctx: Ctx): string[] {
-  const { s, brand, when, nums } = ctx;
-  const rows = [
-    sectionHead(
-      nums.stages,
-      SECTIONS.stages.id,
-      SECTIONS.stages.title,
-      s.articles
-        ? 'Her aşamada kaç makale var; her projenin makaleleri tek tek: nerede, kim yazıyor, kaç kez geri gönderildi, yazarda ne kadar kaldı'
-        : 'Panodaki her aşamada şu an kaç makale var ve genelde ne kadardır orada bekliyor',
-      brand,
-    ),
+  const { s, brand, nums } = ctx;
+  return [
+    sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, 'Her projenin makaleleri tek tek: nerede, kim yazıyor, kaç kez geri gönderildi, yazarda ne kadar kaldı', brand),
+    ...projectArticles(ctx),
   ];
-  if (!s.stages.length) return [...rows, emptyLine('Panoda açık liste yok.')];
-  const working = s.stages.filter((x) => !x.done);
-  const max = Math.max(...working.map((x) => x.count), 1);
-  const body = working.map((x) => metricRow(x.name, stageMeta(x, s.staleDays), x.count, max, brand, n(x.count))).join('');
-  const finish = s.stages
-    .filter((x) => x.done)
-    .map((x) => {
-      const sub = [
-        x.entered ? `${when} ${n(x.entered)} makale eklendi` : `${when} yeni makale eklenmedi`,
-        x.left ? `${n(x.left)} makale yayından geri çekildi` : '',
-      ]
-        .filter(Boolean)
-        .join(' · ');
-      // Hattın sonu: yeşil zeminli kapanış satırı
-      return `<tr><td style="padding:14px 0 0;border-top:1px solid ${C.rule}">
-        <div style="padding:14px 16px;border-radius:12px;background:${C.greenSoft}">
-          ${table(`<tr>
-            <td style="font:700 15px/1.4 ${FONT};color:${C.green};padding-right:12px">✓ ${esc(x.name)}</td>
-            <td align="right" style="font:700 16px/1.4 ${FONT};color:${C.green};white-space:nowrap">${n(x.count)}</td>
-          </tr>`)}
-          <div style="font:400 13px/1.5 ${FONT};color:${C.ink};padding-top:4px">${sub}</div>
-        </div>
-      </td></tr>`;
-    })
-    .join('');
-  rows.push(`<tr><td>${table(body + finish)}</td></tr>`);
-  rows.push(noteLine('Sayılar aşamadaki makale sayısıdır. "Genelde" aşamadaki makalelerin yarısının en az bu kadar süredir orada beklediğini gösterir.'));
-  rows.push(...projectArticles(ctx));
-  return rows;
 }
 
 export interface ProjectGroup {
@@ -725,14 +682,15 @@ function articleRow(c: CardRef): string {
  * proje açılır kapanır (details); e-postada proje başına ilk birkaç makale, kalanı için pano bağlantısı.
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
-  if (!s.articles) return []; // eski arşiv kaydı
+  if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
+  if (!s.articles.length) return [emptyLine('Hatta makale yok.')];
   const rows = [
-    subHead(
-      'Projeler',
-      'Henüz yayına girmemiş makaleler seriye (Trello etiketine) göre. Yazarda: yazım aşamasında kişiye atanmışken geçen süre. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş.',
+    noteLine(
+      `Henüz yayına girmemiş makaleler seriye (Trello etiketine) göre.${
+        PANEL ? ' Projeye dokununca makaleleri açılır.' : ' E-postada her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.'
+      }`,
     ),
   ];
-  if (!s.articles.length) return [...rows, emptyLine('Hatta makale yok.')];
   const chevron = PANEL ? ` <span class="chev" style="display:inline-block;margin-left:6px;color:${C.faint};transition:transform .15s">›</span>` : '';
   const groups = projectGroups(s).map((g) => {
     const back = g.cards.filter((c) => c.sentBack).length;
@@ -760,9 +718,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   rows.push(`<tr><td>${table(groups.join(''))}</td></tr>`);
   rows.push(
     noteLine(
-      PANEL
-        ? 'Projeye dokununca makaleleri açılır.'
-        : 'E-postada her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.',
+      'Yazarda: yazım aşamasında kişiye atanmışken geçen süre. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
     ),
   );
   return rows;
@@ -968,18 +924,9 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
     lines.push('', head('stages'));
-    for (const x of s.stages) {
-      if (x.done) {
-        lines.push(`- ✓ ${x.name}: ${x.count} makale (${when} ${x.entered} eklendi${x.left ? `, ${x.left} geri çekildi` : ''})`);
-        continue;
-      }
-      const parts = [`${x.count} makale`];
-      if (x.medianDays !== null) parts.push(`genelde ${daysText(x.medianDays, x.medianAtLeast)}dür burada`);
-      if (x.stale) parts.push(`${x.stale} makale ${s.staleDays}+ gündür bekliyor`);
-      lines.push(`- ${x.name}: ${parts.join(' · ')}`);
-    }
-    if (s.articles?.length) {
-      lines.push('', 'Projeler (hattaki makaleler: aşama · yazar · yazarda geçen süre · geri gönderilme):');
+    if (!s.articles?.length) lines.push(s.articles ? 'Hatta makale yok.' : 'Bu rapor kaydında makale listesi yok.');
+    else {
+      lines.push('Hattaki makaleler projeye göre (aşama · yazar · yazarda geçen süre · geri gönderilme):');
       for (const g of projectGroups(s)) {
         lines.push(`${g.name} — ${g.cards.length} makale hatta, ${g.done} yayında`);
         for (const c of g.cards) {
