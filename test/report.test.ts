@@ -58,11 +58,19 @@ describe('HTML rapor', () => {
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
-  it('raporu sırasıyla numaralı bölümlere ayırır, içindekiler satırı yok; teslim tarihi yoksa geciken bölümü yok', () => {
-    const html = renderReport(demoStats(), meta).html;
-    const titles = ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Seriler'];
+  it('raporu sırasıyla numaralı bölümlere ayırır; içindekiler satırı ve Dikkat gerekenler bölümü yok', () => {
+    const r = renderReport(demoStats(), meta);
+    const html = r.html;
+    const titles = ['Özet', 'Makaleler nerede?', 'Kişiler', 'Seriler'];
     // Kullanıcı isteğiyle kaldırıldı: "Yayına alınanlar" listesi (sayısı Özet'te kalır) ve "Bu raporda:" içindekiler satırı
     assert.ok(!html.includes('Yayına alınanlar') && !html.includes('#yayinlananlar'), 'Yayına alınanlar bölümü yok');
+    // Kullanıcı isteğiyle kaldırıldı: "Dikkat gerekenler" (bekleyen ve geri gönderilen listeleri); sayıları Özet'te kalır
+    for (const gone of ['Dikkat gerekenler', 'Uzun süredir bekleyenler', 'Geri gönderilenler', 'Makale İç Onay → Makale Revize']) {
+      assert.ok(!html.includes(gone) && !r.text.includes(gone), gone);
+    }
+    assert.ok(!r.text.includes('DİKKAT GEREKENLER'));
+    assert.match(html, /Uzun süredir bekliyor[\s\S]{0,400}>12<\/div>/, 'Özet kutusunda bekleyen sayısı kalır');
+    assert.match(html, /Geri gönderildi[\s\S]{0,400}>3<\/div>/, 'Özet kutusunda geri gönderilen sayısı kalır');
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'içindekiler satırı yok');
     let last = html.indexOf('class="hero"');
     assert.ok(last > 0, 'başlık bandı');
@@ -72,13 +80,11 @@ describe('HTML rapor', () => {
       assert.ok(html.slice(at, at + 400).includes(`>${title}</div>`), `${i + 1}. bölüm: ${title}`);
       last = at;
     });
-    for (const part of ['Uzun süredir bekleyenler (12)', 'Geri gönderilenler (3)', 'Öne çıkanlar']) assert.ok(html.includes(part), part);
+    assert.ok(html.includes('Öne çıkanlar'));
     // "Makaleler nerede?" bölümünde aşama çubukları yok (kullanıcı isteği); aşama bilgisi Özet'teki öne çıkanlarda
     assert.ok(!html.includes('✓ Makale Canlı Yayında') && !html.includes('gündür burada'), 'aşama çubukları kaldırıldı');
     assert.match(html, /En çok makale <strong[^>]*>Makaleye Başlananlar<\/strong> aşamasında: 8 makale\./);
     assert.match(html, /En uzun bekleme <strong[^>]*>Uzman Onayı<\/strong> aşamasında: makaleler genelde <strong[^>]*>35 gündür<\/strong> orada\./);
-    assert.match(html, /Makale İç Onay → Makale Revize/);
-    assert.match(html, /90\+ gün/);
     // "Bu rapor nasıl hazırlandı?" bölümü yok; e-postanın altında yalnızca oluşturulma satırı
     assert.ok(!html.includes('Bu rapor nasıl hazırlandı') && !html.includes('Rapora alınmayanlar'));
     assert.match(html, /tarihinde Trello verilerinden otomatik oluşturuldu\.\s*</);
@@ -89,9 +95,8 @@ describe('HTML rapor', () => {
 
   it('kart adlarındaki HTML\'i etkisizleştirir, güvensiz bağlantıyı kullanmaz', () => {
     const snap = demoSnapshot(NOW);
-    // "Uzun süredir bekleyenler" listesinde görünen kart
-    const staleName = demoStats()[0]!.stale[0]!.name;
-    const listed = snap.cards.find((c) => c.name === staleName)!;
+    // "Makaleler nerede?" listesinde e-postada da görünen (geri gönderilmiş) makale
+    const listed = snap.cards.find((c) => c.name === 'Fıkıh 10 / Rüya Çeşitleri')!;
     listed.name = '<img src=x onerror=alert(1)>';
     listed.shortUrl = 'javascript:alert(1)';
     snap.board.name = 'Pano "A" & <B>';
@@ -126,8 +131,7 @@ describe('HTML rapor', () => {
 
   it('panel sürümü sayfaya gömülür: ayrı belge değil, panelin tema renkleriyle; e-posta sürümünü etkilemez', () => {
     const snap = demoSnapshot(NOW);
-    const staleName = demoStats()[0]!.stale[0]!.name;
-    const card = snap.cards.find((c) => c.name === staleName)!;
+    const card = snap.cards.find((c) => c.name === 'Fıkıh 10 / Rüya Çeşitleri')!;
     card.name = '<img src=x onerror=alert(1)>';
     card.shortUrl = 'https://trello.com/c/abc';
     const html = renderPanelHtml(demoStats(snap), meta);
@@ -135,7 +139,8 @@ describe('HTML rapor', () => {
     assert.ok(!/<html|<body|<!doctype/i.test(html), 'tam belge değil, HTML parçası');
     assert.ok(html.includes('var(--color-ink)') && html.includes('var(--color-accent)'), 'panel renkleri');
     assert.ok(!html.includes('#F2F4F7') && !html.includes('#1F4ED8'), 'e-postanın gri kenarı ve renkli bandı yok');
-    for (const title of ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
+    for (const title of ['Özet', 'Makaleler nerede?', 'Kişiler', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
+    assert.ok(!html.includes('Dikkat gerekenler'), 'panelde de Dikkat gerekenler yok');
     assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'kart adı kaçışlı');
     assert.match(html, /<a target="_blank" rel="noopener noreferrer" href="https:\/\/trello\.com\/c\/abc"/);
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'panelde de içindekiler satırı yok');
@@ -156,7 +161,7 @@ describe('HTML rapor', () => {
     // Kullanıcı isteğiyle kaldırıldı: aşamalarda geçen süre ve yazar süreleri
     for (const gone of ['Makale süreleri', 'Aşamalarda geçen süre', 'Yazar süreleri', '#sureler']) assert.ok(!r.html.includes(gone), gone);
     assert.ok(!r.text.includes('MAKALE SÜRELERİ'));
-    assert.match(r.text, /5\. SERİLER/);
+    assert.match(r.text, /4\. SERİLER/);
     assert.ok(!r.html.includes('atanmadan') && !r.html.includes('sorumluda'), 'eski "sorumluda" kalemi ve atanmadan geçen süre gösterilmez');
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
   });
@@ -165,7 +170,7 @@ describe('HTML rapor', () => {
     const stats = demoStats();
     const r = renderReport(stats, meta);
     const at = r.html.indexOf('>Makaleler nerede?</div>');
-    const next = r.html.indexOf('>Dikkat gerekenler</div>');
+    const next = r.html.indexOf('>Kişiler</div>');
     const section = r.html.slice(at, next);
     // Bölümde yalnızca proje listesi: aşama çubukları ve "Projeler" alt başlığı yok
     assert.ok(!section.includes('>Projeler<') && !section.includes('gündür burada'), 'yalnızca proje listesi');
@@ -200,7 +205,7 @@ describe('HTML rapor', () => {
     assert.equal((html.match(/<details>/g) ?? []).length, projectGroups(stats[0]!).length);
     assert.equal((html.match(/<br>yazarda<\/td>/g) ?? []).length, articles.length, 'her makale bir satır');
     for (const c of articles) assert.ok(html.includes(esc(c.name)), c.name);
-    const section = html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Dikkat gerekenler</div>'));
+    const section = html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Kişiler</div>'));
     assert.ok(!section.includes('makale daha'), 'panelde proje listesi kısaltılmaz');
     assert.match(html, /summary::-webkit-details-marker/);
   });

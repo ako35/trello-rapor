@@ -14,17 +14,16 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 Pano bir **üretim hattı** olarak okunur: listeler soldan sağa aşamalardır, "yayında" listesi (örn. *Makale Canlı Yayında*) hattın sonudur, etiketler serileri gösterir.
 
-Rapor beş numaralı bölümden oluşur (yazar hedefi tanımlıysa altı: Özet'ten sonra **Yazar hedefleri** gelir ve sonraki numaralar bir kayar); her bölümün başında o bölümün yanıtladığı soru yazar. Başlık bandının altında ayrıca içindekiler satırı yoktur.
+Rapor dört numaralı bölümden oluşur (yazar hedefi tanımlıysa beş: Özet'ten sonra **Yazar hedefleri** gelir ve sonraki numaralar bir kayar); her bölümün başında o bölümün yanıtladığı soru yazar. Başlık bandının altında ayrıca içindekiler satırı yoktur.
 
 | Bölüm | Ne gösterir, nasıl hesaplanır |
 |---|---|
 | 1. Özet | Dört sayı: **Yayına alındı** (dönemde "yayında" listesine taşınan; sonradan geri çekilen sayılmaz, yayına alınıp arşivlenen sayılır), **İlerledi** (en az bir kez sağdaki bir listeye taşınan; aşama atlasa da bir kez sayılır), **Geri gönderildi** (soldaki bir listeye taşınan), **Uzun süredir bekliyor** ("Aşamada bekleme sınırı", varsayılan 14 gün, kadar ya da daha uzun süredir aynı listede duran). Altında yayındaki pay ve sade cümlelerle "Öne çıkanlar": en kalabalık ve en uzun bekleyen aşama, yayına alınanların ortalama süresi, yeni ve atanmamış makaleler. Oklar önceki rapora göre farkı gösterir; iyileşme yeşil, kötüleşme kırmızı. |
 | 2. Makaleler nerede? | Henüz yayına girmemiş ve **yazar atanmış** makaleler seriye (Trello etiketine) göre, tek tek (yazarı olmayan makaleler ve hiç yazarlı makalesi olmayan projeler listelenmez). Her makalede şu anki aşaması, **yazarı** (yazım aşamasında karta en uzun atanmış kişi; panelde yazar seçildiyse yalnızca seçilen yazarlar, yoksa kartta atanmış kişiler), **yazarda geçen süre** (yazım aşamasında kişiye atanmışken) ve **kaç kez geri gönderildiği** (teslimden sonra onaydan revizeye ya da revizeden yazım listesine her dönüş; ilk teslim ve onaylar arası dönüş sayılmaz) yazar. Panelde her proje açılır kapanır ve bütün makaleleri gösterir; e-postada boyut sınırı nedeniyle proje başına en çok dikkat isteyen 3 makale (önce geri gönderilenler, sonra yazarda en uzun kalanlar), kalanı için pano bağlantısı. |
-| 3. Dikkat gerekenler | Uzun süredir aynı aşamada bekleyenler (yayına en yakın olanlar önce) ve dönemde geri gönderilenler (nereden nereye). Kartlarda teslim tarihi kullanılıyorsa teslimi geçenler ve yaklaşanlar da burada. |
-| 4. Kişiler | Kişi başına üzerindeki, dönemde ilerleyen, yayınlanan ve bekleyen makale; atanmamışlar ayrı satırda |
-| 5. Seriler | Her etiket için kaç makalenin yayında olduğu ve dönemde yayına alınanlar |
+| 3. Kişiler | Kişi başına üzerindeki, dönemde ilerleyen, yayınlanan ve bekleyen makale; atanmamışlar ayrı satırda |
+| 4. Seriler | Her etiket için kaç makalenin yayında olduğu ve dönemde yayına alınanlar |
 
-Kullanıcı isteğiyle kaldırılan bölümler: dönemde yayına alınan makalelerin ayrı listesi (eski "Yayına alınanlar"; sayısı ve ortalama süresi Özet'te kalır) ve "Makale süreleri" (aşamalarda geçen süre, yazar süreleri). Süreler yine hesaplanır ve arşive yazılır, ama raporda gösterilmez. "Makaleler nerede?" bölümündeki aşama çubukları da kaldırıldı; bölümde yalnızca proje listesi var (aşama bilgisi Özet'teki öne çıkanlarda).
+Kullanıcı isteğiyle kaldırılan bölümler: dönemde yayına alınan makalelerin ayrı listesi (eski "Yayına alınanlar"; sayısı ve ortalama süresi Özet'te kalır), "Makale süreleri" (aşamalarda geçen süre, yazar süreleri) ve "Dikkat gerekenler" (uzun süredir bekleyen, geri gönderilen, teslimi geçen ve yaklaşan makalelerin listeleri; sayıları Özet'te ve Kişiler tablosunda kalır). Süreler ve bu listeler yine hesaplanır ve arşive yazılır, ama raporda gösterilmez. "Makaleler nerede?" bölümündeki aşama çubukları da kaldırıldı; bölümde yalnızca proje listesi var (aşama bilgisi Özet'teki öne çıkanlarda).
 
 Uzun listeler ve tablolar e-posta boyut sınırına (Gmail 102 KB'ı aşan iletiyi kırpar) sığacak kadar kısaltılır; kalanı için "+ N makale daha — panoda görün" bağlantısı verilir.
 

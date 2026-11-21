@@ -10,11 +10,13 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type Ca
  * çubuğuyla gösterilir. Panel sürümünde halkalar gerçek orandadır (conic-gradient); e-postada renkli çerçeve.
  *
  * Rapor bir makale üretim hattını numaralı bölümlerle, sade bir dille anlatır:
- *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makaleler nerede? ·
- *   Dikkat gerekenler · Kişiler · Seriler — numaralar sırayla, boşluksuz verilir.
+ *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makaleler nerede? · Kişiler · Seriler
+ *   — numaralar sırayla, boşluksuz verilir.
  * Her bölümün başında hangi soruyu yanıtladığı yazar; teknik terimler (ortanca, giriş/çıkış) kullanılmaz.
  * Kullanıcı isteğiyle kaldırılanlar: ayrı "Yayına alınanlar" listesi (sayısı Özet'te kalır), başlık bandının
- * altındaki "Bu raporda:" içindekiler satırı ve "Makale süreleri" bölümü (aşamalarda geçen süre, yazar süreleri).
+ * altındaki "Bu raporda:" içindekiler satırı, "Makale süreleri" bölümü (aşamalarda geçen süre, yazar süreleri) ve
+ * "Dikkat gerekenler" bölümü (uzun süredir bekleyen, geri gönderilen, teslimi geçen/yaklaşan makale listeleri;
+ * sayıları Özet'te ve Kişiler tablosunda kalır).
  */
 export interface RenderMeta {
   title: string;
@@ -111,33 +113,27 @@ function mixHex(a: string, b: string, amount: number): string {
   return `#${ch(16)}${ch(8)}${ch(0)}`.toUpperCase();
 }
 
-/** Kart listelerinde gösterilecek en fazla kart sayısı; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
+/** Listelerde ve tablolarda gösterilecek en fazla satır; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
 export interface ListLimits {
   /** Yazar hedeflerinde "Biten" satırındaki en fazla makale adı */
   completed: number;
-  returned: number;
-  stale: number;
-  overdue: number;
-  dueSoon: number;
   /** "Makaleler nerede?" proje listesinde proje başına en fazla makale (e-posta; panelde hepsi) */
   articles: number;
   /** Kişi ve seri tablolarında en fazla satır (atanmamışlar satırı hariç) */
   tableRows: number;
-  /** Kartların altındaki etiket (seri) rozetleri */
-  labels: boolean;
   /** full: pano başına tüm bölümler · summary: yalnızca ilerleme ve temel sayılar (çok pano) */
   sections: 'full' | 'summary';
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { completed: 8, articles: 3, returned: 5, stale: 8, overdue: 5, dueSoon: 5, tableRows: 25, labels: true, sections: 'full' },
-  { completed: 6, articles: 2, returned: 4, stale: 6, overdue: 4, dueSoon: 4, tableRows: 20, labels: true, sections: 'full' },
-  { completed: 4, articles: 2, returned: 3, stale: 4, overdue: 3, dueSoon: 3, tableRows: 15, labels: false, sections: 'full' },
-  { completed: 3, articles: 1, returned: 3, stale: 3, overdue: 3, dueSoon: 2, tableRows: 12, labels: false, sections: 'full' },
-  // Kart adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
-  { completed: 0, articles: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 10, labels: false, sections: 'full' },
+  { completed: 8, articles: 3, tableRows: 25, sections: 'full' },
+  { completed: 6, articles: 2, tableRows: 20, sections: 'full' },
+  { completed: 4, articles: 2, tableRows: 15, sections: 'full' },
+  { completed: 3, articles: 1, tableRows: 12, sections: 'full' },
+  // Makale adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
+  { completed: 0, articles: 0, tableRows: 10, sections: 'full' },
   // Son kademe (çok pano): pano başına özet; ayrıntı panelde ve Trello'da
-  { completed: 0, articles: 0, returned: 0, stale: 0, overdue: 0, dueSoon: 0, tableRows: 0, labels: false, sections: 'summary' },
+  { completed: 0, articles: 0, tableRows: 0, sections: 'summary' },
 ];
 
 /** Gmail 102 KB'ı aşan iletileri "kırpılmış" gösterir; pay bırakılarak bu sınırın altında kalınır. */
@@ -315,14 +311,6 @@ function avatar(name: string, muted = false): string {
   return `<span class="av" style="display:inline-block;width:30px;height:30px;border-radius:50%;background:${muted ? C.slateSoft : C.accentSoft};color:${muted ? C.faint : C.accent};font:700 12px/30px ${FONT};text-align:center;vertical-align:middle;margin-right:10px">${esc(initials)}</span>`;
 }
 
-/** Bölüm içindeki alt başlık (örn. "Uzun süredir bekleyenler (12)") */
-function subHead(text: string, note?: string): string {
-  return `<tr><td style="padding:20px 0 8px">
-    <div style="font:700 16px/1.4 ${FONT};color:${C.ink}">${text}</div>
-    ${note ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${note}</div>` : ''}
-  </td></tr>`;
-}
-
 /** Boş liste: yumuşak zeminli kısa bir not */
 const emptyLine = (text: string): string =>
   `<tr><td style="padding:6px 0 2px"><div style="padding:14px 16px;border-radius:10px;background:${C.slateSoft};font:400 14px/1.5 ${FONT};color:${C.muted}">${text}</div></td></tr>`;
@@ -332,39 +320,6 @@ const noteLine = (html: string): string =>
 
 function chip(text: string, fg: string, bg: string): string {
   return `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${bg};color:${fg};font:600 13px/1.3 ${FONT};white-space:nowrap">${esc(text)}</span>`;
-}
-
-/** Seri etiketleri: makale adının hemen yanında, aynı satırda (ayrı satır kaplamaz) */
-function labelChips(card: CardRef): string {
-  return card.labels
-    .map(
-      (l) =>
-        `<span style="display:inline-block;margin:0 0 0 8px;padding:1px 8px;border-radius:999px;background:${labelHex(l.color)};color:#172033;font:600 11px/1.5 ${FONT};vertical-align:2px;white-space:nowrap">${esc(l.name)}</span>`,
-    )
-    .join('');
-}
-
-const people = (card: CardRef): string => (card.members.length ? card.members.join(', ') : 'Atanmamış');
-
-/** Geri gönderilen makalenin yolu: "Makale İç Onay → Makale Revize" (eski arşiv kayıtlarında hedef yerine şu anki aşama) */
-const returnPath = (c: CardRef): string => `${c.returnedFrom ?? ''} → ${c.returnedTo || c.listName}`;
-/** Geri gönderildikten sonra ilerlemişse şu anki aşaması: "şu an Makale İstanbul Onay" */
-const nowAt = (c: CardRef): string => (c.returnedTo && c.listName && c.listName !== c.returnedTo ? `şu an ${c.listName}` : '');
-
-/** Kart satırı: üstte ad ve seri etiketi, altında tek bir bilgi satırı (parçalar " · " ile), sağda rozet */
-function cardRow(card: CardRef, badge: string, showLabels: boolean, lines: string[]): string {
-  const url = safeUrl(card.url);
-  const name = url
-    ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(card.name)}</a>`
-    : esc(card.name);
-  const info = lines.filter(Boolean).join(' · ');
-  return `<tr>
-    <td style="padding:11px 12px 11px 0;border-top:1px solid ${C.rule};vertical-align:top">
-      <div style="font:600 15px/1.4 ${FONT};color:${C.ink}">${name}${showLabels && card.labels.length ? labelChips(card) : ''}</div>
-      ${info ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${esc(info)}</div>` : ''}
-    </td>
-    <td align="right" style="padding:11px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap">${badge}</td>
-  </tr>`;
 }
 
 /** Listenin gösterilmeyen kısmı: "+ 6 makale daha — panoda görün" */
@@ -444,7 +399,6 @@ const SECTIONS = {
   summary: { id: 'ozet', title: 'Özet' },
   writers: { id: 'hedefler', title: 'Yazar hedefleri' },
   stages: { id: 'asamalar', title: 'Makaleler nerede?' },
-  attention: { id: 'dikkat', title: 'Dikkat gerekenler' },
   people: { id: 'kisiler', title: 'Kişiler' },
   series: { id: 'seriler', title: 'Seriler' },
 } as const;
@@ -728,56 +682,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   return rows;
 }
 
-/** Bölüm 3: takılanlar, geri gönderilenler ve (kullanılıyorsa) teslim tarihleri */
-function attentionSection({ s, brand, d, limits, when, nums }: Ctx): string[] {
-  const rows = [sectionHead(nums.attention, SECTIONS.attention.id, SECTIONS.attention.title, 'Uzun süredir aynı yerde duran ve geri gönderilen makaleler', brand)];
-  const where = (c: CardRef): string => [c.listName, people(c)].filter(Boolean).join(' · ');
-  const part = (title: string, note: string, cards: CardRef[], limit: number, badge: (c: CardRef) => string, lines: (c: CardRef) => string[], empty: string): void => {
-    rows.push(subHead(`${title} (${n(cards.length)})`, note));
-    rows.push(cards.length ? cardList(s, brand, limits, cards, limit, badge, lines) : emptyLine(empty));
-  };
-  part(
-    'Uzun süredir bekleyenler',
-    `${n(s.staleDays)} gün ya da daha uzun süredir aşama değiştirmeyen makaleler · yayına en yakın olanlar önce`,
-    s.stale,
-    limits.stale,
-    (c) => chip(daysText(c.daysInStage ?? 0, c.daysInStageAtLeast), C.amber, C.amberSoft),
-    (c) => [where(c)],
-    'Uzun süredir bekleyen makale yok.',
-  );
-  part(
-    'Geri gönderilenler',
-    `${cap(when)} önceki bir aşamaya döndürülen makaleler`,
-    s.returned,
-    limits.returned,
-    (c) => chip(c.returnedAt ? d.day(c.returnedAt) : 'Geri döndü', C.muted, C.slateSoft),
-    (c) => [returnPath(c), [people(c), nowAt(c)].filter(Boolean).join(' · ')],
-    `${cap(when)} geri gönderilen makale yok.`,
-  );
-  if (s.usesDue) {
-    part(
-      'Teslim tarihi geçenler',
-      'Kartta teslim tarihi geçmiş, henüz yayına alınmamış makaleler',
-      s.overdue,
-      limits.overdue,
-      (c) => chip(c.daysLate ? `${n(c.daysLate)} gün gecikti` : 'Bugün gecikti', C.red, C.redSoft),
-      (c) => [where(c)],
-      'Teslim tarihi geçen makale yok.',
-    );
-    part(
-      'Yaklaşan teslimler',
-      'Teslim tarihi yaklaşan makaleler',
-      s.dueSoon,
-      limits.dueSoon,
-      (c) => chip(c.daysLeft === 0 ? 'Bugün' : c.daysLeft === 1 ? 'Yarın' : `${n(c.daysLeft ?? 0)} gün kaldı`, C.amber, C.amberSoft),
-      (c) => [where(c)],
-      'Önümüzdeki günlerde teslim tarihi olan makale yok.',
-    );
-  }
-  return rows;
-}
-
-/** Bölüm 4: kişi başına makale sayıları */
+/** Kişi başına makale sayıları */
 function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   const rows = [sectionHead(nums.people, SECTIONS.people.id, SECTIONS.people.title, `Kimin üzerinde kaç makale var, ${when} ne kadarı ilerledi`, brand)];
   if (!s.members.length) return [...rows, emptyLine(s.writersOnly ? 'Seçilen yazarlara atanmış makale yok.' : 'Kimseye atanmış makale yok.')];
@@ -817,7 +722,7 @@ function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   return rows;
 }
 
-/** Bölüm 5: seriler (etiketler) */
+/** Seriler (etiketler) */
 function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
   const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, 'Her serinin (Trello etiketinin) kaç makalesi yayında', brand)];
   const named = s.series.filter((x) => x.key !== NO_LABEL);
@@ -842,22 +747,7 @@ function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
   return rows;
 }
 
-/** Kart listesi (sınırı aşan kısım için "+ N makale daha") */
-function cardList(
-  s: BoardStats,
-  brand: string,
-  limits: ListLimits,
-  cards: CardRef[],
-  limit: number,
-  badge: (c: CardRef) => string,
-  lines: (c: CardRef) => string[],
-): string {
-  return `<tr><td>${table(
-    cards.slice(0, limit).map((c) => cardRow(c, badge(c), limits.labels, lines(c))).join('') + moreLine(cards.length - limit, s.board.url, brand),
-  )}</td></tr>`;
-}
-
-/** Bölüm 2–5 (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
+/** Özet dışındaki bölümler (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
 function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits, when: string, nums: SectionNums): string {
   const rows: string[] = [];
   const url = safeUrl(s.board.url);
@@ -887,7 +777,6 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
   rows.push(
     sectionCard(writersSection(ctx)),
     sectionCard(stagesSection(ctx)),
-    sectionCard(attentionSection(ctx)),
     sectionCard(peopleSection(ctx)),
     sectionCard(seriesSection(ctx)),
   );
@@ -913,10 +802,6 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
   );
   const points = stats.flatMap((s) => highlights(s, when).map((h) => (stats.length > 1 ? `${s.board.name}: ${h}` : h)));
   if (points.length) lines.push('Öne çıkanlar:', ...points.map((h) => `- ${asText(h)}`));
-  const link = (c: CardRef): string => (c.url ? ` ${c.url}` : '');
-  const listOf = (cards: CardRef[], limit: number, line: (c: CardRef) => string, empty: string): string[] =>
-    cards.length ? [...cards.slice(0, limit).map((c) => `- ${line(c)}${link(c)}`), ...(cards.length > limit ? [`- + ${cards.length - limit} makale daha`] : [])] : [empty];
-
   for (const s of stats) {
     if (stats.length > 1) lines.push('', `== ${s.board.name} (${s.board.url}) ==`);
     if (s.writers && nums.writers) {
@@ -941,12 +826,6 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       }
     }
     lines.push(
-      '',
-      head('attention'),
-      `Uzun süredir bekleyenler (${s.stale.length}):`,
-      ...listOf(s.stale, LIMIT_LEVELS[0]!.stale, (c) => `${c.name} — ${c.listName}, ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)} (${people(c)})`, 'Yok.'),
-      `Geri gönderilenler (${s.returned.length}):`,
-      ...listOf(s.returned, LIMIT_LEVELS[0]!.returned, (c) => `${c.name} — ${returnPath(c)} (${[people(c), nowAt(c)].filter(Boolean).join(', ')})`, 'Yok.'),
       '',
       head('people', ' (üzerinde / ilerleyen / yayınlanan / bekleyen)'),
       ...(s.members.length ? s.members.map((m) => `- ${m.name}: ${m.active} / ${m.advanced} / ${m.completed} / ${m.stale}`) : ['Kimseye atanmış makale yok.']),
