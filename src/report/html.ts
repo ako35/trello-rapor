@@ -591,16 +591,33 @@ export interface ProjectGroup {
   none: boolean;
 }
 
-/** Listede gösterilen makaleler: hattakilerden yazar atanmış olanlar (atanmamışlar kullanıcı isteğiyle gösterilmez) */
-export const assignedArticles = (s: BoardStats): CardRef[] => (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0);
+/**
+ * Makale yazım ya da revize aşamasında mı (raporun "yazarda" tanımıyla aynı listeler). Panoda yazım aşaması
+ * bulunamadıysa yayın ve revize dışındaki tüm aşamalar yazım sayılır (analyze ile aynı); o zaman hepsi.
+ */
+function atWriterOrRevise(s: BoardStats): (c: CardRef) => boolean {
+  const writer = s.writerListNames ?? [];
+  if (!writer.length) return () => true;
+  const names = new Set([...writer, ...(s.reviseListNames ?? [])]);
+  return (c) => names.has(c.listName);
+}
 
 /**
- * Yazar atanmış hattaki makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce.
+ * Listede gösterilen makaleler (kullanıcı isteği): yalnızca yazım ve revize aşamasındaki, yazar atanmış makaleler.
+ * Onay, SEO, yayına hazır ve yayındaki makaleler ile yazarı olmayanlar gösterilmez.
+ */
+export function listedArticles(s: BoardStats): CardRef[] {
+  const keep = atWriterOrRevise(s);
+  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0 && keep(c));
+}
+
+/**
+ * Yazım ve revize aşamasındaki, yazar atanmış makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce.
  * Yayındaki makaleler ve sayıları bu listede gösterilmez (kullanıcı isteği; seri başına yayındaki pay Seriler bölümünde).
  */
 export function projectGroups(s: BoardStats): ProjectGroup[] {
   const map = new Map<string, ProjectGroup>();
-  for (const c of assignedArticles(s)) {
+  for (const c of listedArticles(s)) {
     for (const l of c.labels.length ? c.labels : [null]) {
       const key = l ? l.name : NO_LABEL;
       let g = map.get(key);
@@ -624,7 +641,7 @@ const writerTime = (c: CardRef): string => {
 function articleRow(c: CardRef): string {
   const url = safeUrl(c.url);
   const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
-  // Listede yalnızca yazar atanmış makaleler var (assignedArticles)
+  // Listede yalnızca yazar atanmış makaleler var (listedArticles)
   const writer = `Yazar: ${esc((c.writers ?? []).join(', '))}`;
   const back = c.sentBack
     ? `<b style="color:${C.amber};font-weight:600">↩ ${n(c.sentBack)} kez geri gönderildi</b>`
@@ -638,10 +655,10 @@ function articleRow(c: CardRef): string {
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
-  if (!assignedArticles(s).length) return [emptyLine('Hatta yazar atanmış makale yok.')];
+  if (!listedArticles(s).length) return [emptyLine('Yazım ya da revize aşamasında yazar atanmış makale yok.')];
   const rows = [
     noteLine(
-      `Henüz yayına girmemiş ve yazar atanmış makaleler seriye (Trello etiketine) göre.${
+      `Yazım ve revize aşamasındaki, yazar atanmış makaleler seriye (Trello etiketine) göre.${
         PANEL ? ' Projeye dokununca makaleleri açılır.' : ' E-postada her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.'
       }`,
     ),
@@ -810,9 +827,9 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
     lines.push('', head('stages'));
-    if (!assignedArticles(s).length) lines.push(s.articles ? 'Hatta yazar atanmış makale yok.' : 'Bu rapor kaydında makale listesi yok.');
+    if (!listedArticles(s).length) lines.push(s.articles ? 'Yazım ya da revize aşamasında yazar atanmış makale yok.' : 'Bu rapor kaydında makale listesi yok.');
     else {
-      lines.push('Yazar atanmış hattaki makaleler projeye göre (aşama · yazar · yazarda geçen süre · geri gönderilme):');
+      lines.push('Yazım ve revize aşamasındaki, yazar atanmış makaleler projeye göre (aşama · yazar · yazarda geçen süre · geri gönderilme):');
       for (const g of projectGroups(s)) {
         lines.push(`${g.name} — ${g.cards.length} makale`);
         for (const c of g.cards) {

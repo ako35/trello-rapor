@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions, membersOnlyWriters, UNASSIGNED } from '../src/report/analyze.ts';
-import { assignedArticles, changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, projectGroups, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
+import { listedArticles, changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, projectGroups, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { fakeTrello } from './helpers.ts';
 
@@ -54,7 +54,7 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /1\. ÖZET\nYayına alındı: 4/);
-    assert.match(r.text, /2\. MAKALELER NEREDE\?\nYazar atanmış hattaki makaleler projeye göre/);
+    assert.match(r.text, /2\. MAKALELER NEREDE\?\nYazım ve revize aşamasındaki, yazar atanmış makaleler projeye göre/);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
@@ -95,8 +95,8 @@ describe('HTML rapor', () => {
 
   it('kart adlarındaki HTML\'i etkisizleştirir, güvensiz bağlantıyı kullanmaz', () => {
     const snap = demoSnapshot(NOW);
-    // "Makaleler nerede?" listesinde e-postada da görünen (geri gönderilmiş) makale
-    const listed = snap.cards.find((c) => c.name === 'Fıkıh 10 / Rüya Çeşitleri')!;
+    // "Makaleler nerede?" listesinde e-postada da görünen (revizede, geri gönderilmiş) makale
+    const listed = snap.cards.find((c) => c.name === 'Fıkıh 18')!;
     listed.name = '<img src=x onerror=alert(1)>';
     listed.shortUrl = 'javascript:alert(1)';
     snap.board.name = 'Pano "A" & <B>';
@@ -131,7 +131,7 @@ describe('HTML rapor', () => {
 
   it('panel sürümü sayfaya gömülür: ayrı belge değil, panelin tema renkleriyle; e-posta sürümünü etkilemez', () => {
     const snap = demoSnapshot(NOW);
-    const card = snap.cards.find((c) => c.name === 'Fıkıh 10 / Rüya Çeşitleri')!;
+    const card = snap.cards.find((c) => c.name === 'Fıkıh 18')!;
     card.name = '<img src=x onerror=alert(1)>';
     card.shortUrl = 'https://trello.com/c/abc';
     const html = renderPanelHtml(demoStats(snap), meta);
@@ -166,7 +166,7 @@ describe('HTML rapor', () => {
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
   });
 
-  it('"Makaleler nerede?": hattaki makaleler projeye göre, tek tek; e-postada proje başına en çok dikkat isteyenler', () => {
+  it('"Makaleler nerede?": yalnızca yazım ve revize aşamasındaki yazarlı makaleler, projeye göre; e-postada proje başına en çok dikkat isteyenler', () => {
     const stats = demoStats();
     const r = renderReport(stats, meta);
     const at = r.html.indexOf('>Makaleler nerede?</div>');
@@ -174,37 +174,46 @@ describe('HTML rapor', () => {
     const section = r.html.slice(at, next);
     // Bölümde yalnızca proje listesi: aşama çubukları ve "Projeler" alt başlığı yok
     assert.ok(!section.includes('>Projeler<') && !section.includes('gündür burada'), 'yalnızca proje listesi');
-    assert.match(section, /Henüz yayına girmemiş ve yazar atanmış makaleler seriye/);
+    assert.match(section, /Yazım ve revize aşamasındaki, yazar atanmış makaleler seriye/);
+    // Kullanıcı isteği: yalnızca yazarda (yazım aşaması) ve revizede olanlar; onay, SEO, yayına hazır ve yayındakiler yok
+    const stages = new Set([...section.matchAll(/<br>([^<]+?) · Yazar: /g)].map((m) => m[1]));
+    assert.deepEqual([...stages].sort(), ['Makale Revize', 'Makaleye Başlananlar']);
+    assert.ok(!section.includes('Fıkıh 10 / Rüya Çeşitleri'), 'onaydaki makale gösterilmez');
     // Yazar atanmamış makaleler gösterilmez (kullanıcı isteği): hiçbirine yazar atanmamış Sureler projesi hiç çıkmaz
     assert.ok(!section.includes('Yazar atanmamış') && !section.includes('Siyer 18 - Hicret'), 'atanmamış makale yok');
     assert.ok(!section.includes('>Sureler</td>'), 'yazarsız proje gösterilmez');
     // En kalabalık proje önce; başlıkta gösterilen makale sayısı. Yayındaki sayı gösterilmez (kullanıcı isteği)
-    assert.ok(section.indexOf('>Fıkıh</td>') < section.indexOf('>Pencereler</td>'), 'Fıkıh (9) Pencereler\'den (4) önce');
-    assert.match(section, /9 makale &nbsp;·&nbsp; <span[^>]*>2 makale geri gönderildi<\/span>/);
-    assert.match(section, />3 makale<\/div>/, 'Siyer: 4 makaleden yazarı olan 3');
+    assert.ok(section.indexOf('>Fıkıh</td>') < section.indexOf('>Siyer</td>'), 'Fıkıh (4) Siyer\'den (3) önce');
+    assert.match(section, /4 makale &nbsp;·&nbsp; <span[^>]*>1 makale geri gönderildi<\/span>/);
+    assert.match(section, />3 makale<\/div>/, 'Siyer');
     assert.ok(!section.includes('yayında<') && !section.includes('yayında &nbsp;'), 'proje başlıklarında yayındaki sayı yok');
     assert.ok(!section.includes('Makale Canlı Yayında'), 'yayındaki makale satırı yok');
     // E-postada proje başına 3 makale; geri gönderilenler önce, kalanı panoya bağlantıyla
-    assert.ok(section.includes('Fıkıh 10 / Rüya Çeşitleri') && section.includes('Fıkıh 18'), 'geri gönderilenler gösterilir');
+    assert.ok(section.indexOf('Fıkıh 18') > 0 && section.indexOf('Fıkıh 18') < section.indexOf('Fıkıh 21'), 'geri gönderilen önce');
     assert.match(section, /↩ 1 kez geri gönderildi/);
-    assert.match(section, /\+ 6 makale daha/);
+    assert.match(section, /\+ 1 makale daha/);
     // Satırda aşama ve yazar, sağda yazarda geçen süre
     assert.match(section, /<br>Makale Revize · Yazar: Mehmet Kaya, Can Öztürk<br>/);
     assert.match(section, /<br>yazarda<\/td>/);
-    // Düz metinde yazar atanmış makalelerin hepsi
-    assert.match(r.text, /Yazar atanmış hattaki makaleler projeye göre \(aşama/);
-    assert.match(r.text, /Fıkıh — 9 makale\n/);
+    // Düz metinde listedeki makalelerin hepsi
+    assert.match(r.text, /Yazım ve revize aşamasındaki, yazar atanmış makaleler projeye göre \(aşama/);
+    assert.match(r.text, /Fıkıh — 4 makale\n/);
     assert.ok(!/— \d+ makale, \d+ yayında/.test(r.text), 'düz metinde de yayındaki sayı yok');
     assert.ok(!r.text.includes('Sureler — '), 'yazarsız proje düz metinde de yok');
-    assert.match(r.text, /- Fıkıh 10 \/ Rüya Çeşitleri — .+ · Ayşe Yılmaz, Can Öztürk · yazarda \d+ gün · 1 kez geri gönderildi/);
+    assert.match(r.text, /- Fıkıh 18 — Makale Revize · Mehmet Kaya, Can Öztürk · yazarda – · 1 kez geri gönderildi/);
+    assert.ok(!r.text.includes('- Fıkıh 10 / Rüya Çeşitleri'), 'düz metinde de onaydaki makale yok');
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
   });
 
   it('panelde projeler açılır kapanır ve her projenin bütün makaleleri listelenir', () => {
     const stats = demoStats();
     const html = renderPanelHtml(stats, meta);
-    const articles = assignedArticles(stats[0]!);
-    assert.ok(articles.length > 0 && articles.length < stats[0]!.articles!.length, 'atanmamışlar ayıklanır');
+    const articles = listedArticles(stats[0]!);
+    const withWriter = stats[0]!.articles!.filter((c) => c.writers?.length);
+    assert.ok(articles.length > 0 && articles.length < withWriter.length, 'yazım ve revize dışındakiler ayıklanır');
+    for (const c of articles) assert.ok(['Makaleye Başlananlar', 'Makale Revize'].includes(c.listName), `${c.name}: ${c.listName}`);
+    // Panoda yazım aşaması bulunamazsa (başka düzende pano) yayın dışındaki tüm aşamalar yazım sayılır: hepsi listelenir
+    assert.equal(listedArticles({ ...stats[0]!, writerListNames: [] }).length, withWriter.length);
     assert.equal((html.match(/<details>/g) ?? []).length, projectGroups(stats[0]!).length);
     assert.equal((html.match(/<br>yazarda<\/td>/g) ?? []).length, articles.length, 'her makale bir satır');
     for (const c of articles) assert.ok(html.includes(esc(c.name)), c.name);
