@@ -587,8 +587,6 @@ export interface ProjectGroup {
   name: string;
   color: string | null;
   cards: CardRef[];
-  /** Projenin yayındaki makale sayısı (Seriler bölümüyle aynı) */
-  done: number;
   /** Etiketsiz makaleler ("Serisiz"): her zaman sonda */
   none: boolean;
 }
@@ -596,20 +594,19 @@ export interface ProjectGroup {
 /** Listede gösterilen makaleler: hattakilerden yazar atanmış olanlar (atanmamışlar kullanıcı isteğiyle gösterilmez) */
 export const assignedArticles = (s: BoardStats): CardRef[] => (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0);
 
-/** Yazar atanmış hattaki makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce. */
+/**
+ * Yazar atanmış hattaki makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce.
+ * Yayındaki makaleler ve sayıları bu listede gösterilmez (kullanıcı isteği; seri başına yayındaki pay Seriler bölümünde).
+ */
 export function projectGroups(s: BoardStats): ProjectGroup[] {
   const map = new Map<string, ProjectGroup>();
   for (const c of assignedArticles(s)) {
     for (const l of c.labels.length ? c.labels : [null]) {
       const key = l ? l.name : NO_LABEL;
       let g = map.get(key);
-      if (!g) map.set(key, (g = { name: l ? l.name : 'Serisiz', color: l?.color ?? null, cards: [], done: 0, none: !l }));
+      if (!g) map.set(key, (g = { name: l ? l.name : 'Serisiz', color: l?.color ?? null, cards: [], none: !l }));
       g.cards.push(c);
     }
-  }
-  for (const x of s.series) {
-    const g = map.get(x.key === NO_LABEL ? NO_LABEL : x.name);
-    if (g) g.done += x.done;
   }
   return [...map.values()].sort((a, b) => Number(a.none) - Number(b.none) || b.cards.length - a.cards.length || a.name.localeCompare(b.name, 'tr'));
 }
@@ -652,7 +649,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   const chevron = PANEL ? ` <span class="chev" style="display:inline-block;margin-left:6px;color:${C.faint};transition:transform .15s">›</span>` : '';
   const groups = projectGroups(s).map((g) => {
     const back = g.cards.filter((c) => c.sentBack).length;
-    const sub = [`${n(g.cards.length)} makale`, `${n(g.done)} yayında`, back ? `<span style="color:${C.amber}">${n(back)} makale geri gönderildi</span>` : '']
+    const sub = [`${n(g.cards.length)} makale`, back ? `<span style="color:${C.amber}">${n(back)} makale geri gönderildi</span>` : '']
       .filter(Boolean)
       .join(' &nbsp;·&nbsp; ');
     const head = table(`<tr>
@@ -817,7 +814,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     else {
       lines.push('Yazar atanmış hattaki makaleler projeye göre (aşama · yazar · yazarda geçen süre · geri gönderilme):');
       for (const g of projectGroups(s)) {
-        lines.push(`${g.name} — ${g.cards.length} makale, ${g.done} yayında`);
+        lines.push(`${g.name} — ${g.cards.length} makale`);
         for (const c of g.cards) {
           const writer = (c.writers ?? []).join(', ');
           const back = c.sentBack ? `${c.sentBack} kez geri gönderildi` : 'geri gönderilmedi';

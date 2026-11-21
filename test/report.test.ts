@@ -178,10 +178,12 @@ describe('HTML rapor', () => {
     // Yazar atanmamış makaleler gösterilmez (kullanıcı isteği): hiçbirine yazar atanmamış Sureler projesi hiç çıkmaz
     assert.ok(!section.includes('Yazar atanmamış') && !section.includes('Siyer 18 - Hicret'), 'atanmamış makale yok');
     assert.ok(!section.includes('>Sureler</td>'), 'yazarsız proje gösterilmez');
-    // En kalabalık proje önce; başlıkta gösterilen ve yayındaki sayı
+    // En kalabalık proje önce; başlıkta gösterilen makale sayısı. Yayındaki sayı gösterilmez (kullanıcı isteği)
     assert.ok(section.indexOf('>Fıkıh</td>') < section.indexOf('>Pencereler</td>'), 'Fıkıh (9) Pencereler\'den (4) önce');
-    assert.match(section, /9 makale &nbsp;·&nbsp; 4 yayında &nbsp;·&nbsp; <span[^>]*>2 makale geri gönderildi<\/span>/);
-    assert.match(section, /3 makale &nbsp;·&nbsp; 2 yayında/, 'Siyer: 4 makaleden yazarı olan 3');
+    assert.match(section, /9 makale &nbsp;·&nbsp; <span[^>]*>2 makale geri gönderildi<\/span>/);
+    assert.match(section, />3 makale<\/div>/, 'Siyer: 4 makaleden yazarı olan 3');
+    assert.ok(!section.includes('yayında<') && !section.includes('yayında &nbsp;'), 'proje başlıklarında yayındaki sayı yok');
+    assert.ok(!section.includes('Makale Canlı Yayında'), 'yayındaki makale satırı yok');
     // E-postada proje başına 3 makale; geri gönderilenler önce, kalanı panoya bağlantıyla
     assert.ok(section.includes('Fıkıh 10 / Rüya Çeşitleri') && section.includes('Fıkıh 18'), 'geri gönderilenler gösterilir');
     assert.match(section, /↩ 1 kez geri gönderildi/);
@@ -191,7 +193,8 @@ describe('HTML rapor', () => {
     assert.match(section, /<br>yazarda<\/td>/);
     // Düz metinde yazar atanmış makalelerin hepsi
     assert.match(r.text, /Yazar atanmış hattaki makaleler projeye göre \(aşama/);
-    assert.match(r.text, /Fıkıh — 9 makale, 4 yayında/);
+    assert.match(r.text, /Fıkıh — 9 makale\n/);
+    assert.ok(!/— \d+ makale, \d+ yayında/.test(r.text), 'düz metinde de yayındaki sayı yok');
     assert.ok(!r.text.includes('Sureler — '), 'yazarsız proje düz metinde de yok');
     assert.match(r.text, /- Fıkıh 10 \/ Rüya Çeşitleri — .+ · Ayşe Yılmaz, Can Öztürk · yazarda \d+ gün · 1 kez geri gönderildi/);
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
