@@ -49,7 +49,8 @@ describe('farklı pano türleri', () => {
     assert.deepEqual(s.members, []);
     const html = renderReport([s], META).html;
     assert.match(html, /Panoda açık liste yok/);
-    assert.match(html, /Bu hafta yayına alınan makale yok/);
+    assert.match(html, /Yayına alındı[\s\S]{0,400}>0<\/div>/, 'özet kutusunda 0 yayına alındı');
+    assert.ok(!html.includes('Yayına alınanlar'), 'ayrı yayına alınanlar bölümü yok');
   });
 
   it('"tamamlandı" listesi olmayan pano: tamamlanan sıfır ve raporda uyarı', () => {

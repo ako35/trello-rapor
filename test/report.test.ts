@@ -59,8 +59,10 @@ describe('HTML rapor', () => {
 
   it('raporu sırasıyla numaralı bölümlere ayırır, başta içindekiler; teslim tarihi yoksa geciken bölümü yok', () => {
     const html = renderReport(demoStats(), meta).html;
-    const titles = ['Özet', 'Yayına alınanlar', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler'];
-    assert.match(html, /Bu raporda:.*1&nbsp;Özet.*7&nbsp;Seriler/);
+    const titles = ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler'];
+    assert.match(html, /Bu raporda:.*1&nbsp;Özet.*2&nbsp;Makaleler nerede\?.*6&nbsp;Seriler/);
+    // "Yayına alınanlar" listesi kaldırıldı (kullanıcı isteği); yayına alınan sayısı Özet'te kalır
+    assert.ok(!html.includes('Yayına alınanlar') && !html.includes('#yayinlananlar'), 'Yayına alınanlar bölümü yok');
     let last = html.indexOf('Bu raporda:');
     titles.forEach((title, i) => {
       const at = html.indexOf(`>${i + 1}</div>`, last);
@@ -86,9 +88,10 @@ describe('HTML rapor', () => {
 
   it('kart adlarındaki HTML\'i etkisizleştirir, güvensiz bağlantıyı kullanmaz', () => {
     const snap = demoSnapshot(NOW);
-    const published = snap.cards.find((c) => c.name === 'Fıkıh 12')!;
-    published.name = '<img src=x onerror=alert(1)>';
-    published.shortUrl = 'javascript:alert(1)';
+    // Makale süreleri listesinde görünen kart
+    const listed = snap.cards.find((c) => c.name === 'Fıkıh 14')!;
+    listed.name = '<img src=x onerror=alert(1)>';
+    listed.shortUrl = 'javascript:alert(1)';
     snap.board.name = 'Pano "A" & <B>';
     const html = renderReport(demoStats(snap), meta).html;
     assert.ok(!html.includes('<img src=x'));
@@ -121,7 +124,7 @@ describe('HTML rapor', () => {
 
   it('panel sürümü sayfaya gömülür: ayrı belge değil, panelin tema renkleriyle; e-posta sürümünü etkilemez', () => {
     const snap = demoSnapshot(NOW);
-    const card = snap.cards.find((c) => c.name === 'Fıkıh 12')!;
+    const card = snap.cards.find((c) => c.name === 'Fıkıh 14')!;
     card.name = '<img src=x onerror=alert(1)>';
     card.shortUrl = 'https://trello.com/c/abc';
     const html = renderPanelHtml(demoStats(snap), meta);
@@ -129,7 +132,7 @@ describe('HTML rapor', () => {
     assert.ok(!/<html|<body|<!doctype/i.test(html), 'tam belge değil, HTML parçası');
     assert.ok(html.includes('var(--color-ink)') && html.includes('var(--color-accent)'), 'panel renkleri');
     assert.ok(!html.includes('#F2F4F7') && !html.includes('#1F4ED8'), 'e-postanın gri kenarı ve renkli bandı yok');
-    for (const title of ['Özet', 'Yayına alınanlar', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
+    for (const title of ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
     assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'kart adı kaçışlı');
     assert.match(html, /<a target="_blank" rel="noopener noreferrer" href="https:\/\/trello\.com\/c\/abc"/);
     assert.match(html, /<a href="#ozet"/, 'içindekiler sayfa içinde kalır');
@@ -149,10 +152,8 @@ describe('HTML rapor', () => {
 
   it('makale başına yazarda, revizede ve diğer aşamalarda geçen süreyi ayrı gösterir', () => {
     const r = renderReport(demoStats(), meta);
-    // Yayına alınanlar: kişiler ve süreler tek bilgi satırında, seri etiketi adın yanında
-    assert.match(r.html, /Mehmet Kaya, Can Öztürk · yazarda 26 gün · revizede 8 gün \(2 kez\) · diğer aşamalarda 35 gün<\/div>/);
-    assert.match(r.html, />Fıkıh 12<span[^>]*>Fıkıh<\/span><\/div>/);
-    assert.match(r.html, /Ortalama süre: yazarda 7 gün, revizede 2 gün, diğer aşamalarda 31 gün · revizeye giren: 1 \/ 4 makale/);
+    // Yayına alınanların ortalama süresi Özet'teki öne çıkanlarda kalır
+    assert.match(r.html, /yayına alınan makaleler yazarda ortalama <strong[^>]*>7 gün<\/strong>, revizede <strong[^>]*>2 gün<\/strong>/);
     assert.ok(!r.html.includes('atanmadan') && !r.html.includes('sorumluda'), 'eski "sorumluda" kalemi ve atanmadan geçen süre gösterilmez');
     // Aşamalarda geçen süre: her aşamanın ortalaması, yazım aşaması işaretli
     assert.ok(r.html.includes('>Aşamalarda geçen süre<') && r.html.includes('>Yazar süreleri<'));
@@ -162,7 +163,7 @@ describe('HTML rapor', () => {
     assert.match(r.html, />90\+ gün<\/span>/);
     assert.match(r.html, /\+ 3 makale daha/);
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
-    assert.match(r.text, /6\. MAKALE SÜRELERİ/);
+    assert.match(r.text, /5\. MAKALE SÜRELERİ/);
     assert.match(r.text, /- Fıkıh 14 — Makaleye Başlananlar · yazarda 30 gün · diğer aşamalarda 30 gün \(Ayşe Yılmaz\)/);
     assert.match(r.text, /- \+ 3 makale daha/);
   });
