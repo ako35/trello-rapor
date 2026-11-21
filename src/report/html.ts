@@ -117,7 +117,7 @@ function mixHex(a: string, b: string, amount: number): string {
 export interface ListLimits {
   /** Yazar hedeflerinde "Biten" satırındaki en fazla makale adı */
   completed: number;
-  /** "Makaleler nerede?" proje listesinde proje başına en fazla makale (e-posta; panelde hepsi) */
+  /** "Makaleler nerede?" listesinde proje başına en fazla makale: ilk kademede hepsi, e-posta sınırı aşılırsa daha az (panelde her zaman hepsi) */
   articles: number;
   /** Kişi ve seri tablolarında en fazla satır (atanmamışlar satırı hariç) */
   tableRows: number;
@@ -126,9 +126,9 @@ export interface ListLimits {
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { completed: 8, articles: 3, tableRows: 25, sections: 'full' },
-  { completed: 6, articles: 2, tableRows: 20, sections: 'full' },
-  { completed: 4, articles: 2, tableRows: 15, sections: 'full' },
+  { completed: 8, articles: Number.POSITIVE_INFINITY, tableRows: 25, sections: 'full' },
+  { completed: 6, articles: 5, tableRows: 20, sections: 'full' },
+  { completed: 4, articles: 3, tableRows: 15, sections: 'full' },
   { completed: 3, articles: 1, tableRows: 12, sections: 'full' },
   // Makale adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
   { completed: 0, articles: 0, tableRows: 10, sections: 'full' },
@@ -650,20 +650,15 @@ function articleRow(c: CardRef): string {
 }
 
 /**
- * "Makaleler nerede?" bölümünün proje listesi: her proje başlığının altında makaleler tek tek. Panelde her
- * proje açılır kapanır (details); e-postada proje başına ilk birkaç makale, kalanı için pano bağlantısı.
+ * "Makaleler nerede?" bölümünün proje listesi: her proje başlığının altında makaleler tek tek, her zaman açık
+ * (kullanıcı isteğiyle açılır kapanır liste değil). Makaleler adına göre sıralı. E-posta boyut sınırı aşılırsa
+ * proje başına en çok dikkat isteyenler (önce geri gönderilenler, sonra yazarda en uzun kalanlar) kalır,
+ * kalanı için pano bağlantısı verilir.
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
   if (!listedArticles(s).length) return [emptyLine('Yazım ya da revize aşamasında yazar atanmış makale yok.')];
-  const rows = [
-    noteLine(
-      `Yazım ve revize aşamasındaki, yazar atanmış makaleler seriye (Trello etiketine) göre.${
-        PANEL ? ' Projeye dokununca makaleleri açılır.' : ' E-postada her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.'
-      }`,
-    ),
-  ];
-  const chevron = PANEL ? ` <span class="chev" style="display:inline-block;margin-left:6px;color:${C.faint};transition:transform .15s">›</span>` : '';
+  let cut = false;
   const groups = projectGroups(s).map((g) => {
     const back = g.cards.filter((c) => c.sentBack).length;
     const sub = [`${n(g.cards.length)} makale`, back ? `<span style="color:${C.amber}">${n(back)} makale geri gönderildi</span>` : '']
@@ -671,22 +666,30 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
       .join(' &nbsp;·&nbsp; ');
     const head = table(`<tr>
       <td style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${swatch(g.none ? C.faint : labelHex(g.color))}${esc(g.name)}</td>
-      <td align="right" style="font:700 15px/1.4 ${FONT};color:${C.ink};white-space:nowrap">${n(g.cards.length)}${chevron}</td>
+      <td align="right" style="font:700 15px/1.4 ${FONT};color:${C.ink};white-space:nowrap">${n(g.cards.length)}</td>
     </tr>`);
     const subLine = `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${sub}</div>`;
-    if (PANEL) {
-      return `<tr><td style="border-top:1px solid ${C.rule}"><details>
-        <summary style="list-style:none;cursor:pointer;padding:14px 0">${head}${subLine}</summary>
-        ${table(g.cards.map(articleRow).join(''))}
-      </details></td></tr>`;
+    let shown = g.cards;
+    if (g.cards.length > limits.articles) {
+      // Yer kısıtlı: en çok dikkat isteyenler seçilir, yine adına göre sırayla gösterilir
+      cut = true;
+      const keep = new Set(
+        [...g.cards]
+          .sort((a, b) => (b.sentBack ?? 0) - (a.sentBack ?? 0) || (b.times?.writerDays ?? 0) - (a.times?.writerDays ?? 0))
+          .slice(0, limits.articles),
+      );
+      shown = g.cards.filter((c) => keep.has(c));
     }
-    // E-postada yer kısıtlı: önce geri gönderilenler, sonra yazarda en uzun kalanlar
-    const shown = [...g.cards]
-      .sort((a, b) => (b.sentBack ?? 0) - (a.sentBack ?? 0) || (b.times?.writerDays ?? 0) - (a.times?.writerDays ?? 0))
-      .slice(0, limits.articles);
     return `<tr><td style="padding:14px 0 4px;border-top:1px solid ${C.rule}">${head}${subLine}</td></tr>
       <tr><td>${table(shown.map(articleRow).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
   });
+  const rows = [
+    noteLine(
+      `Yazım ve revize aşamasındaki, yazar atanmış makaleler seriye (Trello etiketine) göre.${
+        cut ? ' E-postada yer sınırı nedeniyle her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.' : ''
+      }`,
+    ),
+  ];
   rows.push(`<tr><td>${table(groups.join(''))}</td></tr>`);
   rows.push(
     noteLine(
@@ -975,12 +978,10 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
   FONT = 'var(--font-sans)';
   PANEL = true;
   try {
-    // Panelde boyut sınırı yok: projelerin bütün makaleleri (açılır listelerde)
+    // Panelde boyut sınırı yok: projelerin bütün makaleleri
     const p = reportParts(stats, meta, 0, 'var(--color-accent)', { articles: Number.POSITIVE_INFINITY });
     const html = `<div class="tr-rapor" style="font:400 15px/1.55 ${FONT};color:${C.ink}">
-  <style>${mobileCss('.tr-rapor ')}
-  .tr-rapor summary::-webkit-details-marker { display:none; }
-  .tr-rapor details[open] .chev { transform:rotate(90deg); }</style>
+  <style>${mobileCss('.tr-rapor ')}</style>
   <div class="hero" style="padding:26px 28px;border-radius:20px;background:linear-gradient(135deg,var(--color-accent),var(--color-accent-2));box-shadow:0 10px 30px -12px rgba(31,78,216,.45)">${heroInner(p, meta, C.onAccent)}</div>
   ${p.body}
 </div>`;

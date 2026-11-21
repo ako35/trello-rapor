@@ -166,7 +166,7 @@ describe('HTML rapor', () => {
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
   });
 
-  it('"Makaleler nerede?": yalnızca yazım ve revize aşamasındaki yazarlı makaleler, projeye göre; e-postada proje başına en çok dikkat isteyenler', () => {
+  it('"Makaleler nerede?": yalnızca yazım ve revize aşamasındaki yazarlı makaleler, projeye göre; her makale ayrı satırda', () => {
     const stats = demoStats();
     const r = renderReport(stats, meta);
     const at = r.html.indexOf('>Makaleler nerede?</div>');
@@ -188,10 +188,12 @@ describe('HTML rapor', () => {
     assert.match(section, />3 makale<\/div>/, 'Siyer');
     assert.ok(!section.includes('yayında<') && !section.includes('yayında &nbsp;'), 'proje başlıklarında yayındaki sayı yok');
     assert.ok(!section.includes('Makale Canlı Yayında'), 'yayındaki makale satırı yok');
-    // E-postada proje başına 3 makale; geri gönderilenler önce, kalanı panoya bağlantıyla
-    assert.ok(section.indexOf('Fıkıh 18') > 0 && section.indexOf('Fıkıh 18') < section.indexOf('Fıkıh 21'), 'geri gönderilen önce');
+    // Açılır kapanır liste yok (kullanıcı isteği): e-postada da bütün makaleler ayrı satırda, adına göre
+    assert.ok(!section.includes('<details') && !section.includes('<summary'), 'açılır kapanır liste yok');
+    assert.equal((section.match(/<br>yazarda<\/td>/g) ?? []).length, listedArticles(stats[0]!).length, 'her makale bir satır');
+    assert.ok(!section.includes('makale daha') && !section.includes('E-postada yer sınırı'), 'kısaltılmaz');
+    assert.ok(section.indexOf('Fıkıh 14') > 0 && section.indexOf('Fıkıh 14') < section.indexOf('Fıkıh 18') && section.indexOf('Fıkıh 18') < section.indexOf('Fıkıh 21'), 'adına göre');
     assert.match(section, /↩ 1 kez geri gönderildi/);
-    assert.match(section, /\+ 1 makale daha/);
     // Satırda aşama ve yazar, sağda yazarda geçen süre
     assert.match(section, /<br>Makale Revize · Yazar: Mehmet Kaya, Can Öztürk<br>/);
     assert.match(section, /<br>yazarda<\/td>/);
@@ -205,7 +207,17 @@ describe('HTML rapor', () => {
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
   });
 
-  it('panelde projeler açılır kapanır ve her projenin bütün makaleleri listelenir', () => {
+  it('e-posta boyut sınırına yaklaşınca proje başına en çok dikkat isteyenler kalır', () => {
+    const stats = demoStats();
+    // 4. kademe: proje başına 1 makale
+    const html = renderReport(stats, meta, 3).html;
+    const section = html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Kişiler</div>'));
+    assert.ok(section.includes('Fıkıh 18') && !section.includes('Fıkıh 14') && !section.includes('Fıkıh 21'), 'geri gönderilen kalır');
+    assert.match(section, /\+ 3 makale daha/);
+    assert.match(section, /E-postada yer sınırı nedeniyle her projenin en çok dikkat isteyen makaleleri/);
+  });
+
+  it('panelde açılır kapanır liste yok; her projenin bütün makaleleri açıkça listelenir', () => {
     const stats = demoStats();
     const html = renderPanelHtml(stats, meta);
     const articles = listedArticles(stats[0]!);
@@ -214,12 +226,12 @@ describe('HTML rapor', () => {
     for (const c of articles) assert.ok(['Makaleye Başlananlar', 'Makale Revize'].includes(c.listName), `${c.name}: ${c.listName}`);
     // Panoda yazım aşaması bulunamazsa (başka düzende pano) yayın dışındaki tüm aşamalar yazım sayılır: hepsi listelenir
     assert.equal(listedArticles({ ...stats[0]!, writerListNames: [] }).length, withWriter.length);
-    assert.equal((html.match(/<details>/g) ?? []).length, projectGroups(stats[0]!).length);
+    assert.ok(!html.includes('<details') && !html.includes('<summary') && !html.includes('details-marker'), 'açılır kapanır liste yok');
+    for (const g of projectGroups(stats[0]!)) assert.ok(html.includes(`${esc(g.name)}</td>`), g.name);
     assert.equal((html.match(/<br>yazarda<\/td>/g) ?? []).length, articles.length, 'her makale bir satır');
     for (const c of articles) assert.ok(html.includes(esc(c.name)), c.name);
     const section = html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Kişiler</div>'));
     assert.ok(!section.includes('makale daha'), 'panelde proje listesi kısaltılmaz');
-    assert.match(html, /summary::-webkit-details-marker/);
   });
 
   it('eski arşiv kaydında (makale listesi yok) bölüm kısa bir notla kalır', () => {
