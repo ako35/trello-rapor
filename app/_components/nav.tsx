@@ -15,6 +15,7 @@ const ITEMS = [
   {
     href: '/',
     label: 'Genel bakış',
+    short: 'Genel bakış',
     icon: icon(
       <>
         <rect x="3" y="3" width="7.5" height="9" rx="2" />
@@ -27,6 +28,7 @@ const ITEMS = [
   {
     href: '/ayarlar',
     label: 'Rapor ayarları',
+    short: 'Ayarlar',
     icon: icon(
       <>
         <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
@@ -39,6 +41,7 @@ const ITEMS = [
   {
     href: '/arsiv',
     label: 'Arşiv',
+    short: 'Arşiv',
     icon: icon(
       <>
         <rect x="3" y="4" width="18" height="5" rx="1.5" />
@@ -48,11 +51,39 @@ const ITEMS = [
   },
 ];
 
-export function Nav() {
+/**
+ * side: geniş ekranda soldaki dikey menü. tabs: telefonda ekranın altına sabit sekme çubuğu (uygulama gibi);
+ * ana ekrandan açılan uygulamada iPhone'un alt çizgisi için güvenli alan payı bırakır.
+ */
+export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
   const path = usePathname();
   const active = (href: string): boolean => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
+
+  if (variant === 'tabs') {
+    return (
+      <nav aria-label="Panel" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+        <div className="mx-auto grid max-w-md grid-cols-3">
+          {ITEMS.map((item) => {
+            const on = active(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={on ? 'page' : undefined}
+                className={`flex flex-col items-center gap-1 px-2 pt-2 pb-2 text-[11px] font-medium transition ${on ? 'text-accent' : 'text-muted active:text-ink'}`}
+              >
+                <span className={`grid h-7 w-14 place-items-center rounded-full transition ${on ? 'bg-accent-soft' : ''}`}>{item.icon}</span>
+                {item.short}
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    );
+  }
+
   return (
-    <nav aria-label="Panel" className="-mx-1 flex gap-1 overflow-x-auto md:mx-0 md:flex-col md:overflow-visible">
+    <nav aria-label="Panel" className="hidden flex-col gap-1 md:flex">
       {ITEMS.map((item) => {
         const on = active(item.href);
         return (

@@ -13,9 +13,12 @@ export const btn = {
     'inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-bad px-4 text-sm font-semibold text-surface transition hover:brightness-110 disabled:opacity-60',
 };
 
-/** Girdi kutusu görünümü, genişlik olmadan (yan yana dizilen küçük kutular için, örn. w-24) */
+/**
+ * Girdi kutusu görünümü, genişlik olmadan (yan yana dizilen küçük kutular için, örn. w-24).
+ * Telefonda yazı 16px: iOS daha küçük yazılı kutuya dokununca sayfayı yakınlaştırır.
+ */
 export const fieldBox =
-  'block rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink shadow-card placeholder:text-faint transition focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/15';
+  'block rounded-xl border border-line bg-surface px-3.5 py-2.5 text-base text-ink md:text-sm shadow-card placeholder:text-faint transition focus-visible:border-accent focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/15';
 export const field = `${fieldBox} w-full`;
 
 const PILL: Record<Tone, string> = {

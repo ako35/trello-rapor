@@ -130,6 +130,17 @@ Elle kurmak isterseniz:
 
 **Hata olursa:** Uç nokta 500 döner ve hata Vercel'in Cron günlüklerinde görünür. Arşivde o gönderim "Hata" olarak, nedeniyle birlikte listelenir. Bu bilgisayardan `npm run send` ile yeniden denenebilir.
 
+## Telefona uygulama olarak yükleme
+
+Panel, telefona kurulan bir web uygulamasıdır (PWA). Mağaza ya da ayrı bir indirme yoktur; her güncelleme bir sonraki açılışta gelir.
+
+- **iPhone / iPad:** Safari'de https://trello-rapor.vercel.app adresini açın → **Paylaş** simgesi → **Ana Ekrana Ekle** → **Ekle**.
+- **Android:** Chrome'da adresi açın. Panelin üstünde çıkan **Yükle** düğmesine dokunun ya da Chrome menüsünden (⋮) **Ana ekrana ekle / Uygulamayı yükle**'yi seçin.
+
+Ana ekrandaki "Trello Rapor" simgesi paneli adres çubuğu olmadan, tam ekran açar. Telefonda menü ekranın altındadır (Genel bakış · Ayarlar · Arşiv). Giriş bir kez yapılır; oturum 7 gün sürer. Uygulama 5 dakikadan uzun arka planda kaldıysa dönüşte sayfa kendiliğinden tazelenir. Bağlantı yokken boş ekran yerine "Bağlantı yok" sayfası görünür. Rapor ve ayarlar telefonda saklanmaz; her açılışta sunucudan gelir.
+
+Parçaları: `app/manifest.ts` (uygulama tanımı), `public/sw.js` (çevrimdışı sayfa), `app/_components/pwa.tsx` (kayıt, yükleme önerisi, dönüşte tazeleme). Simgeler `npm run icons` ile üretilir.
+
 ## Güvenlik
 
 - Panel tek bir yönetici şifresiyle (`ADMIN_PASSWORD`) korunur. Oturum çerezi `httpOnly` ve imzalıdır, 7 gün geçerlidir. Şifreyi değiştirmek tüm oturumları kapatır. Yanlış şifre denemeleri yavaşlatılır.
@@ -152,6 +163,7 @@ Elle kurmak isterseniz:
 | `npm run migrate` | Şemayı Neon'a uygular ve bağlantıyı doğrular |
 | `npm run schema:print` | Şemayı yazdırır (Neon SQL Editor'e yapıştırmak için) |
 | `npm run history` | Son 20 gönderimi listeler |
+| `npm run icons` | Uygulama simgelerini (PWA) yeniden üretir |
 | `npm run dev:worker` / `npm run build:worker && npm run start:worker` | Vercel olmadan, kendi sunucunuzda her gün `REPORT_HOUR`'da çalışan zamanlayıcı |
 | `npm test` | Tüm testler (gerçek Postgres/PGlite dahil) |
 | `npm run typecheck` | Tip denetimi |
@@ -174,6 +186,8 @@ app/                     Next.js yönetim paneli
   api/report/route.ts    Otomatik gönderim uç noktası (Vercel Cron)
   api/health/route.ts    Ayar durumu (hangi ortam değişkenleri tanımlı)
   _components/ _lib/     Ortak bileşenler, oturum ve panel yardımcıları
+  manifest.ts            Telefona kurulan uygulamanın tanımı (simgeler public/icons, app/icon.png, app/apple-icon.png)
+public/sw.js             Hizmet çalışanı: bağlantı yokken bilgi sayfası (içerik önbelleğe alınmaz)
 src/                     Rapor motoru (panelden ve komut satırından kullanılır)
   config.ts              Ortam değişkenleri ve doğrulama
   settings.ts            Panel ayarları: form doğrulama, .env üzerine uygulama
@@ -197,6 +211,7 @@ test/                    node:test testleri (PGlite ile gerçek SQL; fixture.ts:
 - [x] Vercel: `/api/report` + Vercel Cron
 - [x] Yönetim paneli: takvim, alıcılar, önizleme, şimdi gönder, arşiv
 - [x] Adım 4: farklı pano türleri için testler, Gmail boyut sınırı, mobil görünüm, test e-postası, kurulum kontrolü
+- [x] Mobil uygulama: telefona kurulan web uygulaması (PWA), alt sekme menüsü, çevrimdışı sayfa
 - [ ] Canlıya alma: aşağıdaki kontrol listesi (hesap gerektirir)
 
 ## Canlıya alma kontrol listesi

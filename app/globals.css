@@ -72,6 +72,17 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Dokunuşta gri kutu çıkmasın (dokunma durumları bileşenlerde) */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * Telefonda yan boşluk: en az 1rem, yatay tutuşta çentik varsa onun payı kadar
+ * (viewport-fit=cover, app/layout.tsx). Geniş ekranda md:px-* bunu ezer.
+ */
+@utility safe-px {
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
 }
 
 body {

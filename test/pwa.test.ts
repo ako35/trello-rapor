@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { inflateSync } from 'node:zlib';
+import manifest from '../app/manifest.ts';
+import { ICONS, renderIcon } from '../src/scripts/icons.ts';
+
+const root = new URL('../', import.meta.url);
+
+/** PNG başlığından (IHDR) genişlik ve yükseklik */
+function pngSize(buf: Buffer): [number, number] {
+  assert.equal(buf.subarray(1, 4).toString('ascii'), 'PNG');
+  return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+}
+
+test('manifest: ana ekrandan tam ekran açılan uygulama tanımı', () => {
+  const m = manifest();
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.start_url, '/');
+  assert.equal(m.scope, '/');
+  assert.equal(m.lang, 'tr');
+  assert.ok(m.name && m.short_name && m.short_name.length <= 12, 'kısa ad ana ekranda kesilmesin');
+  const purposes = (m.icons ?? []).map((i) => `${i.sizes}:${i.purpose}`);
+  assert.ok(purposes.includes('192x192:any'));
+  assert.ok(purposes.includes('512x512:any'));
+  assert.ok(purposes.includes('512x512:maskable'), 'Android simge maskesi için');
+});
+
+test('manifest simgeleri public/ altında, bildirilen boyutta PNG', () => {
+  const icons = [...(manifest().icons ?? []), ...(manifest().shortcuts ?? []).flatMap((s) => s.icons ?? [])];
+  for (const icon of icons) {
+    const buf = readFileSync(new URL(`public${icon.src}`, root));
+    const [w, h] = pngSize(buf);
+    assert.equal(`${w}x${h}`, icon.sizes, icon.src);
+  }
+});
+
+/** Betiğin yazdığı PNG'nin pikselleri (tek IDAT, satır filtresi 0); zlib sürümünden bağımsız karşılaştırma için */
+function pngPixels(buf: Buffer, size: number): Buffer {
+  const idat = buf.indexOf('IDAT', 0, 'ascii');
+  const raw = inflateSync(buf.subarray(idat + 4, idat + 4 + buf.readUInt32BE(idat - 4)));
+  const stride = size * 4;
+  return Buffer.concat(Array.from({ length: size }, (_, y) => raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1))));
+}
+
+test('üretilen simge dosyaları betiğin çıktısıyla aynı (npm run icons çalıştırılmış)', () => {
+  for (const spec of ICONS) {
+    const onDisk = readFileSync(new URL(spec.file, root));
+    assert.deepEqual(pngSize(onDisk), [spec.size, spec.size], spec.file);
+    assert.ok(pngPixels(onDisk, spec.size).equals(renderIcon(spec)), `${spec.file} güncel değil: npm run icons`);
+  }
+});
+
+test('simge: tam kare simgelerde saydam köşe yok, yuvarlak köşelilerde var', () => {
+  const alphaAt = (rgba: Buffer, size: number, x: number, y: number): number => rgba[(y * size + x) * 4 + 3] ?? -1;
+  const apple = ICONS.find((i) => i.file.endsWith('apple-icon.png'));
+  const rounded = ICONS.find((i) => i.file.endsWith('icon-192.png'));
+  assert.ok(apple && rounded);
+  // iOS saydam pikseli siyaha çevirir: köşe tam dolu olmalı
+  assert.equal(alphaAt(renderIcon(apple), apple.size, 0, 0), 255);
+  assert.equal(alphaAt(renderIcon(rounded), rounded.size, 0, 0), 0);
+  // Ortadaki işaret beyaza yakın, arka plan mavi-mor
+  const px = renderIcon(rounded);
+  const center = (Math.round(rounded.size * 0.36) * rounded.size + Math.round(rounded.size * 0.3)) * 4;
+  assert.ok((px[center] ?? 0) > 200 && (px[center + 1] ?? 0) > 200, 'ilk sütun beyaz');
+});
+
+test('hizmet çalışanı yalnızca sayfa açılışlarına karışır, içerik önbelleğe almaz', () => {
+  const sw = readFileSync(new URL('public/sw.js', root), 'utf8');
+  assert.match(sw, /request\.mode !== 'navigate'/);
+  assert.doesNotMatch(sw, /caches\.open|cache\.put/);
+  assert.match(sw, /Bağlantı yok/);
+});

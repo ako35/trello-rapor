@@ -23,6 +23,7 @@
     "migrate": "tsx src/scripts/migrate.ts",
     "schema:print": "tsx src/scripts/schema.ts",
     "history": "tsx src/scripts/history.ts",
+    "icons": "tsx src/scripts/icons.ts",
     "test": "node --liftoff-only --wasm-lazy-compilation --import tsx --test --test-concurrency=1 \"test/**/*.test.ts\""
   },
   "dependencies": {

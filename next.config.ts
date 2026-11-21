@@ -14,7 +14,17 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['pg'],
   poweredByHeader: false,
   async headers() {
-    return [{ source: '/:path*', headers: securityHeaders }];
+    return [
+      { source: '/:path*', headers: securityHeaders },
+      // Hizmet çalışanı her açılışta denetlensin: yeni sürüm önbellekte takılı kalmasın
+      {
+        source: '/sw.js',
+        headers: [
+          { key: 'Content-Type', value: 'application/javascript; charset=utf-8' },
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+        ],
+      },
+    ];
   },
 };
 
