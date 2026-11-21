@@ -602,17 +602,21 @@ function atWriterOrRevise(s: BoardStats): (c: CardRef) => boolean {
   return (c) => names.has(c.listName);
 }
 
+/** Makale revizeden geçmiş mi: revize listesine en az bir kez girmiş ya da teslimden sonra geri gönderilmiş */
+const revised = (c: CardRef): boolean => (c.times?.reviseCount ?? 0) > 0 || (c.sentBack ?? 0) > 0;
+
 /**
- * Listede gösterilen makaleler (kullanıcı isteği): yalnızca yazım ve revize aşamasındaki, yazar atanmış makaleler.
- * Onay, SEO, yayına hazır ve yayındaki makaleler ile yazarı olmayanlar gösterilmez.
+ * Listede gösterilen makaleler (kullanıcı istekleri): yazar atanmış ve ya şu an yazım ya da revize aşamasında olan
+ * ya da revizeden geçmiş (şu anki aşaması ne olursa olsun) hattaki makaleler. Yayındakiler hatta olmadığı için,
+ * revizeden geçmemiş onay/SEO/yayına hazır makaleleri ve yazarı olmayanlar gösterilmez.
  */
 export function listedArticles(s: BoardStats): CardRef[] {
   const keep = atWriterOrRevise(s);
-  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0 && keep(c));
+  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0 && (keep(c) || revised(c)));
 }
 
 /**
- * Yazım ve revize aşamasındaki, yazar atanmış makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce.
+ * Listedeki makaleler (listedArticles) projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce.
  * Yayındaki makaleler ve sayıları bu listede gösterilmez (kullanıcı isteği; seri başına yayındaki pay Seriler bölümünde).
  */
 export function projectGroups(s: BoardStats): ProjectGroup[] {
@@ -634,8 +638,14 @@ const writerTime = (c: CardRef): string => {
   return t && (t.writerDays > 0 || t.atLeast === 'writer') ? durationText(t.writerDays, t.atLeast === 'writer') : '–';
 };
 
+/** Revize geçmişi: "Revize: 2 kez, 5 gün"; revizeye hiç girmediyse boş */
+const reviseText = (c: CardRef): string => {
+  const t = c.times;
+  return t && t.reviseCount > 0 ? `Revize: ${n(t.reviseCount)} kez, ${durationText(t.reviseDays, t.atLeast === 'revise')}` : '';
+};
+
 /**
- * Makale satırı: ad; altında aşama ve yazar, geri gönderilme sayısı; sağda yazarda geçen süre.
+ * Makale satırı: ad; altında aşama ve yazar, revize geçmişi ve geri gönderilme sayısı; sağda yazarda geçen süre.
  * Bir projede onlarca satır olabildiği için yazı tipi hücre başına bir kez verilir (e-posta boyut sınırı).
  */
 function articleRow(c: CardRef): string {
@@ -644,9 +654,9 @@ function articleRow(c: CardRef): string {
   // Listede yalnızca yazar atanmış makaleler var (listedArticles)
   const writer = `Yazar: ${esc((c.writers ?? []).join(', '))}`;
   const back = c.sentBack
-    ? `<b style="color:${C.amber};font-weight:600">↩ ${n(c.sentBack)} kez geri gönderildi</b>`
-    : `<span style="color:${C.faint}">Geri gönderilmedi</span>`;
-  return `<tr><td style="padding:10px 10px 10px 0;border-top:1px solid ${C.rule};vertical-align:top;font:400 13px/1.5 ${FONT};color:${C.muted};overflow-wrap:anywhere"><b style="font-weight:600;font-size:15px;line-height:1.4;color:${C.ink}">${name}</b><br>${esc(c.listName)} · ${writer}<br>${back}</td><td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap;font:400 12px/1.5 ${FONT};color:${C.muted}"><b style="font-size:15px;color:${C.ink}">${writerTime(c)}</b><br>yazarda</td></tr>`;
+    ? `<b style="color:${C.amber};font-weight:600;white-space:nowrap">↩ ${n(c.sentBack)} kez geri gönderildi</b>`
+    : `<span style="color:${C.faint};white-space:nowrap">Geri gönderilmedi</span>`;
+  return `<tr><td style="padding:10px 10px 10px 0;border-top:1px solid ${C.rule};vertical-align:top;font:400 13px/1.5 ${FONT};color:${C.muted};overflow-wrap:anywhere"><b style="font-weight:600;font-size:15px;line-height:1.4;color:${C.ink}">${name}</b><br>${esc(c.listName)} · ${writer}<br>${reviseText(c) ? `${esc(reviseText(c))} · ` : ''}${back}</td><td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap;font:400 12px/1.5 ${FONT};color:${C.muted}"><b style="font-size:15px;color:${C.ink}">${writerTime(c)}</b><br>yazarda</td></tr>`;
 }
 
 /**
@@ -657,7 +667,7 @@ function articleRow(c: CardRef): string {
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
-  if (!listedArticles(s).length) return [emptyLine('Yazım ya da revize aşamasında yazar atanmış makale yok.')];
+  if (!listedArticles(s).length) return [emptyLine('Yazımda, revizede ya da revizeden geçmiş, yazar atanmış makale yok.')];
   let cut = false;
   const groups = projectGroups(s).map((g) => {
     const back = g.cards.filter((c) => c.sentBack).length;
@@ -685,7 +695,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   });
   const rows = [
     noteLine(
-      `Yazım ve revize aşamasındaki, yazar atanmış makaleler seriye (Trello etiketine) göre.${
+      `Yazımda ya da revizede olan ve revizeden geçmiş (şu an onayda, SEO'da ya da yayına hazır olabilir), yazar atanmış makaleler seriye (Trello etiketine) göre.${
         cut ? ' E-postada yer sınırı nedeniyle her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.' : ''
       }`,
     ),
@@ -693,7 +703,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   rows.push(`<tr><td>${table(groups.join(''))}</td></tr>`);
   rows.push(
     noteLine(
-      'Yazarda: yazım aşamasında kişiye atanmışken geçen süre. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
+      'Yazarda: yazım aşamasında kişiye atanmışken geçen süre. Revize: revize listesine kaç kez girdiği ve orada geçen toplam süre. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
     ),
   );
   return rows;
@@ -830,15 +840,16 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
     lines.push('', head('stages'));
-    if (!listedArticles(s).length) lines.push(s.articles ? 'Yazım ya da revize aşamasında yazar atanmış makale yok.' : 'Bu rapor kaydında makale listesi yok.');
+    if (!listedArticles(s).length) lines.push(s.articles ? 'Yazımda, revizede ya da revizeden geçmiş, yazar atanmış makale yok.' : 'Bu rapor kaydında makale listesi yok.');
     else {
-      lines.push('Yazım ve revize aşamasındaki, yazar atanmış makaleler projeye göre (aşama · yazar · yazarda geçen süre · geri gönderilme):');
+      lines.push('Yazımda ya da revizede olan ve revizeden geçmiş, yazar atanmış makaleler projeye göre (aşama · yazar · yazarda geçen süre · revize · geri gönderilme):');
       for (const g of projectGroups(s)) {
         lines.push(`${g.name} — ${g.cards.length} makale`);
         for (const c of g.cards) {
           const writer = (c.writers ?? []).join(', ');
           const back = c.sentBack ? `${c.sentBack} kez geri gönderildi` : 'geri gönderilmedi';
-          lines.push(`- ${c.name} — ${c.listName} · ${writer} · yazarda ${writerTime(c)} · ${back}${c.url ? ` ${c.url}` : ''}`);
+          const rev = reviseText(c);
+          lines.push(`- ${c.name} — ${c.listName} · ${writer} · yazarda ${writerTime(c)} · ${rev ? `${rev.toLocaleLowerCase('tr-TR')} · ` : ''}${back}${c.url ? ` ${c.url}` : ''}`);
         }
       }
     }
