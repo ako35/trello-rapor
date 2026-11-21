@@ -5,7 +5,7 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type Ca
  * güvenilir biçimde göstermediği için tablo tabanlı düzen, satır içi stiller ve tablo hücresinden
  * çizilen çubuk grafikler kullanılır. Görsel dosya üretmeye gerek kalmaz.
  *
- * Görünüm kart tabanlı bir göstergedir: renkli başlık bandı, içindekiler rozetleri ve her bölüm ayrı bir kart
+ * Görünüm kart tabanlı bir göstergedir: renkli başlık bandı ve her bölüm ayrı bir kart
  * (beyaz zemin, ince kenar, yuvarlak köşe). Özet büyük sayılı kutularla, yazar hedefleri halka ve ilerleme
  * çubuğuyla gösterilir. Panel sürümünde halkalar gerçek orandadır (conic-gradient); e-postada renkli çerçeve.
  *
@@ -13,7 +13,8 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type Ca
  *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makaleler nerede? ·
  *   Dikkat gerekenler · Kişiler · Makale süreleri · Seriler — numaralar sırayla, boşluksuz verilir.
  * Her bölümün başında hangi soruyu yanıtladığı yazar; teknik terimler (ortanca, giriş/çıkış) kullanılmaz.
- * Yayına alınan makale sayısı Özet'te kalır; ayrı "Yayına alınanlar" listesi kullanıcı isteğiyle kaldırıldı.
+ * Yayına alınan makale sayısı Özet'te kalır; ayrı "Yayına alınanlar" listesi ve başlık bandının altındaki
+ * "Bu raporda:" içindekiler satırı kullanıcı isteğiyle kaldırıldı.
  */
 export interface RenderMeta {
   title: string;
@@ -459,7 +460,7 @@ const asText = (s: string): string => s.replace(/[«»]/g, '');
 
 // ---------- bölümler ----------
 
-/** Raporun bölümleri, rapordaki sırasıyla: içindekiler satırı, numaralar ve düz metin başlıkları buradan gelir. */
+/** Raporun bölümleri, rapordaki sırasıyla: numaralar ve düz metin başlıkları buradan gelir. */
 const SECTIONS = {
   summary: { id: 'ozet', title: 'Özet' },
   writers: { id: 'hedefler', title: 'Yazar hedefleri' },
@@ -985,7 +986,7 @@ export function renderWithinBudget(stats: BoardStats[], meta: RenderMeta, maxByt
   return last;
 }
 
-/** E-posta ve panel sürümünün ortak içeriği: konu, içindekiler, bölümler ve (varsa) ayar uyarıları */
+/** E-posta ve panel sürümünün ortak içeriği: konu, bölümler ve (varsa) ayar uyarıları */
 function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand: string) {
   const limits = LIMIT_LEVELS[Math.min(level, LIMIT_LEVELS.length - 1)]!;
   const d = dates(meta.timezone);
@@ -1003,19 +1004,8 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
   // Eski arşiv kayıtlarında revize listesi bilgisi yoktur
   const reviseNames = [...new Set(stats.flatMap((s) => s.reviseListNames ?? []))];
 
-  // İçindekiler: tek panoda bölümlere bağlantı verir; yazar hedefleri yalnızca hedef tanımlıysa
+  // Bölüm numaraları: yazar hedefleri yalnızca hedef tanımlıysa yer alır
   const nums = sectionNums(stats.some(hasWriters));
-  // Rozetler: kart renginde, ince kenarlı yuvarlak düğmeler (çok panoda bağlantısız)
-  const tocChip = `display:inline-block;margin:0 6px 8px 0;padding:6px 12px;border-radius:999px;background:${C.card};border:1px solid ${C.rule};color:${C.ink};font:500 13px/1.3 ${FONT};text-decoration:none;white-space:nowrap`;
-  const toc = limits.sections === 'summary'
-    ? ''
-    : (Object.keys(SECTIONS) as SectionKey[])
-        .filter((k) => nums[k] > 0)
-        .map((k) => {
-          const x = SECTIONS[k];
-          return multi ? `<span style="${tocChip}">${nums[k]}&nbsp;${esc(x.title)}</span>` : `<a href="#${x.id}" style="${tocChip}">${nums[k]}&nbsp;${esc(x.title)}</a>`;
-        })
-        .join('');
 
   // Yalnızca bir şey ters gittiğinde: ayarlar panoyla eşleşmezse rapor sessizce yanıltmasın
   const warnings = [
@@ -1034,7 +1024,7 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
     level > 0 ? ' E-posta boyut sınırı nedeniyle makale listeleri kısaltıldı; tamamı Trello panosunda.' : ''
   }`;
 
-  return { t, when, range, boards, subject, preheader, toc, body, footer };
+  return { t, when, range, boards, subject, preheader, body, footer };
 }
 
 export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): RenderedReport {
@@ -1076,7 +1066,6 @@ ${table(`<tr><td align="center" style="padding:24px 12px 32px">
         <tr><td class="hero" style="padding:28px 30px">${heroInner(p, meta, onBrand)}</td></tr>
       </table>
     </td></tr>
-    ${p.toc ? `<tr><td style="padding:18px 0 0">${tocBlock(p.toc)}</td></tr>` : ''}
     <tr><td>${p.body}</td></tr>
     <tr><td align="center" style="padding:26px 12px 0;font:400 13px/1.6 ${FONT};color:${C.faint};text-align:center">${p.footer}</td></tr>
   </table>
@@ -1096,10 +1085,6 @@ function heroInner(p: ReturnType<typeof reportParts>, meta: RenderMeta, fg: stri
     <div style="padding-top:16px"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.18);font:600 13px/1.3 ${FONT};color:${fg};white-space:nowrap">Yayında %${p.t.progressPct} · ${n(p.t.done)} / ${n(total)} makale</span></div>`;
 }
 
-/** İçindekiler: küçük başlık ve bölüm rozetleri */
-const tocBlock = (toc: string): string =>
-  `<div style="font:600 11px/1.4 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${C.muted};padding:0 0 10px 2px">Bu raporda:</div><div>${toc}</div>`;
-
 /**
  * Panelde sayfaya gömülen rapor: e-postayla aynı bölümler ve kartlar, ama ayrı bir belge değil bir HTML
  * parçası. Panelin tema renklerini (açık/koyu) ve yazısını kullanır; halkalar gerçek orandadır.
@@ -1115,10 +1100,9 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
     const html = `<div class="tr-rapor" style="font:400 15px/1.55 ${FONT};color:${C.ink}">
   <style>${mobileCss('.tr-rapor ')}</style>
   <div class="hero" style="padding:26px 28px;border-radius:20px;background:linear-gradient(135deg,var(--color-accent),var(--color-accent-2));box-shadow:0 10px 30px -12px rgba(31,78,216,.45)">${heroInner(p, meta, C.onAccent)}</div>
-  ${p.toc ? `<div style="padding-top:18px">${tocBlock(p.toc)}</div>` : ''}
   ${p.body}
 </div>`;
-    // Kart ve pano bağlantıları paneli terk etmesin: yeni sekmede açılır (içindekiler bağlantıları sayfa içidir)
+    // Kart ve pano bağlantıları paneli terk etmesin: yeni sekmede açılır
     return minifyHtml(html).replace(/<a href="http/g, '<a target="_blank" rel="noopener noreferrer" href="http');
   } finally {
     ({ C, FONT, PANEL } = previous);

@@ -57,13 +57,14 @@ describe('HTML rapor', () => {
     assert.match(r.text, /- Uzman Onayı: 4 makale · genelde 35 gündür burada · 3 makale 14\+ gündür bekliyor/);
   });
 
-  it('raporu sırasıyla numaralı bölümlere ayırır, başta içindekiler; teslim tarihi yoksa geciken bölümü yok', () => {
+  it('raporu sırasıyla numaralı bölümlere ayırır, içindekiler satırı yok; teslim tarihi yoksa geciken bölümü yok', () => {
     const html = renderReport(demoStats(), meta).html;
     const titles = ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler'];
-    assert.match(html, /Bu raporda:.*1&nbsp;Özet.*2&nbsp;Makaleler nerede\?.*6&nbsp;Seriler/);
-    // "Yayına alınanlar" listesi kaldırıldı (kullanıcı isteği); yayına alınan sayısı Özet'te kalır
+    // Kullanıcı isteğiyle kaldırıldı: "Yayına alınanlar" listesi (sayısı Özet'te kalır) ve "Bu raporda:" içindekiler satırı
     assert.ok(!html.includes('Yayına alınanlar') && !html.includes('#yayinlananlar'), 'Yayına alınanlar bölümü yok');
-    let last = html.indexOf('Bu raporda:');
+    assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'içindekiler satırı yok');
+    let last = html.indexOf('class="hero"');
+    assert.ok(last > 0, 'başlık bandı');
     titles.forEach((title, i) => {
       const at = html.indexOf(`>${i + 1}</div>`, last);
       assert.ok(at > last, `${i + 1}. bölüm numarası sırada değil`);
@@ -135,7 +136,7 @@ describe('HTML rapor', () => {
     for (const title of ['Özet', 'Makaleler nerede?', 'Dikkat gerekenler', 'Kişiler', 'Makale süreleri', 'Seriler']) assert.ok(html.includes(`>${title}</div>`), title);
     assert.ok(!html.includes('<img src=x') && html.includes('&lt;img src=x onerror=alert(1)&gt;'), 'kart adı kaçışlı');
     assert.match(html, /<a target="_blank" rel="noopener noreferrer" href="https:\/\/trello\.com\/c\/abc"/);
-    assert.match(html, /<a href="#ozet"/, 'içindekiler sayfa içinde kalır');
+    assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'panelde de içindekiler satırı yok');
     // Panel sürümünden sonra e-posta yine sabit renklerle üretilir
     assert.match(renderReport(demoStats(), meta).html, /background:#F2F4F7/);
   });

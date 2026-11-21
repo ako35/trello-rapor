@@ -14,7 +14,7 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 Pano bir **üretim hattı** olarak okunur: listeler soldan sağa aşamalardır, "yayında" listesi (örn. *Makale Canlı Yayında*) hattın sonudur, etiketler serileri gösterir.
 
-Rapor altı numaralı bölümden oluşur (yazar hedefi tanımlıysa yedi: Özet'ten sonra **Yazar hedefleri** gelir ve sonraki numaralar bir kayar); en üstte içindekiler satırı, her bölümün başında o bölümün yanıtladığı soru yazar.
+Rapor altı numaralı bölümden oluşur (yazar hedefi tanımlıysa yedi: Özet'ten sonra **Yazar hedefleri** gelir ve sonraki numaralar bir kayar); her bölümün başında o bölümün yanıtladığı soru yazar. Başlık bandının altında ayrıca içindekiler satırı yoktur.
 
 | Bölüm | Ne gösterir, nasıl hesaplanır |
 |---|---|
