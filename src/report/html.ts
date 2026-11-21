@@ -639,10 +639,13 @@ export interface ProjectGroup {
   none: boolean;
 }
 
-/** Hattaki makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce. */
+/** Listede gösterilen makaleler: hattakilerden yazar atanmış olanlar (atanmamışlar kullanıcı isteğiyle gösterilmez) */
+export const assignedArticles = (s: BoardStats): CardRef[] => (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0);
+
+/** Yazar atanmış hattaki makaleler projeye (seri etiketine) göre; aynı adlı etiketler tek proje. En kalabalık proje önce. */
 export function projectGroups(s: BoardStats): ProjectGroup[] {
   const map = new Map<string, ProjectGroup>();
-  for (const c of s.articles ?? []) {
+  for (const c of assignedArticles(s)) {
     for (const l of c.labels.length ? c.labels : [null]) {
       const key = l ? l.name : NO_LABEL;
       let g = map.get(key);
@@ -670,7 +673,8 @@ const writerTime = (c: CardRef): string => {
 function articleRow(c: CardRef): string {
   const url = safeUrl(c.url);
   const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
-  const writer = c.writers?.length ? `Yazar: ${esc(c.writers.join(', '))}` : 'Yazar atanmamış';
+  // Listede yalnızca yazar atanmış makaleler var (assignedArticles)
+  const writer = `Yazar: ${esc((c.writers ?? []).join(', '))}`;
   const back = c.sentBack
     ? `<b style="color:${C.amber};font-weight:600">↩ ${n(c.sentBack)} kez geri gönderildi</b>`
     : `<span style="color:${C.faint}">Geri gönderilmedi</span>`;
@@ -683,10 +687,10 @@ function articleRow(c: CardRef): string {
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
-  if (!s.articles.length) return [emptyLine('Hatta makale yok.')];
+  if (!assignedArticles(s).length) return [emptyLine('Hatta yazar atanmış makale yok.')];
   const rows = [
     noteLine(
-      `Henüz yayına girmemiş makaleler seriye (Trello etiketine) göre.${
+      `Henüz yayına girmemiş ve yazar atanmış makaleler seriye (Trello etiketine) göre.${
         PANEL ? ' Projeye dokununca makaleleri açılır.' : ' E-postada her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.'
       }`,
     ),
@@ -694,7 +698,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   const chevron = PANEL ? ` <span class="chev" style="display:inline-block;margin-left:6px;color:${C.faint};transition:transform .15s">›</span>` : '';
   const groups = projectGroups(s).map((g) => {
     const back = g.cards.filter((c) => c.sentBack).length;
-    const sub = [`${n(g.cards.length)} makale hatta`, `${n(g.done)} yayında`, back ? `<span style="color:${C.amber}">${n(back)} makale geri gönderildi</span>` : '']
+    const sub = [`${n(g.cards.length)} makale`, `${n(g.done)} yayında`, back ? `<span style="color:${C.amber}">${n(back)} makale geri gönderildi</span>` : '']
       .filter(Boolean)
       .join(' &nbsp;·&nbsp; ');
     const head = table(`<tr>
@@ -924,13 +928,13 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
     lines.push('', head('stages'));
-    if (!s.articles?.length) lines.push(s.articles ? 'Hatta makale yok.' : 'Bu rapor kaydında makale listesi yok.');
+    if (!assignedArticles(s).length) lines.push(s.articles ? 'Hatta yazar atanmış makale yok.' : 'Bu rapor kaydında makale listesi yok.');
     else {
-      lines.push('Hattaki makaleler projeye göre (aşama · yazar · yazarda geçen süre · geri gönderilme):');
+      lines.push('Yazar atanmış hattaki makaleler projeye göre (aşama · yazar · yazarda geçen süre · geri gönderilme):');
       for (const g of projectGroups(s)) {
-        lines.push(`${g.name} — ${g.cards.length} makale hatta, ${g.done} yayında`);
+        lines.push(`${g.name} — ${g.cards.length} makale, ${g.done} yayında`);
         for (const c of g.cards) {
-          const writer = c.writers?.length ? c.writers.join(', ') : 'yazar atanmamış';
+          const writer = (c.writers ?? []).join(', ');
           const back = c.sentBack ? `${c.sentBack} kez geri gönderildi` : 'geri gönderilmedi';
           lines.push(`- ${c.name} — ${c.listName} · ${writer} · yazarda ${writerTime(c)} · ${back}${c.url ? ` ${c.url}` : ''}`);
         }
