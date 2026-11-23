@@ -510,7 +510,25 @@ describe('makale listesi (projeler)', () => {
     const s = analyze(snap, OPTS_A);
     assert.deepEqual(names(s.articles ?? []), ['Seri 2', 'Seri 10']);
     assert.equal(s.articles![1]!.listName, 'Makale İç Onay');
-    assert.deepEqual(s.articles![1]!.times!.stages, [], 'aşama dökümü arşivde yer kaplamasın');
+  });
+
+  it('makalenin aşama aşama süresini (aşamanın hattaki yeriyle) ve yazar başına yazım süresini verir', () => {
+    const seri10 = analyze(snap, OPTS_A).articles![1]!;
+    // 40→38 transkript · 38→16 ve 10→8 yazım · 16→14, 12→10, 8→6 revize · 14→12, 6→5, 4→0 onay · 5→4 SEO
+    assert.deepEqual(
+      seri10.times!.stages.map((x) => [x.name, x.days, x.phase]),
+      [
+        ['Transkript', 2, 'prep'],
+        ['Makaleye Başlananlar', 24, 'writer'],
+        ['Makale Revize', 6, 'revise'],
+        ['Makale İç Onay', 7, 'review'],
+        ['SEO', 1, 'review'],
+      ],
+    );
+    // Yazım aşamasında karta atanmışken: yazar 36→16 ve 10→8, kontrol hesabı 21→16 ve 10→8
+    assert.deepEqual(seri10.writerTimes, [{ name: 'Yazar Bir', days: 22 }, { name: 'Kontrol Seo', days: 7 }]);
+    const picked = analyze(snap, { ...OPTS_A, writerIds: ['yazar'] }).articles![1]!;
+    assert.deepEqual(picked.writerTimes, [{ name: 'Yazar Bir', days: 22 }], 'yalnızca panelde seçilen yazarlar');
   });
 
   it('teslimden sonra onaydan revizeye ya da revizeden yazıma her dönüşü sayar; ilk teslim ve onaylar arası dönüş sayılmaz', () => {

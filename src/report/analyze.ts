@@ -41,11 +41,19 @@ export interface LabelTag {
 }
 
 /** Bir aşamada geçen toplam süre (aynı aşamaya birden çok giriş toplanır) */
+/**
+ * Aşamanın hattaki yeri (grafik rengi için): yazımdan önceki hazırlık (örn. Transkript), yazım, revize ya da
+ * teslimden sonraki onay ve yayın hazırlığı aşamaları.
+ */
+export type StagePhase = 'prep' | 'writer' | 'revise' | 'review';
+
 export interface StageTime {
   name: string;
   days: number;
   /** Kart bu aşamadayken okunan geçmiş başladı: gerçek süre daha uzun */
   atLeast?: boolean;
+  /** Aşamanın hattaki yeri; eski arşiv kayıtlarında yoktur */
+  phase?: StagePhase;
 }
 
 /** Bir makalenin hatta geçirdiği süre (gün, ondalıklı), kartın oluşturulduğu andan yayına alınana ya da bugüne kadar. */
@@ -108,6 +116,8 @@ export interface CardRef {
   writers?: string[];
   /** Makale listesi: teslimden sonra düzeltme için geri gönderilme sayısı (onaydan revizeye ya da revizeden yazım listesine) */
   sentBack?: number;
+  /** Makale listesi: yazar başına yazım aşamasında karta atanmışken geçen süre (gün), en uzun önce */
+  writerTimes?: { name: string; days: number }[];
 }
 
 export interface StageStat {
@@ -497,6 +507,14 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const walkExtra = new Map<string, { writerMs: Map<string, number>; sentBack: number }>();
   /** Yazım listelerinin en sağdaki sırası: bundan sonraki listeler (revize, onaylar…) teslim sonrasıdır */
   const lastWriterPos = Math.max(-1, ...stageLists.filter((l) => kindOf(l) === 'writer').map((l) => order.get(l.id) ?? -1));
+  /** Yazım listelerinin en soldaki sırası: bundan önceki listeler (örn. Transkript) yazım öncesi hazırlıktır */
+  const firstWriterPos = Math.min(Number.MAX_SAFE_INTEGER, ...stageLists.filter((l) => kindOf(l) === 'writer').map((l) => order.get(l.id) ?? Number.MAX_SAFE_INTEGER));
+  const phaseOf = (l: { id: string; name?: string }): StagePhase => {
+    const k = kindOf(l);
+    if (k === 'writer' || k === 'revise') return k;
+    const pos = order.get(l.id);
+    return pos !== undefined && pos < firstWriterPos ? 'prep' : 'review';
+  };
   const afterDelivery = (l: { id: string; name?: string } | undefined): boolean => {
     const k = kindOf(l);
     return k === 'revise' || (k === 'other' && (order.get(l!.id) ?? -1) > lastWriterPos);
@@ -605,7 +623,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     advance(now);
     const stages = [...perStage.entries()]
       .sort(([a], [b]) => (order.get(a) ?? Number.MAX_SAFE_INTEGER) - (order.get(b) ?? Number.MAX_SAFE_INTEGER))
-      .map(([, s]): StageTime => ({ name: s.name, days: roundDays(s.ms), ...(s.atLeast ? { atLeast: true } : {}) }))
+      .map(([id, s]): StageTime => ({ name: s.name, days: roundDays(s.ms), ...(s.atLeast ? { atLeast: true } : {}), phase: phaseOf({ id, name: s.name }) }))
       .filter((s) => s.days > 0 || s.atLeast);
     const result: CardTimes = {
       writerDays: roundDays(ms.writer),
@@ -633,6 +651,14 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       .map(([id]) => id);
     const ids = byTime.length ? byTime : c.idMembers.filter((id) => !writerKeep || writerKeep.has(id));
     return ids.map(memberName);
+  };
+  /** Yazar başına yazım süresi (seçilen yazarlar arasından), en uzun önce */
+  const writerTimesOf = (c: TrelloCard): { name: string; days: number }[] => {
+    timesOf(c.id, c);
+    return [...(walkExtra.get(c.id)?.writerMs ?? new Map<string, number>()).entries()]
+      .filter(([id, ms]) => ms > 0 && (!writerKeep || writerKeep.has(id)))
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, ms]) => ({ name: memberName(id), days: roundDays(ms) }));
   };
   // Yazar süreleri listesi: yazım aşamasında kişiye atanmış süre geçmiş hattaki makaleler, en uzun önce
   const durationCards = active
@@ -860,11 +886,12 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     articles: [...active]
       .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }))
       .map((c) => {
-        // Aşama dökümü listede gösterilmez: arşiv kaydı küçük kalsın
+        // Aşama dökümü ve yazar süreleri "Makaleler nerede?" grafiklerinde gösterilir
         const t = timesOf(c.id, c);
         return ref(c, {
-          times: { ...t, stages: [] },
+          times: t,
           writers: writersOf(c),
+          writerTimes: writerTimesOf(c),
           sentBack: walkExtra.get(c.id)?.sentBack ?? 0,
           daysInStage: ageOf(c).days,
           daysInStageAtLeast: ageOf(c).atLeast,

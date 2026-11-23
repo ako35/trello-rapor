@@ -1,4 +1,4 @@
-import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type CardTimes, type StageStat, type Totals } from './analyze.ts';
+import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type CardTimes, type StagePhase, type StageStat, type Totals } from './analyze.ts';
 
 /**
  * E-posta şablonu. E-posta istemcileri (Gmail, Outlook, iOS Mail) dış CSS, web fontu ve SVG'yi
@@ -55,6 +55,11 @@ const EMAIL_COLORS = {
   amberFill: '#F79009',
   redFill: '#F04438',
   slateSoft: '#F4F5F8',
+  /** Grafik serileri (aşama türleri): dataviz doğrulayıcısından geçen ilk üç kategorik renk ve nötr gri */
+  series1: '#2A78D6',
+  series2: '#EB6834',
+  series3: '#1BAF7A',
+  seriesOther: '#A3ABB8',
   /** Vurgu (kurumsal renk); her raporda REPORT_BRAND_COLOR'dan yeniden hesaplanır */
   accent: '#1F4ED8',
   accentSoft: '#E9EEFB',
@@ -89,6 +94,10 @@ const PANEL_COLORS: Palette = {
   redFill: 'var(--color-bad-fill)',
   // Bölümler yüzey renginde kartlardır; kart içindeki yumuşak zeminler (özet kutuları, tablo başlığı) bir ton koyu
   slateSoft: 'var(--color-sunken)',
+  series1: 'var(--color-series-1)',
+  series2: 'var(--color-series-2)',
+  series3: 'var(--color-series-3)',
+  seriesOther: 'var(--color-series-other)',
   accent: 'var(--color-accent)',
   accentSoft: 'var(--color-accent-soft)',
   onAccent: 'var(--color-accent-ink)',
@@ -128,7 +137,7 @@ export interface ListLimits {
 export const LIMIT_LEVELS: readonly ListLimits[] = [
   { completed: 8, articles: Number.POSITIVE_INFINITY, tableRows: 25, sections: 'full' },
   { completed: 6, articles: 5, tableRows: 20, sections: 'full' },
-  { completed: 4, articles: 3, tableRows: 15, sections: 'full' },
+  { completed: 4, articles: 2, tableRows: 15, sections: 'full' },
   { completed: 3, articles: 1, tableRows: 12, sections: 'full' },
   // Makale adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
   { completed: 0, articles: 0, tableRows: 10, sections: 'full' },
@@ -572,13 +581,14 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
 }
 
 /**
- * Bölüm 2 ("Makaleler nerede?"): hattaki makaleler projeye göre, tek tek. Eski aşama çubukları kullanıcı
- * isteğiyle kaldırıldı; aşama başına sayılar Özet'teki öne çıkanlarda kalır.
+ * Bölüm 2 ("Makaleler nerede?"): yazar atanmış her makale grafikle. Üstte aşamalara göre dağılım; altında
+ * projelere göre her makale: şu anki aşaması ve bugüne kadar hangi aşamada (dolayısıyla kimde) ne kadar kaldığını
+ * gösteren zaman çubuğu. Renk aşamanın hattaki yerini (hazırlık, yazım, revize, onay ve yayın) izler.
  */
 function stagesSection(ctx: Ctx): string[] {
-  const { s, brand, nums } = ctx;
+  const { brand, nums } = ctx;
   return [
-    sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, 'Her projenin makaleleri tek tek: nerede, kim yazıyor, kaç kez geri gönderildi, yazarda ne kadar kaldı', brand),
+    sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, 'Yazar atanmış her makale: şu an hangi aşamada, bugüne kadar hangi aşamada ve kimde ne kadar kaldı', brand),
     ...projectArticles(ctx),
   ];
 }
@@ -591,28 +601,9 @@ export interface ProjectGroup {
   none: boolean;
 }
 
-/**
- * Makale yazım ya da revize aşamasında mı (raporun "yazarda" tanımıyla aynı listeler). Panoda yazım aşaması
- * bulunamadıysa yayın ve revize dışındaki tüm aşamalar yazım sayılır (analyze ile aynı); o zaman hepsi.
- */
-function atWriterOrRevise(s: BoardStats): (c: CardRef) => boolean {
-  const writer = s.writerListNames ?? [];
-  if (!writer.length) return () => true;
-  const names = new Set([...writer, ...(s.reviseListNames ?? [])]);
-  return (c) => names.has(c.listName);
-}
-
-/** Makale revizeden geçmiş mi: revize listesine en az bir kez girmiş ya da teslimden sonra geri gönderilmiş */
-const revised = (c: CardRef): boolean => (c.times?.reviseCount ?? 0) > 0 || (c.sentBack ?? 0) > 0;
-
-/**
- * Listede gösterilen makaleler (kullanıcı istekleri): yazar atanmış ve ya şu an yazım ya da revize aşamasında olan
- * ya da revizeden geçmiş (şu anki aşaması ne olursa olsun) hattaki makaleler. Yayındakiler hatta olmadığı için,
- * revizeden geçmemiş onay/SEO/yayına hazır makaleleri ve yazarı olmayanlar gösterilmez.
- */
+/** Listede gösterilen makaleler (kullanıcı isteği): yazar atanmış, henüz yayına girmemiş bütün makaleler */
 export function listedArticles(s: BoardStats): CardRef[] {
-  const keep = atWriterOrRevise(s);
-  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0 && (keep(c) || revised(c)));
+  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0);
 }
 
 /**
@@ -632,53 +623,162 @@ export function projectGroups(s: BoardStats): ProjectGroup[] {
   return [...map.values()].sort((a, b) => Number(a.none) - Number(b.none) || b.cards.length - a.cards.length || a.name.localeCompare(b.name, 'tr'));
 }
 
-/** Makalenin yazarda geçen süresi: "34 gün", alt sınırsa "90+ gün", hiç yazım süresi yoksa "–" */
-const writerTime = (c: CardRef): string => {
-  const t = c.times;
-  return t && (t.writerDays > 0 || t.atLeast === 'writer') ? durationText(t.writerDays, t.atLeast === 'writer') : '–';
-};
-
-/** Revize geçmişi: "Revize: 2 kez, 5 gün"; revizeye hiç girmediyse boş */
-const reviseText = (c: CardRef): string => {
-  const t = c.times;
-  return t && t.reviseCount > 0 ? `Revize: ${n(t.reviseCount)} kez, ${durationText(t.reviseDays, t.atLeast === 'revise')}` : '';
-};
+/** Aşama türleri grafik anahtarındaki sırasıyla. Renk aşama türünü izler (dataviz doğrulayıcısından geçen üç seri rengi + nötr gri). */
+const PHASES: readonly StagePhase[] = ['prep', 'writer', 'revise', 'review'];
+const PHASE_LABEL: Record<StagePhase, string> = { prep: 'Hazırlık', writer: 'Yazım', revise: 'Revize', review: 'Onay ve yayın hazırlığı' };
+const phaseColor = (p: StagePhase): string => ({ prep: C.seriesOther, writer: C.series1, revise: C.series2, review: C.series3 })[p];
 
 /**
- * Makale satırı: ad; altında aşama ve yazar, revize geçmişi ve geri gönderilme sayısı; sağda yazarda geçen süre.
- * Bir projede onlarca satır olabildiği için yazı tipi hücre başına bir kez verilir (e-posta boyut sınırı).
+ * Aşama adından türü. Önce analizin kaydettiği tür; yoksa (eski arşiv kaydı) panodaki liste sırasından:
+ * yazım listelerinden öncekiler hazırlık, sonrakiler onay. Bilinmeyen aşama onay sayılır.
  */
-function articleRow(c: CardRef): string {
-  const url = safeUrl(c.url);
-  const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
-  // Listede yalnızca yazar atanmış makaleler var (listedArticles)
-  const writer = `Yazar: ${esc((c.writers ?? []).join(', '))}`;
-  const back = c.sentBack
-    ? `<b style="color:${C.amber};font-weight:600;white-space:nowrap">↩ ${n(c.sentBack)} kez geri gönderildi</b>`
-    : `<span style="color:${C.faint};white-space:nowrap">Geri gönderilmedi</span>`;
-  return `<tr><td style="padding:10px 10px 10px 0;border-top:1px solid ${C.rule};vertical-align:top;font:400 13px/1.5 ${FONT};color:${C.muted};overflow-wrap:anywhere"><b style="font-weight:600;font-size:15px;line-height:1.4;color:${C.ink}">${name}</b><br>${esc(c.listName)} · ${writer}<br>${reviseText(c) ? `${esc(reviseText(c))} · ` : ''}${back}</td><td align="right" style="padding:10px 0;border-top:1px solid ${C.rule};vertical-align:top;white-space:nowrap;font:400 12px/1.5 ${FONT};color:${C.muted}"><b style="font-size:15px;color:${C.ink}">${writerTime(c)}</b><br>yazarda</td></tr>`;
+export function stagePhases(s: BoardStats): (name: string) => StagePhase {
+  const map = new Map<string, StagePhase>();
+  for (const c of s.articles ?? []) for (const st of c.times?.stages ?? []) if (st.phase) map.set(st.name, st.phase);
+  const writer = new Set(s.writerListNames ?? []);
+  const revise = new Set(s.reviseListNames ?? []);
+  const first = s.stages.findIndex((x) => writer.has(x.name));
+  s.stages.forEach((x, i) => {
+    if (x.done || map.has(x.name)) return;
+    map.set(x.name, revise.has(x.name) ? 'revise' : !writer.size || writer.has(x.name) ? 'writer' : first >= 0 && i < first ? 'prep' : 'review');
+  });
+  return (name) => map.get(name) ?? 'review';
+}
+
+/** Kısa aşama adı: emojiler ve baştaki "Makale" atılır ("Makale İç Onay🤲🚿" → "İç Onay") */
+export function shortStage(name: string): string {
+  const out = name.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim().replace(/^Makale (?=\S)/u, '');
+  return out || name;
+}
+
+/** Grafik anahtarındaki renkli nokta; e-postada boyut sınırı için kısa biçim (renkli nokta karakteri) */
+const dot = (color: string): string =>
+  PANEL
+    ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px;vertical-align:1px"></span>`
+    : `<span style="color:${color}">●</span> `;
+/** Üzerine gelince açılan açıklama: yalnızca panelde (e-posta istemcilerinde işe yaramaz, boyut kaplar) */
+const hint = (text: string): string => (PANEL ? ` title="${text}"` : '');
+
+/** Aşamalar hat sırasıyla ve her birindeki makale sayısı (boş aşamalar da; panoda olmayan aşamalar sonda) */
+function stageCounts(s: BoardStats, cards: CardRef[]): { name: string; count: number }[] {
+  const count = new Map<string, number>();
+  for (const c of cards) count.set(c.listName, (count.get(c.listName) ?? 0) + 1);
+  const names = s.stages.filter((x) => !x.done).map((x) => x.name);
+  for (const name of count.keys()) if (!names.includes(name)) names.push(name);
+  return names.map((name) => ({ name, count: count.get(name) ?? 0 }));
 }
 
 /**
- * "Makaleler nerede?" bölümünün proje listesi: her proje başlığının altında makaleler tek tek, her zaman açık
- * (kullanıcı isteğiyle açılır kapanır liste değil). Makaleler adına göre sıralı. E-posta boyut sınırı aşılırsa
- * proje başına en çok dikkat isteyenler (önce geri gönderilenler, sonra yazarda en uzun kalanlar) kalır,
- * kalanı için pano bağlantısı verilir.
+ * Aşamalara göre dağılım: her aşama bir satır, çubuk o aşamadaki makale sayısı. Çubuklar soldaki eksen
+ * çizgisinden büyür (eksende köşesiz, uçta 4 piksel yuvarlak); boş aşama çubuksuz ve soluk.
+ */
+function stageChart(rows: { name: string; count: number }[], phaseOf: (name: string) => StagePhase): string {
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  return table(
+    rows
+      .map(({ name, count }) => {
+        const label = esc(shortStage(name));
+        const fill = count
+          ? `<div${hint(`${label}: ${n(count)} makale`)} style="width:${Math.max(Math.round((count / max) * 100), 2)}%;height:12px;border-radius:0 4px 4px 0;background:${phaseColor(phaseOf(name))}"></div>`
+          : '<div style="height:12px"></div>';
+        const ink = count ? C.ink : C.faint;
+        return `<tr><td width="42%" style="padding:5px 10px 5px 0;font:400 13px/1.35 ${FONT};color:${ink};overflow-wrap:anywhere">${label}</td><td style="padding:5px 0;border-left:1px solid ${C.rule}">${fill}</td><td width="28" align="right" style="padding:5px 0 5px 8px;font:600 13px/1.35 ${FONT};color:${ink};font-variant-numeric:tabular-nums">${count ? n(count) : '–'}</td></tr>`;
+      })
+      .join(''),
+  );
+}
+
+/** Makalenin bugüne kadar aşama aşama süreleri (hat sırasıyla); yazım aşamasında yazar başına süre de */
+function stageParts(c: CardRef, phaseOf: (name: string) => StagePhase): { name: string; days: number; atLeast: boolean; phase: StagePhase; who: string }[] {
+  let whoShown = false;
+  return (c.times?.stages ?? [])
+    .filter((st) => st.days > 0 || st.atLeast)
+    .map((st) => {
+      const phase = st.phase ?? phaseOf(st.name);
+      let who = '';
+      if (phase === 'writer' && !whoShown && c.writerTimes?.length) {
+        whoShown = true;
+        who = c.writerTimes.map((w) => `${w.name} ${durationText(w.days)}`).join(', ');
+      }
+      return { name: shortStage(st.name), days: st.days, atLeast: !!st.atLeast, phase, who };
+    });
+}
+
+/** Hatta geçen toplam süre: "39 gün"; geçmişten eskiyse "90+ gün"; süre bilgisi yoksa "–" */
+function totalText(parts: { days: number; atLeast: boolean }[]): string {
+  return parts.length ? durationText(parts.reduce((a, p) => a + p.days, 0), parts.some((p) => p.atLeast)) : '–';
+}
+
+/**
+ * Zaman çubuğu: hat sırasıyla her aşamada geçen süre, ince parçalı çubuk (8 piksel, yuvarlak uçlar, parçalar
+ * arasında zemin renginde 2 piksel boşluk). Çok kısa aşamalar da görünsün diye her parça en az %2.
+ */
+function timeline(parts: { name: string; days: number; atLeast: boolean; phase: StagePhase }[], gap: string): string {
+  const total = parts.reduce((a, p) => a + p.days, 0);
+  if (!parts.length || total <= 0) return '';
+  const raw = parts.map((p) => Math.max((p.days / total) * 100, 2));
+  const sum = raw.reduce((a, b) => a + b, 0);
+  const last = parts.length - 1;
+  const cells = parts
+    .map((p, i) => {
+      const color = phaseColor(p.phase);
+      const r = !last ? '4px' : i === 0 ? '4px 0 0 4px' : i === last ? '0 4px 4px 0' : '';
+      return `<td width="${Math.round((raw[i]! / sum) * 1000) / 10}%" ${hint(`${esc(p.name)}: ${durationText(p.days, p.atLeast)}`)} bgcolor="${color}" style="height:8px;font-size:0;line-height:0${PANEL ? `;background:${color}` : ''}${r ? `;border-radius:${r}` : ''}${i ? `;border-left:2px solid ${gap}` : ''}">&nbsp;</td>`;
+    })
+    .join('');
+  return table(`<tr>${cells}</tr>`, 'table-layout:fixed');
+}
+
+/**
+ * Makale kartı: ad ve hatta geçen toplam süre; şu anki aşaması, yazarı ve geri gönderilme; zaman çubuğu ve
+ * altında aşama aşama süreler (çubuğun anahtarı ve tablo görünümü: süreler yazıyla da okunur).
+ */
+function articleCard(c: CardRef, phaseOf: (name: string) => StagePhase): string {
+  const url = safeUrl(c.url);
+  const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
+  const parts = stageParts(c, phaseOf);
+  const now = `<span style="display:inline-block;padding:1px 9px;border-radius:999px;background:${C.card};color:${C.ink};font-weight:600">${dot(phaseColor(phaseOf(c.listName)))}${esc(shortStage(c.listName))}</span>`;
+  const meta = [
+    `Şu an ${now}`,
+    `Yazar: ${esc((c.writers ?? []).join(', '))}`,
+    c.sentBack ? `<b style="color:${C.amber};font-weight:600;white-space:nowrap">↩ ${n(c.sentBack)} kez geri gönderildi</b>` : '',
+  ]
+    .filter(Boolean)
+    .join(' &nbsp;·&nbsp; ');
+  const legend = parts
+    .map((p) => `<span style="display:inline-block;margin-right:12px">${dot(phaseColor(p.phase))}${esc(p.name)} <b style="color:${C.ink}">${durationText(p.days, p.atLeast)}</b>${p.who ? ` (${esc(p.who)})` : ''}</span>`)
+    .join('');
+  const line = timeline(parts, C.slateSoft);
+  return `<tr><td style="padding:0 0 8px"><div style="padding:12px 14px;border-radius:12px;background:${C.slateSoft};font:400 12px/1.5 ${FONT};color:${C.muted}">${table(
+    `<tr><td style="font-size:15px;font-weight:600;line-height:1.4;color:${C.ink};padding-right:10px;overflow-wrap:anywhere">${name}</td><td align="right" valign="top" style="white-space:nowrap;font-size:11px;line-height:1.3"><b style="font-size:15px;color:${C.ink}">${totalText(parts)}</b><br>toplam</td></tr>`,
+  )}<div style="padding-top:6px;font-size:13px">${meta}</div>${line ? `<div style="padding-top:10px">${line}</div><div style="padding-top:8px">${legend}</div>` : ''}</div></td></tr>`;
+}
+
+/**
+ * "Makaleler nerede?" bölümünün içi: renk anahtarı, aşamalara göre dağılım grafiği ve projelere göre makale
+ * kartları (her zaman açık, adına göre). E-posta boyut sınırı aşılırsa proje başına en çok dikkat isteyenler
+ * (önce geri gönderilenler, sonra yazarda en uzun kalanlar) kalır, kalanı için pano bağlantısı verilir.
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
-  if (!listedArticles(s).length) return [emptyLine('Yazımda, revizede ya da revizeden geçmiş, yazar atanmış makale yok.')];
+  const cards = listedArticles(s);
+  if (!cards.length) return [emptyLine('Yazar atanmış, yayına girmemiş makale yok.')];
+  const phaseOf = stagePhases(s);
+  const counts = stageCounts(s, cards);
+  const used = new Set<StagePhase>([
+    ...counts.filter((r) => r.count).map((r) => phaseOf(r.name)),
+    ...cards.flatMap((c) => stageParts(c, phaseOf).map((p) => p.phase)),
+  ]);
+  const legend = PHASES.filter((p) => used.has(p))
+    .map((p) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(p))}${PHASE_LABEL[p]}</span>`)
+    .join('');
+  const subTitle = (text: string): string => `<tr><td style="padding:14px 0 6px;font:700 15px/1.4 ${FONT};color:${C.ink}">${text}</td></tr>`;
   let cut = false;
   const groups = projectGroups(s).map((g) => {
     const back = g.cards.filter((c) => c.sentBack).length;
     const sub = [`${n(g.cards.length)} makale`, back ? `<span style="color:${C.amber}">${n(back)} makale geri gönderildi</span>` : '']
       .filter(Boolean)
       .join(' &nbsp;·&nbsp; ');
-    const head = table(`<tr>
-      <td style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${swatch(g.none ? C.faint : labelHex(g.color))}${esc(g.name)}</td>
-      <td align="right" style="font:700 15px/1.4 ${FONT};color:${C.ink};white-space:nowrap">${n(g.cards.length)}</td>
-    </tr>`);
-    const subLine = `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${sub}</div>`;
     let shown = g.cards;
     if (g.cards.length > limits.articles) {
       // Yer kısıtlı: en çok dikkat isteyenler seçilir, yine adına göre sırayla gösterilir
@@ -690,23 +790,23 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
       );
       shown = g.cards.filter((c) => keep.has(c));
     }
-    return `<tr><td style="padding:14px 0 4px;border-top:1px solid ${C.rule}">${head}${subLine}</td></tr>
-      <tr><td>${table(shown.map(articleRow).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
+    const head = table(
+      `<tr><td style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${swatch(g.none ? C.faint : labelHex(g.color))}${esc(g.name)}</td><td align="right" style="font:400 13px/1.4 ${FONT};color:${C.muted};white-space:nowrap">${sub}</td></tr>`,
+    );
+    return `<tr><td style="padding:14px 0 8px">${head}</td></tr><tr><td>${table(shown.map((c) => articleCard(c, phaseOf)).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
   });
-  const rows = [
+  return [
+    noteLine('Yazar atanmış, henüz yayına girmemiş bütün makaleler. Renkler aşamanın hattaki yerini gösterir; onay aşamalarının sorumluları liste adlarında yazar.'),
+    `<tr><td style="padding:0 0 4px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
+    subTitle('Aşamalara göre'),
+    `<tr><td style="padding:0 0 8px">${stageChart(counts, phaseOf)}</td></tr>`,
+    subTitle('Makale makale: nerede, kimde ne kadar kaldı'),
+    cut ? noteLine('E-postada yer sınırı nedeniyle her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.') : '',
+    `<tr><td>${table(groups.join(''))}</td></tr>`,
     noteLine(
-      `Yazımda ya da revizede olan ve revizeden geçmiş (şu an onayda, SEO'da ya da yayına hazır olabilir), yazar atanmış makaleler seriye (Trello etiketine) göre.${
-        cut ? ' E-postada yer sınırı nedeniyle her projenin en çok dikkat isteyen makaleleri (önce geri gönderilenler, sonra yazarda en uzun kalanlar); tamamı panelde.' : ''
-      }`,
+      'Toplam: kart açıldığından bu yana hatta geçen süre (okunan geçmişten eskiyse "90+ gün" gibi alt sınır). Çubuk ve altındaki süreler makalenin her aşamada geçirdiği süredir; yazım aşamasındaki parantez, yazar karta atanmışken geçen kısımdır. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
     ),
-  ];
-  rows.push(`<tr><td>${table(groups.join(''))}</td></tr>`);
-  rows.push(
-    noteLine(
-      'Yazarda: yazım aşamasında kişiye atanmışken geçen süre. Revize: revize listesine kaç kez girdiği ve orada geçen toplam süre. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
-    ),
-  );
-  return rows;
+  ].filter(Boolean);
 }
 
 /** Kişi başına makale sayıları */
@@ -840,16 +940,20 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
     lines.push('', head('stages'));
-    if (!listedArticles(s).length) lines.push(s.articles ? 'Yazımda, revizede ya da revizeden geçmiş, yazar atanmış makale yok.' : 'Bu rapor kaydında makale listesi yok.');
+    const cards = listedArticles(s);
+    if (!cards.length) lines.push(s.articles ? 'Yazar atanmış, yayına girmemiş makale yok.' : 'Bu rapor kaydında makale listesi yok.');
     else {
-      lines.push('Yazımda ya da revizede olan ve revizeden geçmiş, yazar atanmış makaleler projeye göre (aşama · yazar · yazarda geçen süre · revize · geri gönderilme):');
+      const phaseOf = stagePhases(s);
+      const counts = stageCounts(s, cards).filter((r) => r.count);
+      lines.push(`Aşamalara göre: ${counts.map((r) => `${shortStage(r.name)} ${r.count}`).join(', ')}`);
+      lines.push('Yazar atanmış makaleler projeye göre (şu anki aşama · yazar · toplam süre: aşama aşama süreler):');
       for (const g of projectGroups(s)) {
         lines.push(`${g.name} — ${g.cards.length} makale`);
         for (const c of g.cards) {
-          const writer = (c.writers ?? []).join(', ');
-          const back = c.sentBack ? `${c.sentBack} kez geri gönderildi` : 'geri gönderilmedi';
-          const rev = reviseText(c);
-          lines.push(`- ${c.name} — ${c.listName} · ${writer} · yazarda ${writerTime(c)} · ${rev ? `${rev.toLocaleLowerCase('tr-TR')} · ` : ''}${back}${c.url ? ` ${c.url}` : ''}`);
+          const parts = stageParts(c, phaseOf);
+          const steps = parts.map((p) => `${p.name} ${durationText(p.days, p.atLeast)}${p.who ? ` (${p.who})` : ''}`).join(', ');
+          const back = c.sentBack ? ` · ${c.sentBack} kez geri gönderildi` : '';
+          lines.push(`- ${c.name} — şu an ${shortStage(c.listName)} · ${(c.writers ?? []).join(', ')} · toplam ${totalText(parts)}${steps ? `: ${steps}` : ''}${back}${c.url ? ` ${c.url}` : ''}`);
         }
       }
     }
