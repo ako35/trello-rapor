@@ -1,4 +1,4 @@
-import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type CardTimes, type StagePhase, type StageStat, type Totals } from './analyze.ts';
+import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type CardTimes, type SeriesStat, type StagePhase, type StageStat, type Totals } from './analyze.ts';
 
 /**
  * E-posta şablonu. E-posta istemcileri (Gmail, Outlook, iOS Mail) dış CSS, web fontu ve SVG'yi
@@ -59,6 +59,8 @@ const EMAIL_COLORS = {
   series1: '#2A78D6',
   series2: '#EB6834',
   series3: '#1BAF7A',
+  /** Yeşil serinin açık tonu: oran çubuklarının izi */
+  series3Track: '#D1EFE4',
   seriesOther: '#A3ABB8',
   /** Vurgu (kurumsal renk); her raporda REPORT_BRAND_COLOR'dan yeniden hesaplanır */
   accent: '#1F4ED8',
@@ -97,6 +99,7 @@ const PANEL_COLORS: Palette = {
   series1: 'var(--color-series-1)',
   series2: 'var(--color-series-2)',
   series3: 'var(--color-series-3)',
+  series3Track: 'color-mix(in srgb, var(--color-series-3) 22%, transparent)',
   seriesOther: 'var(--color-series-other)',
   accent: 'var(--color-accent)',
   accentSoft: 'var(--color-accent-soft)',
@@ -222,35 +225,20 @@ function dates(timezone: string) {
 const table = (inner: string, style = ''): string =>
   `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;${style}">${inner}</table>`;
 
-/** Yuvarlak uçlu yatay çubuk (tablo hücresinden: e-posta istemcilerinde de görünür) */
-function bar(value: number, max: number, color: string, height = 8): string {
+/** Yuvarlak uçlu yatay çubuk (tablo hücresinden: e-posta istemcilerinde de görünür); track: dolmayan kısmın rengi */
+function bar(value: number, max: number, color: string, height = 8, track = C.track): string {
   const pct = max > 0 ? Math.max(0, Math.min(100, Math.round((value / max) * 100))) : 0;
   const cell = `height:${height}px;font-size:0;line-height:0;border-radius:${height / 2}px`;
-  if (pct === 0) return table(`<tr><td bgcolor="${C.track}" style="${cell};background:${C.track}">&nbsp;</td></tr>`);
+  if (pct === 0) return table(`<tr><td bgcolor="${track}" style="${cell};background:${track}">&nbsp;</td></tr>`);
   const rest = pct < 100 ? `<td style="font-size:0;line-height:0">&nbsp;</td>` : '';
   return table(
     `<tr><td width="${pct}%" bgcolor="${color}" style="${cell};background:${color}">&nbsp;</td>${rest}</tr>`,
-    `background:${C.track};border-radius:${height / 2}px`,
+    `background:${track};border-radius:${height / 2}px`,
   );
 }
 
 const swatch = (color: string): string =>
   `<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color};margin-right:8px;vertical-align:middle"></span>`;
-
-/**
- * Ölçü satırı: üstte ad ve değer, altında tam genişlikte çubuk, en altta kısa açıklama.
- * Dar ekranda da okunur (ad, çubuk ve değer yan yana sıkışmaz).
- */
-function metricRow(label: string, sub: string, value: number, max: number, color: string, right: string, dot?: string): string {
-  return `<tr><td style="padding:14px 0;border-top:1px solid ${C.rule}">
-    ${table(`<tr>
-      <td style="font:600 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${dot ? swatch(dot) : ''}${esc(label)}</td>
-      <td align="right" style="font:700 16px/1.4 ${FONT};color:${C.ink};white-space:nowrap">${right}</td>
-    </tr>`)}
-    <div style="padding-top:8px">${bar(value, max, color)}</div>
-    ${sub ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:6px">${sub}</div>` : ''}
-  </td></tr>`;
-}
 
 /**
  * Bölüm başlığı (kartın üst satırı): yumuşak zeminli numara, ad ve bölümün yanıtladığı soru.
@@ -872,28 +860,40 @@ function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   return rows;
 }
 
-/** Seriler (etiketler) */
+/** Yayındaki oran (yuvarlanmamış): sıralama için */
+const doneRatio = (x: SeriesStat): number => x.done / Math.max(1, x.done + x.active);
+
+/** Seriler yayındaki orana göre, en düşük oran önce (kullanıcı isteği); eşitse büyük seri önce, sonra ada göre */
+export const byProgress = (a: SeriesStat, b: SeriesStat): number =>
+  doneRatio(a) - doneRatio(b) || b.done + b.active - (a.done + a.active) || a.name.localeCompare(b.name, 'tr');
+
+/**
+ * Seriler (etiketler): her serinin yayındaki oranı yatay çubuklarla, en düşük oran önce (kullanıcı isteği).
+ * Çubuk serinin bütün makaleleridir (yayında + hatta), dolu kısım yayındaki pay; bütün çubuklar aynı 0–100 ölçeğinde.
+ * Tek ölçü olduğu için tek renk (yeşil seri rengi, iz aynı rengin açık tonu); serinin Trello etiket rengi adın
+ * yanındaki karede. Sınır aşılırsa en geride kalan seriler kalır; "Serisiz" her zaman sonda.
+ */
 function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
-  const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, 'Her serinin (Trello etiketinin) kaç makalesi yayında', brand)];
+  const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, 'Her serinin (Trello etiketinin) makalelerinin yüzde kaçı yayında; en düşük oran önce', brand)];
   const named = s.series.filter((x) => x.key !== NO_LABEL);
   if (!named.length) {
     return [...rows, emptyLine(s.series.length ? 'Kartlarda etiket yok; seri dökümü için kartlara seri etiketi ekleyin.' : 'Makale yok.')];
   }
-  // En büyük seriler; "Serisiz" her zaman sonda
-  const shown = [...named.slice(0, limits.tableRows), ...s.series.filter((x) => x.key === NO_LABEL)];
+  const shown = [...[...named].sort(byProgress).slice(0, limits.tableRows), ...s.series.filter((x) => x.key === NO_LABEL)];
+  const cell = `vertical-align:middle;border-top:1px solid ${C.rule}`;
   const body = shown
     .map((x) => {
-      const sub = [
-        `${n(x.done)} / ${n(x.done + x.active)} makale yayında`,
-        x.completed ? `<span style="color:${C.green};font-weight:600">${when} ${n(x.completed)} yayına alındı</span>` : '',
-      ]
+      const total = x.done + x.active;
+      const sub = [`${n(x.done)} / ${n(total)} yayında`, x.completed ? `<span style="color:${C.green};font-weight:600;white-space:nowrap">${when} +${n(x.completed)}</span>` : '']
         .filter(Boolean)
-        .map((p) => `<span style="white-space:nowrap">${p}</span>`)
-        .join(' &nbsp;·&nbsp; ');
-      return metricRow(x.name, sub, x.done, x.done + x.active, labelHex(x.color), `%${x.progressPct}`, labelHex(x.color));
+        .join(' · ');
+      return `<tr><td width="46%" style="padding:8px 10px 8px 0;${cell}"><div style="font:600 14px/1.35 ${FONT};color:${C.ink};overflow-wrap:anywhere">${swatch(x.key === NO_LABEL ? C.faint : labelHex(x.color))}${esc(x.name)}</div><div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${sub}</div></td><td style="padding:8px 0;${cell}"${hint(`${esc(x.name)}: ${n(x.done)} / ${n(total)} yayında`)}>${bar(x.done, total, C.series3, 10, C.series3Track)}</td><td width="44" align="right" style="padding:8px 0 8px 8px;${cell};font:700 14px/1.3 ${FONT};color:${C.ink}">%${x.progressPct}</td></tr>`;
     })
     .join('');
-  rows.push(`<tr><td>${table(body + moreLine(named.length - Math.min(named.length, limits.tableRows), s.board.url, brand, 'seri', 1))}</td></tr>`);
+  rows.push(
+    `<tr><td>${table(body + moreLine(named.length - Math.min(named.length, limits.tableRows), s.board.url, brand, 'seri', 3))}</td></tr>`,
+    noteLine(`Oran: serinin yayındaki makalelerinin bütün makalelerine (yayında + hatta) oranı; çubuğun dolu kısmı yayındakiler. En düşük oran önce, Serisiz en sonda. "${cap(when)} +N": ${when} yayına alınanlar.`),
+  );
   return rows;
 }
 
@@ -985,8 +985,8 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       head('people', ' (üzerinde / ilerleyen / yayınlanan / bekleyen)'),
       ...(s.members.length ? s.members.map((m) => `- ${m.name}: ${m.active} / ${m.advanced} / ${m.completed} / ${m.stale}`) : ['Kimseye atanmış makale yok.']),
       '',
-      head('series'),
-      ...s.series.filter((x) => x.key !== NO_LABEL).map((x) => `- ${x.name}: ${x.done} / ${x.done + x.active} yayında (%${x.progressPct})`),
+      head('series', ' (yayındaki oran, en düşük önce)'),
+      ...s.series.filter((x) => x.key !== NO_LABEL).sort(byProgress).map((x) => `- ${x.name}: ${x.done} / ${x.done + x.active} yayında (%${x.progressPct})`),
     );
   }
   lines.push('', `Oluşturulma: ${dates(meta.timezone).stamp(meta.generatedAt)}`);

@@ -6,7 +6,7 @@ import { after, before, describe, it } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
-import { analyze, analyzeOptions, membersOnlyWriters, UNASSIGNED } from '../src/report/analyze.ts';
+import { analyze, analyzeOptions, membersOnlyWriters, NO_LABEL, UNASSIGNED } from '../src/report/analyze.ts';
 import { listedArticles, shortStage, stagePhases, changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, projectGroups, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { fakeTrello } from './helpers.ts';
@@ -280,6 +280,32 @@ describe('HTML rapor', () => {
     const panel = renderPanelHtml(stats, meta);
     const ps = panel.slice(panel.indexOf('>Kişiler</div>'), panel.indexOf('>Seriler</div>'));
     assert.match(ps, / title="Üzerinde, 14\+ gündür aynı aşamada: 4" bgcolor="var\(--color-series-2\)" style="[^"]*background:var\(--color-series-2\)/);
+  });
+
+  it('Seriler: yayındaki oran çubukları, en düşük oran önce (eşitse büyük seri önce); Serisiz sonda', () => {
+    const stats = demoStats();
+    const r = renderReport(stats, meta);
+    const section = r.html.slice(r.html.indexOf('>Seriler</div>'));
+    const order = ['Sureler', 'Pencereler', 'Namaz', 'Fıkıh', 'Siyer', 'Tesettür Risalesi', 'Hastalar Risalesi'].map((x) => section.indexOf(`${x}</div>`));
+    assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), 'en düşük oran önce; Siyer (2/6) ve Tesettür (1/3) eşit, büyük seri önce');
+    // Çubuk serinin bütün makaleleri, dolu kısım yayındaki pay; tek renk (yeşil seri) ve aynı rengin açık izi
+    const at = section.indexOf('Siyer</div>');
+    const row = section.slice(at, section.indexOf('</tr></table></td><td', at));
+    assert.match(row, /2 \/ 6 yayında · <span[^>]*>bu hafta \+1<\/span>/);
+    assert.match(row, /background:#D1EFE4[^>]*><tr><td width="33%" bgcolor="#1BAF7A"/);
+    assert.match(section, /Siyer<\/div>[\s\S]*?>%33<\/td>/);
+    assert.ok(!section.includes('#4BCE97"') && !section.includes('bgcolor="#4BCE97'), 'çubuk etiket renginde değil (etiket rengi yalnızca karede)');
+    // Serisiz (etiketsiz) her zaman sonda
+    const [s] = stats;
+    const withNone = { ...s!, series: [{ key: NO_LABEL, name: 'Serisiz', color: null, active: 1, done: 0, completed: 0, progressPct: 0, topStage: null }, ...s!.series] };
+    const html = renderReport([withNone], meta).html;
+    const sec2 = html.slice(html.indexOf('>Seriler</div>'));
+    assert.ok(sec2.indexOf('Serisiz</div>') > sec2.indexOf('Hastalar Risalesi</div>'), 'oranı en düşük olsa da Serisiz sonda');
+    // Düz metin de aynı sırada
+    assert.match(r.text, /4\. SERİLER \(yayındaki oran, en düşük önce\)\n- Sureler: 1 \/ 6 yayında \(%17\)\n- Pencereler: 1 \/ 5 yayında \(%20\)/);
+    // Panelde tema rengi ve aynı rengin saydam izi
+    const panel = renderPanelHtml(stats, meta);
+    assert.match(panel.slice(panel.indexOf('>Seriler</div>')), /color-mix\(in srgb, var\(--color-series-3\) 22%, transparent\)/);
   });
 
   it('eski arşiv kaydında (makale listesi yok) bölüm kısa bir notla kalır', () => {
