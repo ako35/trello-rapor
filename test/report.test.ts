@@ -257,6 +257,31 @@ describe('HTML rapor', () => {
     assert.match(section, / title="Revize: 5 makale"/);
   });
 
+  it('Kişiler: her kişi bir kartta, ortak ölçekte çubuklarla; "Üzerinde" çubuğunun turuncu ucu bekleyenler', () => {
+    const stats = demoStats();
+    const html = renderReport(stats, meta).html;
+    const section = html.slice(html.indexOf('>Kişiler</div>'), html.indexOf('>Seriler</div>'));
+    assert.ok(!section.includes('<th') && !section.includes('tr-td'), 'tablo yerine grafik');
+    for (const label of ['Üzerinde ve ilerleyen', 'Bekleyen (14+ gündür aynı aşamada)', 'Yayınlanan']) assert.ok(section.includes(`</span> ${label}</span>`), label);
+    // En çok makalesi olan önce, "Atanmamış" sonda
+    const order = ['Can Öztürk', 'Mehmet Kaya', 'Ayşe Yılmaz', 'Zeynep Demir', 'Atanmamış'].map((x) => section.indexOf(`${x}</div>`));
+    assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), 'sıra');
+    // Ayşe: 7 üzerinde (3 ilerliyor + 4 bekleyen), 3 ilerleyen, 1 yayınlanan; ölçek en büyük değer (Can, 11)
+    const at = section.indexOf('Ayşe Yılmaz</div>');
+    const card = section.slice(at, section.indexOf('</div></td></tr>', at));
+    assert.match(card, /Üzerinde<\/td><td[^>]*><table role="presentation" width="64%"[^>]*><tr><td width="42.9%" bgcolor="#2A78D6"[^>]*>&nbsp;<\/td><td width="57.1%" bgcolor="#EB6834" style="[^"]*border-radius:0 4px 4px 0;border-left:2px solid #F4F5F8">/);
+    assert.match(card, /İlerleyen<\/td><td[^>]*><table role="presentation" width="27%"[^>]*><tr><td width="100%" bgcolor="#2A78D6"/);
+    assert.match(card, /Yayınlanan<\/td><td[^>]*><table role="presentation" width="9%"[^>]*><tr><td width="100%" bgcolor="#1BAF7A"/);
+    assert.match(card, />7<\/td>[\s\S]*>3<\/td>[\s\S]*>1<\/td>/);
+    assert.match(card, /4 makale 14\+ gündür aynı aşamada/);
+    const can = section.slice(section.indexOf('Can Öztürk</div>'));
+    assert.match(can, /Üzerinde<\/td><td[^>]*><table role="presentation" width="100%"/, 'en büyük değer tam genişlik');
+    // Panelde tema renkleri ve üzerine gelince açıklama
+    const panel = renderPanelHtml(stats, meta);
+    const ps = panel.slice(panel.indexOf('>Kişiler</div>'), panel.indexOf('>Seriler</div>'));
+    assert.match(ps, / title="Üzerinde, 14\+ gündür aynı aşamada: 4" bgcolor="var\(--color-series-2\)" style="[^"]*background:var\(--color-series-2\)/);
+  });
+
   it('eski arşiv kaydında (makale listesi yok) bölüm kısa bir notla kalır', () => {
     const [s] = demoStats();
     const html = renderReport([{ ...s!, articles: undefined }], meta).html;

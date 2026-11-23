@@ -354,15 +354,13 @@ function kpiTile(value: string, label: string, hint: string, color: string, chan
 
 /**
  * Dar ekran kuralları (scope: e-postada boş, panelde ".tr-rapor "): özet kartları ikişer ikişer dizilir,
- * şeffaf kenar kartlar arasında boşluk bırakır; kişi tablosunun yazı ve boşlukları küçülür.
+ * şeffaf kenar kartlar arasında boşluk bırakır.
  */
 const mobileCss = (scope: string): string => `@media (max-width: 540px) {
   ${scope}.card { padding:18px 14px 16px !important; }
   ${scope}.av { display:none !important; }
   ${scope}.hero { padding:22px 20px !important; }
   ${scope}.kpi { display:inline-block !important; width:50% !important; box-sizing:border-box !important; vertical-align:top; border:5px solid transparent !important; background-clip:padding-box !important; }
-  ${scope}.tr-th { padding:8px 3px !important; font-size:8.5px !important; letter-spacing:0 !important; }
-  ${scope}.tr-td { padding:10px 3px !important; font-size:13px !important; }
 }`;
 
 /** "geçen haftaya göre", "geçen aya göre", "önceki 10 güne göre" */
@@ -809,41 +807,66 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   ].filter(Boolean);
 }
 
-/** Kişi başına makale sayıları */
+/**
+ * Kişiler: her kişi bir kartta; üzerindeki makaleler ve dönemde ilerleyen/yayınlanan sayıları yatay çubuklarla.
+ * Bütün çubuklar ortak ölçekte (makale sayısı; kişiler ve satırlar karşılaştırılabilir) ve soldaki eksenden büyür.
+ * "Üzerinde" çubuğunun turuncu ucu, aynı aşamada uzun süredir bekleyenlerdir. Renkler 2. bölümle aynı doğrulanmış
+ * seri renkleri; her satırın adı yazılı, değerler sayıyla da okunur (düz metin sürümünde tablo).
+ */
 function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   const rows = [sectionHead(nums.people, SECTIONS.people.id, SECTIONS.people.title, `Kimin üzerinde kaç makale var, ${when} ne kadarı ilerledi`, brand)];
   if (!s.members.length) return [...rows, emptyLine(s.writersOnly ? 'Seçilen yazarlara atanmış makale yok.' : 'Kimseye atanmış makale yok.')];
-  const cols: { title: string; value: (m: BoardStats['members'][number]) => number; color: string }[] = [
-    { title: 'Üzerinde', value: (m) => m.active, color: C.ink },
-    { title: 'İlerleyen', value: (m) => m.advanced, color: C.ink },
-    { title: 'Yayınlanan', value: (m) => m.completed, color: C.green },
-    { title: 'Bekleyen', value: (m) => m.stale, color: C.amber },
-    ...(s.usesDue ? [{ title: 'Geciken', value: (m: BoardStats['members'][number]) => m.overdue, color: C.red }] : []),
-  ];
-  // Başlık satırı yumuşak zeminli; sıfırlar soluk "–" (dolu hücreler göze çarpsın), sayılar hizalı
-  // Dar ekranda (tr-th / tr-td sınıfları) yazı ve boşluklar küçülür: beş sütun telefona sığar
-  const th = (t: string, align = 'right'): string =>
-    `<th class="tr-th" align="${align}" bgcolor="${C.slateSoft}" style="padding:10px ${align === 'left' ? '12px' : '10px'};background:${C.slateSoft};font:600 11px/1.3 ${FONT};letter-spacing:.04em;text-transform:uppercase;color:${C.muted}">${t}</th>`;
-  const td = (v: number, color: string): string =>
-    `<td class="tr-td" align="right" style="padding:12px 10px;border-top:1px solid ${C.rule};font:${v ? 700 : 400} 15px/1.3 ${FONT};color:${v ? color : C.faint};font-variant-numeric:tabular-nums">${v ? n(v) : '–'}</td>`;
-  // En çok makalesi olanlar; "Atanmamış" satırı her zaman sonda
+  type Member = BoardStats['members'][number];
+  // En çok makalesi olanlar; "Atanmamış" her zaman sonda
   const named = s.members.filter((m) => m.id !== UNASSIGNED);
   const shown = [...named.slice(0, limits.tableRows), ...s.members.filter((m) => m.id === UNASSIGNED)];
-  rows.push(`<tr><td style="padding-top:8px">${table(
-    `<tr>${th(s.writersOnly ? 'Yazar' : 'Kişi', 'left')}${cols.map((c) => th(c.title)).join('')}</tr>` +
-      shown
-        .map(
-          (m) => `<tr>
-            <td class="tr-td" style="padding:10px 12px;border-top:1px solid ${C.rule};font:${m.id === UNASSIGNED ? 400 : 600} 15px/1.3 ${FONT};color:${m.id === UNASSIGNED ? C.muted : C.ink};overflow-wrap:anywhere">${avatar(m.name, m.id === UNASSIGNED)}${esc(m.name)}</td>
-            ${cols.map((c) => td(c.value(m), c.color)).join('')}
-          </tr>`,
-        )
-        .join('') +
-      moreLine(named.length - shown.filter((m) => m.id !== UNASSIGNED).length, s.board.url, brand, 'kişi', cols.length + 1),
-  )}</td></tr>`);
+  const max = Math.max(1, ...shown.flatMap((m) => [m.active, m.advanced, m.completed, s.usesDue ? m.overdue : 0]));
+  const waiting = `${n(s.staleDays)}+ gündür aynı aşamada`;
+  /** Ortak ölçekte yatay çubuk: parçalar soldan sağa, aralarında kart zemininde 2 piksel boşluk, uçta 4 piksel yuvarlak */
+  const hbar = (parts: { value: number; color: string; label: string }[]): string => {
+    const total = parts.reduce((a, p) => a + p.value, 0);
+    if (!total) return '<div style="height:10px"></div>';
+    const used = parts.filter((p) => p.value > 0);
+    const cells = used
+      .map((p, i) => {
+        const end = i === used.length - 1 ? ';border-radius:0 4px 4px 0' : '';
+        return `<td width="${Math.round((p.value / total) * 1000) / 10}%"${hint(`${p.label}: ${n(p.value)}`)} bgcolor="${p.color}" style="height:10px;font-size:0;line-height:0${PANEL ? `;background:${p.color}` : ''}${end}${i ? `;border-left:2px solid ${C.slateSoft}` : ''}">&nbsp;</td>`;
+      })
+      .join('');
+    return `<table role="presentation" width="${Math.max(Math.round((total / max) * 100), 2)}%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;table-layout:fixed"><tr>${cells}</tr></table>`;
+  };
+  const metric = (label: string, bar: string, value: number): string =>
+    `<tr><td width="78" style="padding:4px 8px 4px 0;font-size:12px;white-space:nowrap">${label}</td><td style="padding:4px 0;border-left:1px solid ${C.rule}">${bar}</td><td width="28" align="right" style="padding:4px 0 4px 8px;font-size:13px;font-weight:600;color:${value ? C.ink : C.faint}">${value ? n(value) : '–'}</td></tr>`;
+  const card = (m: Member): string => {
+    const none = m.id === UNASSIGNED;
+    const metrics = [
+      metric(
+        'Üzerinde',
+        hbar([
+          { value: m.active - m.stale, color: C.series1, label: 'Üzerinde, ilerliyor' },
+          { value: m.stale, color: C.series2, label: `Üzerinde, ${waiting}` },
+        ]),
+        m.active,
+      ),
+      metric('İlerleyen', hbar([{ value: m.advanced, color: C.series1, label: 'İlerleyen' }]), m.advanced),
+      metric('Yayınlanan', hbar([{ value: m.completed, color: C.series3, label: 'Yayınlanan' }]), m.completed),
+      s.usesDue ? metric('Geciken', hbar([{ value: m.overdue, color: C.redFill, label: 'Teslimi geçen' }]), m.overdue) : '',
+    ].join('');
+    const stale = m.stale ? `<div style="padding-top:4px">${dot(C.series2)}${n(m.stale)} makale ${waiting}</div>` : '';
+    return `<tr><td style="padding:0 0 8px"><div style="padding:12px 14px;border-radius:12px;background:${C.slateSoft};font:400 12px/1.5 ${FONT};color:${C.muted}"><div style="font-size:15px;font-weight:${none ? 400 : 600};line-height:1.4;color:${none ? C.muted : C.ink};overflow-wrap:anywhere">${avatar(m.name, none)}${esc(m.name)}</div><div style="padding-top:8px">${table(metrics)}</div>${stale}</div></td></tr>`;
+  };
+  const legend = [
+    `${dot(C.series1)}Üzerinde ve ilerleyen`,
+    `${dot(C.series2)}Bekleyen (${waiting})`,
+    `${dot(C.series3)}Yayınlanan`,
+  ]
+    .map((x) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${x}</span>`)
+    .join('');
   rows.push(
+    `<tr><td style="padding:0 0 10px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
+    `<tr><td>${table(shown.map(card).join('') + moreLine(named.length - shown.filter((m) => m.id !== UNASSIGNED).length, s.board.url, brand, 'kişi', 1))}</td></tr>`,
     noteLine(
-      `Üzerinde: kişiye atanmış, henüz yayınlanmamış makale · İlerleyen ve Yayınlanan: ${when} · Bekleyen: ${n(s.staleDays)}+ gündür aynı aşamada. Birden çok kişiye atanmış makale her birinde sayılır.${s.writersOnly ? ' Yalnızca panelde yazar olarak seçilen kişiler gösterilir.' : ''}`,
+      `Üzerinde: kişiye atanmış, henüz yayınlanmamış makale · İlerleyen ve Yayınlanan: ${when} · Bekleyen: ${waiting}. Çubuklar ortak ölçekte. Birden çok kişiye atanmış makale her birinde sayılır.${s.writersOnly ? ' Yalnızca panelde yazar olarak seçilen kişiler gösterilir.' : ''}`,
     ),
   );
   return rows;
