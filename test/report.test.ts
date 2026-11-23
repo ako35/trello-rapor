@@ -202,6 +202,10 @@ describe('HTML rapor', () => {
     const f5 = card('>Fıkıh 5<');
     assert.match(f5, /background:#FEF0C7;color:#8A4B08;font-weight:600">35 gündür Uzman Onayı aşamasında<\/span>/);
     assert.ok(!f5.includes('Şu an') && f5.includes('Yazar: Mehmet Kaya'));
+    // Son hareket: bekleme sayacının başladığı aşama değişikliği; geri dönüşse belirtilir, geçmişten eskiyse yazılmaz
+    assert.match(f5, /<div style="padding-top:2px">Son hareket 3 Eki 2026: İç Onay → Uzman Onayı<\/div>/);
+    assert.match(card('>Fıkıh 18<'), /Son hareket 3 Kas 2026: Uzman Onayı → Revize \(geri döndü\)/);
+    assert.ok(!card('>Fıkıh 21<').includes('Son hareket'), '90+ gün: aşamaya giriş okunan geçmişten eski');
     assert.match(card('>Fıkıh 21<'), />90\+ gündür Makaleye Başlananlar aşamasında</);
     const f10 = card('>Fıkıh 10 / Rüya');
     assert.match(f10, /background:#FEE4E2;color:#B42318;font-weight:600">↩ 1 kez geri gönderildi<\/span>/);
@@ -224,10 +228,10 @@ describe('HTML rapor', () => {
       /2\. MAKALELER NEREDE\?\nDikkat isteyen: 10 \/ 21 yazarlı makale \(14\+ gündür aynı aşamada: 7 · geri gönderilen: 3\)\nNerede takılıyorlar: Makaleye Başlananlar 3, Revize 3, İç Onay 2, Uzman Onayı 2\n/,
     );
     assert.match(r.text, /Fıkıh — 6 makale\n- Fıkıh 21 — 90\+ gündür Makaleye Başlananlar aşamasında · Ayşe Yılmaz · toplam 90\+ gün/);
-    assert.match(r.text, /- Fıkıh 5 — 35 gündür Uzman Onayı aşamasında · Mehmet Kaya · toplam 65 gün: İç Onay 30 gün, Uzman Onayı 35 gün/);
+    assert.match(r.text, /- Fıkıh 5 — 35 gündür Uzman Onayı aşamasında · Mehmet Kaya · son hareket 3 Eki 2026: İç Onay → Uzman Onayı · toplam 65 gün: İç Onay 30 gün, Uzman Onayı 35 gün/);
     assert.match(
       r.text,
-      /- Fıkıh 10 \/ Rüya Çeşitleri — şu an İç Onay · 1 kez geri gönderildi · Ayşe Yılmaz, Can Öztürk · toplam 40 gün: Transkript ve İçerik Ekleme 5 gün, Makaleye Başlananlar 22 gün \(Ayşe Yılmaz 22 gün, Can Öztürk 7 gün\), Revize 10 gün, İç Onay 3 gün/,
+      /- Fıkıh 10 \/ Rüya Çeşitleri — şu an İç Onay · 1 kez geri gönderildi · Ayşe Yılmaz, Can Öztürk · son hareket 4 Kas 2026: Revize → İç Onay · toplam 40 gün: Transkript ve İçerik Ekleme 5 gün, Makaleye Başlananlar 22 gün \(Ayşe Yılmaz 22 gün, Can Öztürk 7 gün\), Revize 10 gün, İç Onay 3 gün/,
     );
     assert.ok(!r.text.includes('- Fıkıh 15 '), 'sorunsuz makale düz metinde de yok');
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');

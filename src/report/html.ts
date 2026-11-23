@@ -215,6 +215,7 @@ function dates(timezone: string) {
   });
   return {
     day: (iso: string | Date): string => day.format(new Date(iso)),
+    dayYear: (iso: string | Date): string => dayYear.format(new Date(iso)),
     range: (start: string, end: string): string => `${day.format(new Date(start))} – ${dayYear.format(new Date(end))}`,
     stamp: (d: Date): string => stamp.format(d),
   };
@@ -593,6 +594,19 @@ export function listedArticles(s: BoardStats): CardRef[] {
   return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0);
 }
 
+/**
+ * Son aşama değişikliği: "Son hareket 8 Eyl 2026: Transkript → Makaleye Başlananlar"; geri dönüşse "(geri döndü)",
+ * bu aşamada oluşturulduysa "bu aşamada açıldı". Bekleme sayacı bu andan başlar. Bilinmiyorsa (geçmişten eski) boş.
+ */
+function lastMoveText(s: BoardStats, c: CardRef, d: { dayYear: (iso: string) => string }): string {
+  if (!c.stageSince) return '';
+  const when = `Son hareket ${d.dayYear(c.stageSince)}`;
+  if (!c.stageFrom) return `${when}: bu aşamada açıldı`;
+  const pos = (name: string): number => s.stages.findIndex((x) => x.name === name);
+  const back = pos(c.stageFrom) > pos(c.listName) && pos(c.listName) >= 0;
+  return `${when}: ${shortStage(c.stageFrom)} → ${shortStage(c.listName)}${back ? ' (geri döndü)' : ''}`;
+}
+
 /** Makale bekleme sınırı (STALE_DAYS, varsayılan 14 gün) kadar ya da daha uzun süredir aynı aşamada mı */
 const isWaiting = (s: BoardStats, c: CardRef): boolean => (c.daysInStage ?? 0) >= s.staleDays;
 
@@ -734,7 +748,7 @@ function timeline(parts: { name: string; days: number; atLeast: boolean; phase: 
  * Makale kartı: ad ve hatta geçen toplam süre; neden dikkat istediği (uzun süredir aynı aşamada, geri gönderildi);
  * yazarı; zaman çubuğu ve altında aşama aşama süreler (çubuğun anahtarı ve tablo görünümü: süreler yazıyla da okunur).
  */
-function articleCard(c: CardRef, phaseOf: (name: string) => StagePhase, staleDays: number): string {
+function articleCard(c: CardRef, phaseOf: (name: string) => StagePhase, staleDays: number, lastMove: string): string {
   const url = safeUrl(c.url);
   const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
   const parts = stageParts(c, phaseOf);
@@ -754,7 +768,7 @@ function articleCard(c: CardRef, phaseOf: (name: string) => StagePhase, staleDay
   const line = timeline(parts, C.slateSoft);
   return `<tr><td style="padding:0 0 8px"><div style="padding:12px 14px;border-radius:12px;background:${C.slateSoft};font:400 12px/1.5 ${FONT};color:${C.muted}">${table(
     `<tr><td style="font-size:15px;font-weight:600;line-height:1.4;color:${C.ink};padding-right:10px;overflow-wrap:anywhere">${name}</td><td align="right" valign="top" style="white-space:nowrap;font-size:11px;line-height:1.3"><b style="font-size:15px;color:${C.ink}">${totalText(parts)}</b><br>toplam</td></tr>`,
-  )}<div style="padding-top:8px;font-size:13px">${flags}</div><div style="padding-top:2px;font-size:13px">${meta}</div>${line ? `<div style="padding-top:10px">${line}</div><div style="padding-top:8px">${legend}</div>` : ''}</div></td></tr>`;
+  )}<div style="padding-top:8px;font-size:13px">${flags}</div><div style="padding-top:2px;font-size:13px">${meta}</div>${lastMove ? `<div style="padding-top:2px">${esc(lastMove)}</div>` : ''}${line ? `<div style="padding-top:10px">${line}</div><div style="padding-top:8px">${legend}</div>` : ''}</div></td></tr>`;
 }
 
 /**
@@ -762,7 +776,7 @@ function articleCard(c: CardRef, phaseOf: (name: string) => StagePhase, staleDay
  * projelere göre makale kartları (her zaman açık, en uzun bekleyen önce). E-posta boyut sınırı aşılırsa proje
  * başına en uzun bekleyenler kalır, kalanı için pano bağlantısı verilir.
  */
-function projectArticles({ s, brand, limits }: Ctx): string[] {
+function projectArticles({ s, brand, d, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
   const all = listedArticles(s);
   if (!all.length) return [emptyLine('Yazar atanmış, yayına girmemiş makale yok.')];
@@ -800,7 +814,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
     const head = table(
       `<tr><td style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${swatch(g.none ? C.faint : labelHex(g.color))}${esc(g.name)}</td><td align="right" style="font:400 13px/1.4 ${FONT};color:${C.muted};white-space:nowrap">${sub}</td></tr>`,
     );
-    return `<tr><td style="padding:14px 0 8px">${head}</td></tr><tr><td>${table(shown.map((c) => articleCard(c, phaseOf, s.staleDays)).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
+    return `<tr><td style="padding:14px 0 8px">${head}</td></tr><tr><td>${table(shown.map((c) => articleCard(c, phaseOf, s.staleDays, lastMoveText(s, c, d))).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
   });
   return [
     noteLine(
@@ -1009,7 +1023,8 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
           ]
             .filter(Boolean)
             .join(' · ');
-          lines.push(`- ${c.name} — ${why} · ${(c.writers ?? []).join(', ')} · toplam ${totalText(parts)}${steps ? `: ${steps}` : ''}${c.url ? ` ${c.url}` : ''}`);
+          const moved = lastMoveText(s, c, dates(meta.timezone));
+          lines.push(`- ${c.name} — ${why} · ${(c.writers ?? []).join(', ')}${moved ? ` · ${moved.replace(/^Son hareket/, 'son hareket')}` : ''} · toplam ${totalText(parts)}${steps ? `: ${steps}` : ''}${c.url ? ` ${c.url}` : ''}`);
         }
       }
     }

@@ -512,6 +512,24 @@ describe('makale listesi (projeler)', () => {
     assert.equal(s.articles![1]!.listName, 'Makale İç Onay');
   });
 
+  it('bekleme sayacı son aşama değişikliğinden başlar: revizeden yazıma geri dönüşte baştan sayar', () => {
+    const s = analyze(snap, OPTS_A);
+    const seri10 = s.articles!.find((c) => c.name === 'Seri 10')!;
+    // Son hareket 4 gün önce SEO → İç Onay (geri dönüş): sayaç oradan başlar, ilk İç Onay girişinden (14 gün önce) değil
+    assert.equal(seri10.daysInStage, 4);
+    assert.deepEqual([seri10.stageSince, seri10.stageFrom], [at(4), 'SEO']);
+    // 10 gün önce revizeden yazıma döndüğü anda kesilmiş geçmiş: yazıma ilk girişi 38 gün önce, sayaç 10 gün
+    const cut = { ...snap, cards: snap.cards.map((c) => (c.id === seri10.id ? { ...c, idList: L.yazim.id } : c)), actions: snap.actions.filter((a) => a.data.card?.id !== seri10.id || Date.parse(a.date) <= Date.parse(at(10))) };
+    const back = analyze(cut, OPTS_A).articles!.find((c) => c.name === 'Seri 10')!;
+    assert.equal(back.listName, 'Makaleye Başlananlar');
+    assert.equal(back.daysInStage, 10, 'revizeden geri döndüğü günden beri');
+    assert.equal(back.stageFrom, 'Makale Revize');
+    // Bu aşamada oluşturulup hiç taşınmamış makale: oluşturulduğu günden beri, nereden geldiği yok
+    const seri2 = s.articles!.find((c) => c.name === 'Seri 2')!;
+    assert.equal(seri2.daysInStage, 30);
+    assert.equal(seri2.stageFrom, undefined);
+  });
+
   it('makalenin aşama aşama süresini (aşamanın hattaki yeriyle) ve yazar başına yazım süresini verir', () => {
     const seri10 = analyze(snap, OPTS_A).articles![1]!;
     // 40→38 transkript · 38→16 ve 10→8 yazım · 16→14, 12→10, 8→6 revize · 14→12, 6→5, 4→0 onay · 5→4 SEO

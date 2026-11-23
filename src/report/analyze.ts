@@ -105,6 +105,10 @@ export interface CardRef {
   daysInStage?: number;
   /** true: aşamaya giriş, okunan hareket geçmişinden eski; gerçek süre daysInStage'den uzun */
   daysInStageAtLeast?: boolean;
+  /** Makale listesi: şu anki aşamaya son giriş anı (bekleme sayacının başladığı an; her aşama değişikliğinde yenilenir) */
+  stageSince?: string;
+  /** Makale listesi: bu aşamaya hangi aşamadan gelindiği; yoksa kart bu aşamada oluşturuldu */
+  stageFrom?: string;
   /** Geri gönderilen: hangi aşamadan geri gönderildiği */
   returnedFrom?: string;
   /** Geri gönderilen: hangi aşamaya gönderildiği (kart sonradan ilerlemiş olabilir; şu anki aşaması listName) */
@@ -439,24 +443,33 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const actions = [...snap.actions].sort((x, y) => time(x.date) - time(y.date));
 
   // --- Aşamada bekleme: kartın bulunduğu listeye son girişi ---
-  const entry = new Map<string, { t: number; listId: string }>();
+  // Bekleme sayacı her aşama değişikliğinde (geri gönderilip dönüşler dahil) baştan başlar
+  const entry = new Map<string, { t: number; listId: string; from?: string }>();
   for (const a of actions) {
     const id = a.data.card?.id;
     if (!id) continue;
-    if (a.type === 'updateCard' && a.data.listAfter) entry.set(id, { t: time(a.date), listId: a.data.listAfter.id });
-    else if (CREATE_ACTIONS.has(a.type) && a.data.list) entry.set(id, { t: time(a.date), listId: a.data.list.id });
+    if (a.type === 'updateCard' && a.data.listAfter) {
+      const before = a.data.listBefore;
+      entry.set(id, { t: time(a.date), listId: a.data.listAfter.id, from: before ? (listById.get(before.id)?.name ?? before.name) : undefined });
+    } else if (CREATE_ACTIONS.has(a.type) && a.data.list) entry.set(id, { t: time(a.date), listId: a.data.list.id });
   }
   const stageAge = new Map<string, { days: number; atLeast: boolean }>();
+  /** Şu anki aşamaya son giriş (bilinmiyorsa, yani geçmişten eskiyse, yok) */
+  const stageEntry = new Map<string, { stageSince: string; stageFrom?: string }>();
   for (const c of active) {
     const e = entry.get(c.id);
     let since: number;
     let atLeast = false;
-    if (e && e.listId === c.idList && Number.isFinite(e.t)) since = e.t;
-    else {
+    if (e && e.listId === c.idList && Number.isFinite(e.t)) {
+      since = e.t;
+      stageEntry.set(c.id, { stageSince: new Date(e.t).toISOString(), ...(e.from ? { stageFrom: e.from } : {}) });
+    } else {
       // Geçmişte bu listeye giriş yok: geçmiş içinde oluşturulduysa o günden beri burada, değilse daha eskiden beri
       const created = createdAtFromId(c.id);
-      if (Number.isFinite(created) && created >= historyStart) since = created;
-      else {
+      if (Number.isFinite(created) && created >= historyStart) {
+        since = created;
+        stageEntry.set(c.id, { stageSince: new Date(created).toISOString() });
+      } else {
         since = historyStart;
         atLeast = true;
       }
@@ -895,6 +908,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
           sentBack: walkExtra.get(c.id)?.sentBack ?? 0,
           daysInStage: ageOf(c).days,
           daysInStageAtLeast: ageOf(c).atLeast,
+          ...stageEntry.get(c.id),
         });
       }),
     stale: staleCards.map((c) => ref(c, { daysInStage: ageOf(c).days, daysInStageAtLeast: ageOf(c).atLeast })),
