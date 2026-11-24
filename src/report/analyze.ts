@@ -148,7 +148,7 @@ export interface StageStat {
   medianDays: number | null;
   /** true: ortanca kartın süresi okunan geçmişten uzun ("90+ gün") */
   medianAtLeast: boolean;
-  /** Bekleme sınırını (staleDays) aşmış kart */
+  /** Uzun süredir bekleyen kart: izlenen aşamaysa sınırını doldurmuş (izlenen aşama yoksa staleDays), değilse 0 */
   stale: number;
 }
 
@@ -727,8 +727,25 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     .map((c) => ({ c, t: timesOf(c.id, c) }))
     .filter(({ t }) => t.writerDays > 0 || t.atLeast === 'writer')
     .sort((a, b) => b.t.writerDays - a.t.writerDays || b.t.reviseDays - a.t.reviseDays || a.c.name.localeCompare(b.c.name, 'tr'));
+  // --- Uzun süredir bekleyen: izlenen aşamada (WATCH_STAGES) o aşamanın sınırı kadar ya da daha uzun süredir hareketsiz ---
+  // (kullanıcı kararı: Özet, Kişiler ve "Makaleler nerede?" aynı kuralla). İzlenen aşama panoda yoksa her aşamada bekleme sınırı (staleDays).
+  /** İzlenen aşamalar (panodaki adlarıyla, hat sırasıyla) ve gün sınırları */
+  const watchLists = (o.watchStages ?? []).length
+    ? stageLists
+        .filter((l) => !doneListIds.has(l.id))
+        .flatMap((l) => {
+          const w = o.watchStages!.find((x) => makeNameMatcher([x.name])(l.name));
+          return w ? [{ id: l.id, name: l.name, days: w.days }] : [];
+        })
+    : [];
+  const watchStages = watchLists.map(({ name, days }) => ({ name, days }));
+  const watchDays = new Map(watchLists.map((w) => [w.id, w.days]));
+  const isStale = (c: TrelloCard): boolean => {
+    const limit = watchDays.size ? watchDays.get(c.idList) : o.staleDays;
+    return limit !== undefined && ageOf(c).days >= limit;
+  };
   const staleCards = active
-    .filter((c) => ageOf(c).days >= o.staleDays)
+    .filter(isStale)
     // Yayına en yakın aşamadakiler önce (en değerli tıkanıklık), aynı aşamada en uzun bekleyen önce
     .sort((a, b) => (order.get(b.idList) ?? 0) - (order.get(a.idList) ?? 0) || ageOf(b).days - ageOf(a).days || a.name.localeCompare(b.name, 'tr'));
 
@@ -842,19 +859,10 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       left: left.get(l.id)?.size ?? 0,
       medianDays: mid ? mid.days : null,
       medianAtLeast: mid?.atLeast ?? false,
-      stale: isDone ? 0 : here.filter((c) => ageOf(c).days >= o.staleDays).length,
+      stale: isDone ? 0 : here.filter(isStale).length,
     };
   });
   const stageName = new Map(stages.map((s) => [s.id, s.name]));
-  /** "Makaleler nerede?" bölümünde izlenen aşamalar (panodaki adlarıyla, hat sırasıyla) ve gün sınırları */
-  const watchStages = (o.watchStages ?? []).length
-    ? stageLists
-        .filter((l) => !doneListIds.has(l.id))
-        .flatMap((l) => {
-          const w = o.watchStages!.find((x) => makeNameMatcher([x.name])(l.name));
-          return w ? [{ name: l.name, days: w.days }] : [];
-        })
-    : [];
 
   // --- Seriler (etiketler) ---
   type SeriesAcc = SeriesStat & { byStage: Map<string, number> };

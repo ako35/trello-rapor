@@ -450,7 +450,6 @@ const progressText = (t: Totals): string => `Yayında: ${B(n(t.done))} / ${n(t.a
 
 /** Bölüm 1: dört özet kutusu, yayındaki pay ve öne çıkanlar */
 function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, days: number, when: string, brand: string): string {
-  const staleDays = stats[0]?.staleDays ?? 14;
   const ch = (cur: number, before: number | undefined, good: 'up' | 'down' | 'none'): string =>
     prev && before !== undefined ? changeBadge(cur, before, good) : '';
   const advanced = t.advanced ?? 0;
@@ -459,7 +458,7 @@ function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, day
     kpiTile(n(t.completed), 'Yayına alındı', 'Canlı yayına giren makale', t.completed ? C.green : C.ink, ch(t.completed, prev?.completed, 'up'), C.green),
     kpiTile(n(advanced), 'İlerledi', 'Sonraki aşamaya geçen makale', C.ink, ch(advanced, prev?.advanced, 'up'), C.accent),
     kpiTile(n(returned), 'Geri gönderildi', 'Önceki aşamaya dönen makale', C.ink, ch(returned, prev?.returned, 'none'), C.red),
-    kpiTile(n(t.stale), 'Uzun süredir bekliyor', `${n(staleDays)}+ gündür aynı aşamada`, t.stale ? C.amber : C.ink, ch(t.stale, prev?.stale, 'down'), C.amber),
+    kpiTile(n(t.stale), 'Uzun süredir bekliyor', cap(staleText(stats[0])), t.stale ? C.amber : C.ink, ch(t.stale, prev?.stale, 'down'), C.amber),
   ].join('');
   const multi = stats.length > 1;
   const points = stats.flatMap((s) => highlights(s, when).map((h) => (multi ? `${B(s.board.name)}: ${h}` : h)));
@@ -629,6 +628,13 @@ export function watchLimits(s: BoardStats): { name: string; days: number }[] {
   const writer = s.writerListNames?.length ? s.writerListNames : s.stages.filter((x) => !x.done && !(s.reviseListNames ?? []).includes(x.name)).map((x) => x.name);
   return writer.map((name) => ({ name, days: s.staleDays }));
 }
+
+/**
+ * "Uzun süredir bekleyen"in tanımı (Özet ve Kişiler): izlenen aşamada sınırı aşmış; eski kayıtta (izlenen aşama yok)
+ * her aşamada bekleme sınırı kadar ya da daha uzun süredir aynı aşamada.
+ */
+const staleText = (s: BoardStats | undefined): string =>
+  s?.watchStages ? 'izlenen aşamada sınırı aşmış' : `${n(s?.staleDays ?? 14)}+ gündür aynı aşamada`;
 
 /** Makale izlenen bir aşamada, o aşamanın sınırı kadar ya da daha uzun süredir hareketsiz mi (yazar sonradan atandıysa atanalı) */
 const isWaiting = (s: BoardStats, c: CardRef): boolean => {
@@ -860,7 +866,7 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
 /**
  * Kişiler: her kişi bir kartta; üzerindeki makaleler ve dönemde ilerleyen/yayınlanan sayıları yatay çubuklarla.
  * Bütün çubuklar ortak ölçekte (makale sayısı; kişiler ve satırlar karşılaştırılabilir) ve soldaki eksenden büyür.
- * "Üzerinde" çubuğunun turuncu ucu, aynı aşamada uzun süredir bekleyenlerdir. Renkler 2. bölümle aynı doğrulanmış
+ * "Üzerinde" çubuğunun turuncu ucu, izlenen aşamada sınırı aşmış (uzun süredir bekleyen) makalelerdir. Renkler 2. bölümle aynı doğrulanmış
  * seri renkleri; her satırın adı yazılı, değerler sayıyla da okunur (düz metin sürümünde tablo).
  */
 function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
@@ -871,7 +877,7 @@ function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
   const named = s.members.filter((m) => m.id !== UNASSIGNED);
   const shown = [...named.slice(0, limits.tableRows), ...s.members.filter((m) => m.id === UNASSIGNED)];
   const max = Math.max(1, ...shown.flatMap((m) => [m.active, m.advanced, m.completed, s.usesDue ? m.overdue : 0]));
-  const waiting = `${n(s.staleDays)}+ gündür aynı aşamada`;
+  const waiting = staleText(s);
   /** Ortak ölçekte yatay çubuk: parçalar soldan sağa, aralarında kart zemininde 2 piksel boşluk, uçta 4 piksel yuvarlak */
   const hbar = (parts: { value: number; color: string; label: string }[]): string => {
     const total = parts.reduce((a, p) => a + p.value, 0);
@@ -1002,14 +1008,13 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
   const was = (v: number | undefined): string => (p && v !== undefined ? ` (önceki dönem: ${v})` : '');
   const nums = sectionNums(stats.some(hasWriters));
   const head = (k: SectionKey, extra = ''): string => `${nums[k]}. ${SECTIONS[k].title.toLocaleUpperCase('tr-TR')}${extra}`;
-  const staleDays = stats[0]?.staleDays ?? 14;
   const lines: string[] = [meta.title, `${range} · ${stats.map((s) => s.board.name).join(', ')}`, ''];
   lines.push(
     head('summary'),
     `Yayına alındı: ${t.completed}${was(p?.completed)}`,
     `İlerledi (sonraki aşamaya geçti): ${t.advanced ?? 0}${was(p?.advanced)}`,
     `Geri gönderildi (önceki aşamaya döndü): ${t.returned ?? 0}${was(p?.returned)}`,
-    `Uzun süredir bekliyor (${staleDays}+ gün aynı aşamada): ${t.stale}${was(p?.stale)}`,
+    `Uzun süredir bekliyor (${stats[0]?.watchStages ? `izlenen aşamada sınırı aşmış: ${watchRules(stats[0])}` : staleText(stats[0])}): ${t.stale}${was(p?.stale)}`,
     asText(progressText(t)),
   );
   const points = stats.flatMap((s) => highlights(s, when).map((h) => (stats.length > 1 ? `${s.board.name}: ${h}` : h)));

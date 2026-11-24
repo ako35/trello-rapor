@@ -71,7 +71,9 @@ describe('HTML rapor', () => {
       assert.ok(!html.includes(gone) && !r.text.includes(gone), gone);
     }
     assert.ok(!r.text.includes('DİKKAT GEREKENLER'));
-    assert.match(html, /Uzun süredir bekliyor[\s\S]{0,400}>12<\/div>/, 'Özet kutusunda bekleyen sayısı kalır');
+    // Uzun süredir bekleyen: "Makaleler nerede?" ile aynı kural, izlenen aşamada sınırı aşmış (Makaleye Başlananlar'da 14+ gün: 4 makale)
+    assert.match(html, /Uzun süredir bekliyor[\s\S]{0,400}>4<\/div><div[^>]*>İzlenen aşamada sınırı aşmış<\/div>/, 'Özet kutusunda bekleyen sayısı kalır');
+    assert.match(r.text, /Uzun süredir bekliyor \(izlenen aşamada sınırı aşmış: Makaleye Başlananlar 14 gün · İç Onay 30 gün · Yayına Hazır 30 gün · Yayın Öncesi SEO Ayarları 30 gün\): 4\n/);
     assert.match(html, /Geri gönderildi[\s\S]{0,400}>3<\/div>/, 'Özet kutusunda geri gönderilen sayısı kalır');
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'içindekiler satırı yok');
     let last = html.indexOf('class="hero"');
@@ -111,10 +113,10 @@ describe('HTML rapor', () => {
 
   it('önceki dönem varsa değişim oklarını iyi/kötü rengine göre çizer', () => {
     const stats = demoStats();
-    const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 14, advanced: 13, returned: 5 };
+    const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 6, advanced: 13, returned: 5 };
     const r = renderReport(stats, { ...meta, previous: prev, periodDays: 7 });
     assert.match(r.html, /color:#067647[^>]*>▲ 2</); // yayına alınan 2 -> 4: yeşil artış
-    assert.match(r.html, /color:#067647[^>]*>▼ 2</); // bekleyen 14 -> 12: yeşil düşüş
+    assert.match(r.html, /color:#067647[^>]*>▼ 2</); // bekleyen 6 -> 4: yeşil düşüş
     assert.match(r.html, /color:#5B6576[^>]*>▼ 2</); // revizyona dönen 5 -> 3: nötr
     assert.match(r.html, /= değişmedi/); // aşama ilerleyen 13 -> 13
     assert.match(r.html, /Oklar geçen haftaya göre değişimi gösterir/);
@@ -339,24 +341,24 @@ describe('HTML rapor', () => {
     const html = renderReport(stats, meta).html;
     const section = html.slice(html.indexOf('>Kişiler</div>'), html.indexOf('>Seriler</div>'));
     assert.ok(!section.includes('<th') && !section.includes('tr-td'), 'tablo yerine grafik');
-    for (const label of ['Üzerinde ve ilerleyen', 'Bekleyen (14+ gündür aynı aşamada)', 'Yayınlanan']) assert.ok(section.includes(`</span> ${label}</span>`), label);
+    for (const label of ['Üzerinde ve ilerleyen', 'Bekleyen (izlenen aşamada sınırı aşmış)', 'Yayınlanan']) assert.ok(section.includes(`</span> ${label}</span>`), label);
     // En çok makalesi olan önce, "Atanmamış" sonda
     const order = ['Can Öztürk', 'Mehmet Kaya', 'Ayşe Yılmaz', 'Zeynep Demir', 'Atanmamış'].map((x) => section.indexOf(`${x}</div>`));
     assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), 'sıra');
-    // Ayşe: 7 üzerinde (3 ilerliyor + 4 bekleyen), 3 ilerleyen, 1 yayınlanan; ölçek en büyük değer (Can, 11)
+    // Ayşe: 7 üzerinde (5 ilerliyor + 2 bekleyen: Makaleye Başlananlar'da 90+ ve 30 gün), 3 ilerleyen, 1 yayınlanan; ölçek en büyük değer (Can, 11)
     const at = section.indexOf('Ayşe Yılmaz</div>');
     const card = section.slice(at, section.indexOf('</div></td></tr>', at));
-    assert.match(card, /Üzerinde<\/td><td[^>]*><table role="presentation" width="64%"[^>]*><tr><td width="42.9%" bgcolor="#2A78D6"[^>]*>&nbsp;<\/td><td width="57.1%" bgcolor="#EB6834" style="[^"]*border-radius:0 4px 4px 0;border-left:2px solid #F4F5F8">/);
+    assert.match(card, /Üzerinde<\/td><td[^>]*><table role="presentation" width="64%"[^>]*><tr><td width="71.4%" bgcolor="#2A78D6"[^>]*>&nbsp;<\/td><td width="28.6%" bgcolor="#EB6834" style="[^"]*border-radius:0 4px 4px 0;border-left:2px solid #F4F5F8">/);
     assert.match(card, /İlerleyen<\/td><td[^>]*><table role="presentation" width="27%"[^>]*><tr><td width="100%" bgcolor="#2A78D6"/);
     assert.match(card, /Yayınlanan<\/td><td[^>]*><table role="presentation" width="9%"[^>]*><tr><td width="100%" bgcolor="#1BAF7A"/);
     assert.match(card, />7<\/td>[\s\S]*>3<\/td>[\s\S]*>1<\/td>/);
-    assert.match(card, /4 makale 14\+ gündür aynı aşamada/);
+    assert.match(card, /2 makale izlenen aşamada sınırı aşmış/);
     const can = section.slice(section.indexOf('Can Öztürk</div>'));
     assert.match(can, /Üzerinde<\/td><td[^>]*><table role="presentation" width="100%"/, 'en büyük değer tam genişlik');
     // Panelde tema renkleri ve üzerine gelince açıklama
     const panel = renderPanelHtml(stats, meta);
     const ps = panel.slice(panel.indexOf('>Kişiler</div>'), panel.indexOf('>Seriler</div>'));
-    assert.match(ps, / title="Üzerinde, 14\+ gündür aynı aşamada: 4" bgcolor="var\(--color-series-2\)" style="[^"]*background:var\(--color-series-2\)/);
+    assert.match(ps, / title="Üzerinde, izlenen aşamada sınırı aşmış: 2" bgcolor="var\(--color-series-2\)" style="[^"]*background:var\(--color-series-2\)/);
   });
 
   it('Seriler: yayındaki oran çubukları, en düşük oran önce (eşitse büyük seri önce); Serisiz sonda', () => {
