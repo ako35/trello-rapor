@@ -1,4 +1,4 @@
-import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type CardTimes, type SeriesStat, type StagePhase, type StageStat, type Totals } from './analyze.ts';
+import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type SeriesStat, type StagePhase, type Totals } from './analyze.ts';
 
 /**
  * E-posta şablonu. E-posta istemcileri (Gmail, Outlook, iOS Mail) dış CSS, web fontu ve SVG'yi
@@ -411,44 +411,9 @@ function sectionNums(withWriters: boolean): SectionNums {
 
 const hasWriters = (s: BoardStats): boolean => !!s.writers && (s.writers.writers.length > 0 || s.writers.unknownTargets.length > 0);
 
-/** Ortanca bekleme karşılaştırması: "90+" değerler daha uzun sayılır */
-const waitKey = (s: StageStat): number => (s.medianDays ?? -1) + (s.medianAtLeast ? 0.5 : 0);
-
-/** Yayına alınanların ortalama süreleri; süre bilgisi yoksa (ya da eski biçimdeyse) null */
-function averageOf(cards: CardRef[]): { writer: string; revise: string; other: string; revised: number; total: number } | null {
-  const timed = cards.map((c) => c.times).filter((t): t is CardTimes => !!t && typeof t.writerDays === 'number');
-  if (!timed.length) return null;
-  const avg = (f: (t: CardTimes) => number): number => timed.reduce((a, t) => a + f(t), 0) / timed.length;
-  return {
-    writer: durationText(avg((t) => t.writerDays), timed.some((t) => t.atLeast === 'writer')),
-    revise: durationText(avg((t) => t.reviseDays), timed.some((t) => t.atLeast === 'revise')),
-    other: durationText(avg((t) => t.otherDays), timed.some((t) => t.atLeast === 'other')),
-    revised: timed.filter((t) => t.reviseCount > 0).length,
-    total: timed.length,
-  };
-}
-
-/** Özetteki "Öne çıkanlar" cümleleri (« » vurgulu) */
-function highlights(s: BoardStats, when: string): string[] {
-  const out: string[] = [];
-  const working = s.stages.filter((x) => !x.done);
-  const busiest = [...working].sort((a, b) => b.count - a.count)[0];
-  if (busiest && busiest.count > 0) out.push(`En çok makale ${B(busiest.name)} aşamasında: ${n(busiest.count)} makale.`);
-  const slowest = working.filter((x) => x.count >= 2 && x.medianDays).sort((a, b) => waitKey(b) - waitKey(a))[0];
-  if (slowest && slowest.medianDays) {
-    out.push(`En uzun bekleme ${B(slowest.name)} aşamasında: makaleler genelde ${B(daysText(slowest.medianDays, slowest.medianAtLeast) + 'dür')} orada.`);
-  }
-  const avg = averageOf(s.completed);
-  if (avg) out.push(`${cap(when)} yayına alınan makaleler yazarda ortalama ${B(avg.writer)}, revizede ${B(avg.revise)}, diğer aşamalarda ${B(avg.other)} kaldı.`);
-  if (s.totals.created) out.push(`${cap(when)} ${B(`${n(s.totals.created)} yeni makale`)} eklendi.`);
-  if (s.totals.unassigned) out.push(`${B(`${n(s.totals.unassigned)} makale`)} henüz kimseye atanmamış.`);
-  if (s.usesDue && s.totals.overdue) out.push(`${B(`${n(s.totals.overdue)} makalenin`)} teslim tarihi geçti.`);
-  return out;
-}
-
 const progressText = (t: Totals): string => `Yayında: ${B(n(t.done))} / ${n(t.active + t.done)} makale (%${t.progressPct})`;
 
-/** Bölüm 1: dört özet kutusu, yayındaki pay ve öne çıkanlar */
+/** Bölüm 1: dört özet kutusu ve yayındaki pay ("Öne çıkanlar" kutusu kullanıcı isteğiyle kaldırıldı) */
 function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, days: number, when: string, brand: string): string {
   const ch = (cur: number, before: number | undefined, good: 'up' | 'down' | 'none'): string =>
     prev && before !== undefined ? changeBadge(cur, before, good) : '';
@@ -460,8 +425,6 @@ function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, day
     kpiTile(n(returned), 'Geri gönderildi', 'Önceki aşamaya dönen makale', C.ink, ch(returned, prev?.returned, 'none'), C.red),
     kpiTile(n(t.stale), 'Uzun süredir bekliyor', cap(staleText(stats[0])), t.stale ? C.amber : C.ink, ch(t.stale, prev?.stale, 'down'), C.amber),
   ].join('');
-  const multi = stats.length > 1;
-  const points = stats.flatMap((s) => highlights(s, when).map((h) => (multi ? `${B(s.board.name)}: ${h}` : h)));
   const total = t.active + t.done;
   const rows = [
     sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, `${cap(when)} neler oldu, makaleler genel olarak ne durumda?`, brand),
@@ -476,15 +439,6 @@ function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, day
       <div style="padding-top:10px">${bar(t.done, total, C.greenFill, 12)}</div>
     </td></tr>`,
   ];
-  if (points.length) {
-    // Öne çıkanlar: vurgu renginin yumuşak tonunda kutu
-    rows.push(`<tr><td style="padding-top:22px">
-      <div style="padding:16px 18px 12px;border-radius:14px;background:${C.accentSoft}">
-        <div style="font:700 14px/1.4 ${FONT};color:${C.accent};padding-bottom:6px;letter-spacing:.01em">✦ Öne çıkanlar</div>
-        ${points.map((p) => `<div style="font:400 14px/1.55 ${FONT};color:${C.ink};padding:4px 0 4px 16px;text-indent:-16px">•&nbsp;&nbsp;${asHtml(p)}</div>`).join('')}
-      </div>
-    </td></tr>`);
-  }
   return rows.join('');
 }
 
@@ -1017,8 +971,6 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     `Uzun süredir bekliyor (${stats[0]?.watchStages ? `izlenen aşamada sınırı aşmış: ${watchRules(stats[0])}` : staleText(stats[0])}): ${t.stale}${was(p?.stale)}`,
     asText(progressText(t)),
   );
-  const points = stats.flatMap((s) => highlights(s, when).map((h) => (stats.length > 1 ? `${s.board.name}: ${h}` : h)));
-  if (points.length) lines.push('Öne çıkanlar:', ...points.map((h) => `- ${asText(h)}`));
   for (const s of stats) {
     if (stats.length > 1) lines.push('', `== ${s.board.name} (${s.board.url}) ==`);
     if (s.writers && nums.writers) {
@@ -1125,7 +1077,7 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
 export function renderReport(stats: BoardStats[], meta: RenderMeta, level = 0): RenderedReport {
   const brand = meta.brandColor;
   const onBrand = textOn(brand);
-  // Vurgu tonları kurumsal renkten: numaralar, bağlantılar ve "Öne çıkanlar" kutusu
+  // Vurgu tonları kurumsal renkten: bölüm numaraları, bağlantılar ve kişi baş harfleri
   const previous = { C, FONT, PANEL };
   C = { ...EMAIL_COLORS, accent: brand, accentSoft: tint(brand, 0.9), onAccent: onBrand };
   FONT = EMAIL_FONT;

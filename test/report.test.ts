@@ -84,11 +84,12 @@ describe('HTML rapor', () => {
       assert.ok(html.slice(at, at + 400).includes(`>${title}</div>`), `${i + 1}. bölüm: ${title}`);
       last = at;
     });
-    assert.ok(html.includes('Öne çıkanlar'));
-    // "Makaleler nerede?" bölümünde aşama çubukları yok (kullanıcı isteği); aşama bilgisi Özet'teki öne çıkanlarda
+    // Kullanıcı isteğiyle kaldırıldı: Özet'teki "Öne çıkanlar" kutusu (en kalabalık ve en uzun bekleyen aşama, ortalama süreler, yeni ve atanmamış makaleler)
+    for (const gone of ['Öne çıkanlar', 'En çok makale', 'En uzun bekleme', 'henüz kimseye atanmamış', 'yeni makale</strong> eklendi']) {
+      assert.ok(!html.includes(gone) && !r.text.includes(gone), gone);
+    }
+    // "Makaleler nerede?" bölümünde aşama çubukları yok (kullanıcı isteği)
     assert.ok(!html.includes('✓ Makale Canlı Yayında') && !html.includes('gündür burada'), 'aşama çubukları kaldırıldı');
-    assert.match(html, /En çok makale <strong[^>]*>Makaleye Başlananlar<\/strong> aşamasında: 8 makale\./);
-    assert.match(html, /En uzun bekleme <strong[^>]*>Uzman Onayı<\/strong> aşamasında: makaleler genelde <strong[^>]*>35 gündür<\/strong> orada\./);
     // "Bu rapor nasıl hazırlandı?" bölümü yok; e-postanın altında yalnızca oluşturulma satırı
     assert.ok(!html.includes('Bu rapor nasıl hazırlandı') && !html.includes('Rapora alınmayanlar'));
     assert.match(html, /tarihinde Trello verilerinden otomatik oluşturuldu\.\s*</);
@@ -159,9 +160,9 @@ describe('HTML rapor', () => {
     assert.equal(durationText(33.6), '34 gün');
   });
 
-  it('"Makale süreleri" bölümü yok; yayına alınanların ortalama süresi Özet\'te kalır', () => {
+  it('"Makale süreleri" bölümü yok; yayına alınanların ortalama süresi de gösterilmez', () => {
     const r = renderReport(demoStats(), meta);
-    assert.match(r.html, /yayına alınan makaleler yazarda ortalama <strong[^>]*>7 gün<\/strong>, revizede <strong[^>]*>2 gün<\/strong>/);
+    assert.ok(!r.html.includes('yazarda ortalama') && !r.text.includes('yazarda ortalama'), 'Öne çıkanlar kutusuyla kaldırıldı');
     // Kullanıcı isteğiyle kaldırıldı: aşamalarda geçen süre ve yazar süreleri
     for (const gone of ['Makale süreleri', 'Aşamalarda geçen süre', 'Yazar süreleri', '#sureler']) assert.ok(!r.html.includes(gone), gone);
     assert.ok(!r.text.includes('MAKALE SÜRELERİ'));
