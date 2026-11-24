@@ -1,5 +1,11 @@
 export type Frequency = 'weekly' | 'monthly';
 
+/** İzlenen aşama: liste adı (ya da bir parçası) ve gün sınırı */
+export interface WatchStage {
+  name: string;
+  days: number;
+}
+
 export interface Config {
   /** Neon bağlantı dizesi. Yoksa arşiv, karşılaştırma, panel ayarları ve çift gönderim koruması devre dışıdır. */
   databaseUrl: string | undefined;
@@ -41,6 +47,11 @@ export interface Config {
   dueSoonDays: number;
   /** Aynı aşamada bu kadar gün ya da daha uzun duran kartlar "bekleyen" sayılır. */
   staleDays: number;
+  /**
+   * "Makaleler nerede?" bölümünde izlenen aşamalar ve sınırları (kullanıcı kararı): makale bu aşamalardan birinde
+   * sınır kadar ya da daha uzun süre hareketsiz kalırsa rapora girer, diğer aşamalardakiler girmez. Ad, liste adının bir parçası.
+   */
+  watchStages: WatchStage[];
   reportTitle: string;
   brandColor: string;
   timezone: string;
@@ -58,6 +69,8 @@ export const DEFAULT_IGNORE_LIST_NAMES = 'Onaylanmış Seriler';
 export const DEFAULT_REVISE_LIST_NAMES = 'Revize,Revizyon,Düzeltme';
 /** "Makaleye Başlananlar" gibi listeler: yazarın üzerinde çalıştığı aşama */
 export const DEFAULT_WRITER_LIST_NAMES = 'Başlanan,Yazım,Yazılan,Yazılıyor,Taslak';
+/** "Makaleler nerede?" bölümünde izlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-24) */
+export const DEFAULT_WATCH_STAGES = 'Başlanan=14,İç Onay=30,İstanbul Onay=30,Yayına Hazır=30,Yayın Öncesi SEO=30';
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 export const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -130,6 +143,7 @@ export function loadConfig(env: Env = process.env): Config {
     sendHour: int('REPORT_HOUR', 9, 0, 23),
     dueSoonDays: int('DUE_SOON_DAYS', 7, 1, 90),
     staleDays: int('STALE_DAYS', 14, 1, 365),
+    watchStages: parseWatchStages(text('WATCH_STAGES') ?? DEFAULT_WATCH_STAGES),
     reportTitle: text('REPORT_TITLE') ?? 'Trello İş Raporu',
     brandColor,
     timezone,
@@ -158,6 +172,23 @@ export const MAX_WRITER_TARGET = 100;
  * WRITER_TARGETS: "Onur Yılmaz=4, Eren Aksu=3" (virgül, noktalı virgül ya da satır sonuyla ayrılmış "kişi=haftalık hedef").
  * Kişi Trello'daki tam adı, kullanıcı adı ya da üye kimliği olabilir.
  */
+/** "Başlanan=14,İç Onay=30": liste adı (ya da bir parçası) ve gün sınırı (1..365) */
+export function parseWatchStages(raw: string): WatchStage[] {
+  return raw
+    .split(/[,;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const eq = part.lastIndexOf('=');
+      const name = eq > 0 ? part.slice(0, eq).trim() : '';
+      const days = Number(eq > 0 ? part.slice(eq + 1).trim() : '');
+      if (!name || !Number.isInteger(days) || days < 1 || days > 365) {
+        throw new Error(`WATCH_STAGES geçersiz: "${part}" ("Liste adı=14" biçiminde, 1..365 arası gün bekleniyor)`);
+      }
+      return { name, days };
+    });
+}
+
 export function parseWriterTargets(raw: string): Record<string, number> {
   const out: Record<string, number> = {};
   for (const part of raw.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean)) {

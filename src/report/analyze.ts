@@ -33,6 +33,8 @@ export interface AnalyzeOptions {
    * seçilir (örn. kartlara ortak atanan kontrol hesabı yazar sayılmaz). Boşsa yazım aşamasında atanmış herkes.
    */
   writerIds?: string[];
+  /** "Makaleler nerede?" bölümünde izlenen aşamalar (liste adı ya da parçası) ve gün sınırları */
+  watchStages?: { name: string; days: number }[];
 }
 
 export interface LabelTag {
@@ -212,6 +214,8 @@ export interface BoardStats {
   reviseListNames: string[];
   /** Yazım aşaması sayılan listeler (writerListNames ile eşleşen); boşsa yayın ve revize dışındaki tüm aşamalar */
   writerListNames: string[];
+  /** "Makaleler nerede?" bölümünde izlenen aşamalar (panodaki liste adıyla, hat sırasıyla) ve gün sınırları; eski kayıtlarda yok */
+  watchStages?: { name: string; days: number }[];
   /** Aşama başına ortalama süre, pano sırasıyla */
   stageTimes: StageTimeStat[];
   /** Sayılmayan kartlar: şablonlar ve bölüm başlığı (tam kapaklı) kartlar */
@@ -292,7 +296,7 @@ export function historyDaysFor(periodDays: number, staleDays: number): number {
 
 /** Yapılandırmadan analiz seçenekleri (rapor, önizleme ve kurulum kontrolü aynı hesabı kullanır). */
 export function analyzeOptions(
-  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames' | 'writers'>,
+  config: Pick<Config, 'dueSoonDays' | 'staleDays' | 'doneListNames' | 'ignoreListNames' | 'reviseListNames' | 'writerListNames' | 'writers' | 'watchStages'>,
   now: Date,
   periodDays: number,
 ): AnalyzeOptions {
@@ -306,6 +310,7 @@ export function analyzeOptions(
     reviseListNames: config.reviseListNames,
     writerListNames: config.writerListNames,
     writerIds: config.writers,
+    watchStages: config.watchStages,
   };
 }
 
@@ -841,6 +846,15 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     };
   });
   const stageName = new Map(stages.map((s) => [s.id, s.name]));
+  /** "Makaleler nerede?" bölümünde izlenen aşamalar (panodaki adlarıyla, hat sırasıyla) ve gün sınırları */
+  const watchStages = (o.watchStages ?? []).length
+    ? stageLists
+        .filter((l) => !doneListIds.has(l.id))
+        .flatMap((l) => {
+          const w = o.watchStages!.find((x) => makeNameMatcher([x.name])(l.name));
+          return w ? [{ name: l.name, days: w.days }] : [];
+        })
+    : [];
 
   // --- Seriler (etiketler) ---
   type SeriesAcc = SeriesStat & { byStage: Map<string, number> };
@@ -917,6 +931,8 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     ignoredListNames: snap.lists.filter((l) => ignoredListIds.has(l.id) && !l.closed).map((l) => l.name),
     reviseListNames: stageLists.filter((l) => kindOf(l) === 'revise').map((l) => l.name),
     writerListNames: writerOnBoard ? stageLists.filter((l) => kindOf(l) === 'writer').map((l) => l.name) : [],
+    // İzlenen aşamalardan hiçbiri panoda yoksa (başka düzende pano) alan yazılmaz: raporda bekleme sınırıyla yazım aşamaları izlenir
+    ...(watchStages.length ? { watchStages } : {}),
     stageTimes,
     excluded,
     usesDue,
