@@ -795,10 +795,8 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
     );
     return `<tr><td style="padding:14px 0 8px">${head}</td></tr><tr><td>${table(shown.map((c) => articleCard(c, phaseOf, isWaiting(s, c), lastMoveText(s, c, d))).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
   });
+  // Bölümün kuralını anlatan üst not kullanıcı isteğiyle kaldırıldı; sınırlar grafikteki aşama adlarının yanında yazar
   return [
-    noteLine(
-      `Yazar atanmış makalelerden izlenen aşamalarda sınır kadar ya da daha uzun süredir hareket görmeyenler (${esc(watchRules(s))}; yazar sonradan atandıysa atandığından beri). Diğer aşamalardakiler gösterilmez. En uzun bekleyen önce.`,
-    ),
     `<tr><td style="padding:0 0 6px">${stats}</td></tr>`,
     subTitle('Nerede takılıyorlar?'),
     `<tr><td style="padding:0 0 4px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
@@ -982,7 +980,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     else if (!cards.length) lines.push(`Şu an takılan makale yok (izlenen aşamalar: ${watchRules(s)}).`);
     else {
       const phaseOf = stagePhases(s);
-      lines.push(`Dikkat isteyen: ${cards.length} / ${all.length} yazarlı makale (izlenen aşamalar: ${watchRules(s)})`);
+      lines.push(`Dikkat isteyen: ${cards.length} / ${all.length} yazarlı makale`);
       lines.push(`Nerede takılıyorlar: ${watchCounts(s, cards).filter((r) => r.count).map((r) => `${r.label} ${r.count}`).join(', ')}`);
       lines.push('Projeye göre, en uzun bekleyen önce (neden · yazar · toplam süre: aşama aşama süreler):');
       for (const g of projectGroups(s)) {

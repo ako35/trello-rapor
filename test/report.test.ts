@@ -195,7 +195,9 @@ describe('HTML rapor', () => {
     assert.ok(!section.includes('makale daha') && !section.includes('E-postada yer sınırı') && !section.includes('<details'));
     // Özet sayı ve kural
     assert.match(section, /Dikkat isteyen \(yazar atanmış 21 makaleden\)<\/div><div[^>]*>3<\/div>/);
-    assert.match(section, /\(Makaleye Başlananlar 14 gün · İç Onay 30 gün · Yayına Hazır 30 gün · Yayın Öncesi SEO Ayarları 30 gün; yazar sonradan atandıysa atandığından beri\)\. Diğer aşamalardakiler gösterilmez\./);
+    // Kuralı anlatan üst not kullanıcı isteğiyle kaldırıldı; sınırlar grafikte aşama adlarının yanında
+    assert.ok(!section.includes('Yazar atanmış makalelerden izlenen') && !section.includes('Diğer aşamalardakiler gösterilmez'), 'üst not yok');
+    assert.ok(!r.text.includes('izlenen aşamalar:'), 'düz metinde de kural listesi yok');
     // Nerede takılıyorlar: yalnızca izlenen aşamalar, sınırlarıyla ve hat sırasıyla; boş olanlar soluk
     assert.match(section, />Nerede takılıyorlar\?</);
     assert.match(section, />Makaleye Başlananlar · 14\+ gün<\/td><td[^>]*><div style="width:100%;[^"]*background:#2A78D6"><\/div><\/td><td[^>]*>3<\/td>/);
@@ -215,7 +217,7 @@ describe('HTML rapor', () => {
     // Düz metin
     assert.match(
       r.text,
-      /2\. MAKALELER NEREDE\?\nDikkat isteyen: 3 \/ 21 yazarlı makale \(izlenen aşamalar: Makaleye Başlananlar 14 gün · İç Onay 30 gün · Yayına Hazır 30 gün · Yayın Öncesi SEO Ayarları 30 gün\)\nNerede takılıyorlar: Makaleye Başlananlar · 14\+ gün 3\n/,
+      /2\. MAKALELER NEREDE\?\nDikkat isteyen: 3 \/ 21 yazarlı makale\nNerede takılıyorlar: Makaleye Başlananlar · 14\+ gün 3\n/,
     );
     assert.match(r.text, /Fıkıh — 2 makale\n- Fıkıh 21 — 90\+ gündür Makaleye Başlananlar aşamasında · Ayşe Yılmaz · toplam 90\+ gün/);
     assert.match(r.text, /- Fıkıh 14 — 30 gündür Makaleye Başlananlar aşamasında · Ayşe Yılmaz · son hareket 8 Eki 2026: Transkript ve İçerik Ekleme → Makaleye Başlananlar · toplam 60 gün/);
