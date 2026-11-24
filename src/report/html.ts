@@ -569,7 +569,7 @@ function waitText(c: CardRef): string {
 }
 
 /**
- * İzlenen aşamalar ve gün sınırları (kullanıcı kararı: Makaleye Başlananlar 14; İç Onay, İstanbul Onay, Yayına Hazır ve Yayın Öncesi
+ * İzlenen aşamalar ve gün sınırları (kullanıcı kararı: Makaleye Başlananlar 14; İç Onay, İstanbul Onay ve Yayın Öncesi
  * SEO 30 gün; WATCH_STAGES). Eski arşiv kaydında yok: yazım listeleri, bekleme sınırıyla (STALE_DAYS).
  */
 export function watchLimits(s: BoardStats): { name: string; days: number }[] {
@@ -597,7 +597,7 @@ const watchRules = (s: BoardStats): string => watchLimits(s).map((w) => `${short
 
 /**
  * Bölümde gösterilen makaleler (kullanıcı kararı): yazar atanmış ve izlenen bir aşamada (Makaleye Başlananlar, İç Onay,
- * İstanbul Onay, Yayına Hazır, Yayın Öncesi SEO) o aşamanın sınırı kadar ya da daha uzun süredir hareketsiz olanlar; diğer
+ * İstanbul Onay, Yayın Öncesi SEO) o aşamanın sınırı kadar ya da daha uzun süredir hareketsiz olanlar; diğer
  * aşamalardakiler ve yalnızca geri gönderilmiş olanlar girmez. En uzun bekleyen önce.
  */
 export function problemArticles(s: BoardStats): CardRef[] {

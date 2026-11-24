@@ -69,8 +69,8 @@ export const DEFAULT_IGNORE_LIST_NAMES = 'Onaylanmış Seriler';
 export const DEFAULT_REVISE_LIST_NAMES = 'Revize,Revizyon,Düzeltme';
 /** "Makaleye Başlananlar" gibi listeler: yazarın üzerinde çalıştığı aşama */
 export const DEFAULT_WRITER_LIST_NAMES = 'Başlanan,Yazım,Yazılan,Yazılıyor,Taslak';
-/** "Makaleler nerede?" bölümünde izlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-24) */
-export const DEFAULT_WATCH_STAGES = 'Başlanan=14,İç Onay=30,İstanbul Onay=30,Yayına Hazır=30,Yayın Öncesi SEO=30';
+/** "Makaleler nerede?" bölümünde izlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-24; Yayına Hazır aynı gün çıkarıldı) */
+export const DEFAULT_WATCH_STAGES = 'Başlanan=14,İç Onay=30,İstanbul Onay=30,Yayın Öncesi SEO=30';
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 export const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
