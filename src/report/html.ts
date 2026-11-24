@@ -804,9 +804,7 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
     subTitle('Makale makale: neden dikkat istiyor, kimde ne kadar kaldı'),
     cut ? noteLine('E-postada yer sınırı nedeniyle her projenin en uzun bekleyen makaleleri; tamamı panelde.') : '',
     `<tr><td>${table(groups.join(''))}</td></tr>`,
-    noteLine(
-      'Bekleme: makalenin şu anki aşamasına girdiğinden bu yana geçen süre; teslimden önce (hazırlık, yazım, revize) yazar karta sonradan atandıysa atandığından bu yana. Toplam: kart açıldığından bu yana hatta geçen süre (okunan geçmişten eskiyse "90+ gün" gibi alt sınır). Çubuk ve altındaki süreler makalenin her aşamada geçirdiği süredir; yazım aşamasındaki parantez, yazar karta atanmışken geçen kısımdır. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
-    ),
+    // Bekleme, toplam süre ve geri gönderilmeyi anlatan alt not kullanıcı isteğiyle kaldırıldı (tanımlar README'de)
   ].filter(Boolean);
 }
 

@@ -198,6 +198,8 @@ describe('HTML rapor', () => {
     // Kuralı anlatan üst not kullanıcı isteğiyle kaldırıldı; sınırlar grafikte aşama adlarının yanında
     assert.ok(!section.includes('Yazar atanmış makalelerden izlenen') && !section.includes('Diğer aşamalardakiler gösterilmez'), 'üst not yok');
     assert.ok(!r.text.includes('izlenen aşamalar:'), 'düz metinde de kural listesi yok');
+    // Bekleme, toplam süre ve geri gönderilmeyi anlatan alt not da kaldırıldı (kullanıcı isteği)
+    for (const gone of ['Bekleme: makalenin', 'Toplam: kart açıldığından', 'Geri gönderilme: teslimden']) assert.ok(!r.html.includes(gone) && !r.text.includes(gone), gone);
     // Nerede takılıyorlar: yalnızca izlenen aşamalar, sınırlarıyla ve hat sırasıyla; boş olanlar soluk
     assert.match(section, />Nerede takılıyorlar\?</);
     assert.match(section, />Makaleye Başlananlar · 14\+ gün<\/td><td[^>]*><div style="width:100%;[^"]*background:#2A78D6"><\/div><\/td><td[^>]*>3<\/td>/);
