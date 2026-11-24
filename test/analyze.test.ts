@@ -531,6 +531,24 @@ describe('makale listesi (projeler)', () => {
     assert.deepEqual([seri2.stageSince, seri2.stageFrom, seri2.assignedAt], [at(30), undefined, undefined]);
   });
 
+  it('bekleme sayacı aşama süresiyle aynı yuvarlanır: etiket ile alttaki süre aynı günü gösterir', () => {
+    const seri2 = snap.cards[1]!;
+    const enteredAgo = (days: number) =>
+      analyze(
+        { ...snap, actions: [...snap.actions.filter((x) => x.data.card?.id !== seri2.id), create(seri2, days, 'yazim')] },
+        { ...OPTS_A, writerIds: ['yazar'] },
+      ).articles!.find((c) => c.name === 'Seri 2')!;
+    // 40,6 gün: önceden etiket 40 (tam gün), alttaki süre 41 (yuvarlanmış) yazıyordu; şimdi ikisi de 41
+    const a = enteredAgo(40.6);
+    const stage = a.times!.stages.find((x) => x.name === 'Makaleye Başlananlar')!;
+    assert.equal(a.daysInStage, 41);
+    assert.equal(Math.round(stage.days), 41);
+    assert.equal(enteredAgo(40.4).daysInStage, 40);
+    // 14 günlük sınır gösterilen sayıya bakar: 13,6 gün "14 gün" görünür ve sınırı doldurur, 13,4 gün doldurmaz
+    assert.equal(enteredAgo(13.6).daysInStage, 14);
+    assert.equal(enteredAgo(13.4).daysInStage, 13);
+  });
+
   it('teslimden önce (hazırlık, yazım, revize) yazar sonradan atandıysa bekleme sayacı atandığı andan başlar', () => {
     const seri2 = snap.cards[1]!;
     const withWriter = (idMembers: string[], extra: TrelloAction[]) => ({

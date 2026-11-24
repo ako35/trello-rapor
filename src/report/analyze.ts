@@ -505,7 +505,10 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const dwellAge = new Map<string, Age>();
   /** Şu anki aşamaya son giriş (bilinmiyorsa, yani geçmişten eskiyse, yok) ve sayacı başlatan yazar ataması */
   const stageEntry = new Map<string, { stageSince?: string; stageFrom?: string; assignedAt?: string; assignedTo?: string }>();
-  const daysSince = (t: number): number => Math.max(0, Math.floor((now - t) / DAY));
+  // Kullanıcı isteği (tutarlılık): bekleme sayacı da aşama süreleri gibi yuvarlanır (önce ondalık güne, sonra en yakın
+  // tam güne; html durationText ile aynı). Böylece "40 gündür … aşamasında" etiketi ile alttaki "… 40 gün" aynı sayıyı
+  // gösterir; 14 günlük sınır da gösterilen sayıya bakar (13,5 gün ve üzeri 14 sayılır).
+  const daysSince = (t: number): number => Math.max(0, Math.round(Math.round(((now - t) / DAY) * 10) / 10));
   for (const c of active) {
     const e = entry.get(c.id);
     const info: { stageSince?: string; stageFrom?: string; assignedAt?: string; assignedTo?: string } = {};
