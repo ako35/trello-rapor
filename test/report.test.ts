@@ -247,6 +247,19 @@ describe('HTML rapor', () => {
     assert.match(r.text, /2\. MAKALELER NEREDE\?\nŞu an ilerlemesinde sorun olan makale yok/);
   });
 
+  it('yazar sonradan atandıysa bekleme etiketi ve son hareket atamayı söyler', () => {
+    const [s] = demoStats();
+    const f14 = s!.articles!.find((c) => c.name === 'Fıkıh 14')!;
+    assert.ok(f14.stageSince, 'aşamaya giriş biliniyor');
+    Object.assign(f14, { daysInStage: 16, assignedAt: '2026-11-02T09:00:00.000Z', assignedTo: 'Ayşe Yılmaz' });
+    const r = renderReport([s!], meta);
+    const section = r.html.slice(r.html.indexOf('>Makaleler nerede?</div>'), r.html.indexOf('>Kişiler</div>'));
+    const card = section.slice(section.indexOf('>Fıkıh 14<'), section.indexOf('</div></td></tr>', section.indexOf('>Fıkıh 14<')));
+    assert.match(card, />Ayşe Yılmaz atanalı 16 gün, hâlâ Makaleye Başlananlar aşamasında<\/span>/);
+    assert.match(card, /<div style="padding-top:2px">Son hareket 2 Kas 2026: Ayşe Yılmaz atandı \(aşamaya giriş \d+ \S+ \d{4}\)<\/div>/);
+    assert.match(r.text, /- Fıkıh 14 — Ayşe Yılmaz atanalı 16 gün, hâlâ Makaleye Başlananlar aşamasında · Ayşe Yılmaz · son hareket 2 Kas 2026: Ayşe Yılmaz atandı \(aşamaya giriş /);
+  });
+
   it('aşama adlarını kısaltır; eski arşiv kaydında aşama türünü panodaki sıradan çıkarır', () => {
     assert.equal(shortStage('Makale İç Onay🤲🚿💧'), 'İç Onay');
     assert.equal(shortStage('Makaleye Başlananlar💥🐦🫂'), 'Makaleye Başlananlar');

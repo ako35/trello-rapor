@@ -595,10 +595,12 @@ export function listedArticles(s: BoardStats): CardRef[] {
 }
 
 /**
- * Son aşama değişikliği: "Son hareket 8 Eyl 2026: Transkript → Makaleye Başlananlar"; geri dönüşse "(geri döndü)",
- * bu aşamada oluşturulduysa "bu aşamada açıldı". Bekleme sayacı bu andan başlar. Bilinmiyorsa (geçmişten eski) boş.
+ * Bekleme sayacını başlatan son hareket. Aşama değişikliği: "Son hareket 8 Eyl 2026: Transkript → Makaleye Başlananlar";
+ * geri dönüşse "(geri döndü)", bu aşamada oluşturulduysa "bu aşamada açıldı". Yazar aşamaya girişten sonra atandıysa:
+ * "Son hareket 22 Kas 2026: Eren Aksu atandı (aşamaya giriş 3 Kas 2026)". Bilinmiyorsa (geçmişten eski) boş.
  */
 function lastMoveText(s: BoardStats, c: CardRef, d: { dayYear: (iso: string) => string }): string {
+  if (c.assignedAt) return `Son hareket ${d.dayYear(c.assignedAt)}: ${c.assignedTo ?? 'yazar'} atandı${c.stageSince ? ` (aşamaya giriş ${d.dayYear(c.stageSince)})` : ''}`;
   if (!c.stageSince) return '';
   const when = `Son hareket ${d.dayYear(c.stageSince)}`;
   if (!c.stageFrom) return `${when}: bu aşamada açıldı`;
@@ -607,7 +609,17 @@ function lastMoveText(s: BoardStats, c: CardRef, d: { dayYear: (iso: string) => 
   return `${when}: ${shortStage(c.stageFrom)} → ${shortStage(c.listName)}${back ? ' (geri döndü)' : ''}`;
 }
 
-/** Makale bekleme sınırı (STALE_DAYS, varsayılan 14 gün) kadar ya da daha uzun süredir aynı aşamada mı */
+/**
+ * Bekleme etiketi: "20 gündür Makaleye Başlananlar aşamasında"; sayaç yazarın atanmasından başlıyorsa
+ * "Eren Aksu atanalı 15 gün, hâlâ Makaleye Başlananlar aşamasında".
+ */
+function waitText(c: CardRef): string {
+  const days = daysText(c.daysInStage ?? 0, c.daysInStageAtLeast);
+  const stage = shortStage(c.listName);
+  return c.assignedAt ? `${c.assignedTo ?? 'Yazar'} atanalı ${days}, hâlâ ${stage} aşamasında` : `${days}dür ${stage} aşamasında`;
+}
+
+/** Makale bekleme sınırı (STALE_DAYS, varsayılan 14 gün) kadar ya da daha uzun süredir aynı aşamada mı (yazar sonradan atandıysa atanalı) */
 const isWaiting = (s: BoardStats, c: CardRef): boolean => (c.daysInStage ?? 0) >= s.staleDays;
 
 /**
@@ -757,7 +769,7 @@ function articleCard(c: CardRef, phaseOf: (name: string) => StagePhase, staleDay
   const flag = (text: string, fg: string, bg: string): string =>
     `<span style="display:inline-block;margin:0 6px 4px 0;padding:2px 9px;border-radius:8px;background:${bg};color:${fg};font-weight:600">${text}</span>`;
   const flags = [
-    waiting ? flag(`${esc(daysText(c.daysInStage ?? 0, c.daysInStageAtLeast))}dür ${esc(shortStage(c.listName))} aşamasında`, C.amber, C.amberSoft) : '',
+    waiting ? flag(esc(waitText(c)), C.amber, C.amberSoft) : '',
     c.sentBack ? flag(`↩ ${n(c.sentBack)} kez geri gönderildi`, C.red, C.redSoft) : '',
   ].join('');
   // Bekleme etiketi aşamayı zaten söyler; yalnızca geri gönderilenlerde şu anki aşama ayrıca yazılır
@@ -818,7 +830,7 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
   });
   return [
     noteLine(
-      `Yazar atanmış makalelerden ilerlemesinde sorun olanlar: ${n(s.staleDays)} gün ya da daha uzun süredir aynı aşamada bekleyenler ve teslimden sonra geri gönderilenler. En uzun bekleyen önce.`,
+      `Yazar atanmış makalelerden ilerlemesinde sorun olanlar: ${n(s.staleDays)} gün ya da daha uzun süredir aynı aşamada bekleyenler (yazar sonradan atandıysa atandığından beri) ve teslimden sonra geri gönderilenler. En uzun bekleyen önce.`,
     ),
     `<tr><td style="padding:0 0 6px">${stats}</td></tr>`,
     subTitle('Nerede takılıyorlar?'),
@@ -828,7 +840,7 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
     cut ? noteLine('E-postada yer sınırı nedeniyle her projenin en uzun bekleyen makaleleri; tamamı panelde.') : '',
     `<tr><td>${table(groups.join(''))}</td></tr>`,
     noteLine(
-      'Bekleme: makalenin şu anki aşamasına girdiğinden bu yana geçen süre. Toplam: kart açıldığından bu yana hatta geçen süre (okunan geçmişten eskiyse "90+ gün" gibi alt sınır). Çubuk ve altındaki süreler makalenin her aşamada geçirdiği süredir; yazım aşamasındaki parantez, yazar karta atanmışken geçen kısımdır. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
+      'Bekleme: makalenin şu anki aşamasına girdiğinden bu yana geçen süre; teslimden önce (hazırlık, yazım, revize) yazar karta sonradan atandıysa atandığından bu yana. Toplam: kart açıldığından bu yana hatta geçen süre (okunan geçmişten eskiyse "90+ gün" gibi alt sınır). Çubuk ve altındaki süreler makalenin her aşamada geçirdiği süredir; yazım aşamasındaki parantez, yazar karta atanmışken geçen kısımdır. Geri gönderilme: teslimden sonra onaydan revizeye ya da revizeden yazım listesine dönüş; ilk teslim sayılmaz.',
     ),
   ].filter(Boolean);
 }
@@ -1018,7 +1030,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
           const parts = stageParts(c, phaseOf);
           const steps = parts.map((p) => `${p.name} ${durationText(p.days, p.atLeast)}${p.who ? ` (${p.who})` : ''}`).join(', ');
           const why = [
-            isWaiting(s, c) ? `${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}dür ${shortStage(c.listName)} aşamasında` : `şu an ${shortStage(c.listName)}`,
+            isWaiting(s, c) ? waitText(c) : `şu an ${shortStage(c.listName)}`,
             c.sentBack ? `${c.sentBack} kez geri gönderildi` : '',
           ]
             .filter(Boolean)

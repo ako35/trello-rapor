@@ -525,9 +525,43 @@ describe('makale listesi (projeler)', () => {
     assert.equal(back.daysInStage, 10, 'revizeden geri döndüğü günden beri');
     assert.equal(back.stageFrom, 'Makale Revize');
     // Bu aşamada oluşturulup hiç taşınmamış makale: oluşturulduğu günden beri, nereden geldiği yok
-    const seri2 = s.articles!.find((c) => c.name === 'Seri 2')!;
+    // (yazar seçilmediğinde 29 gün önce atanan Kontrol Seo da yazar sayılır; seçilen yazarlarda o elenir)
+    const seri2 = analyze(snap, { ...OPTS_A, writerIds: ['yazar'] }).articles!.find((c) => c.name === 'Seri 2')!;
     assert.equal(seri2.daysInStage, 30);
-    assert.equal(seri2.stageFrom, undefined);
+    assert.deepEqual([seri2.stageSince, seri2.stageFrom, seri2.assignedAt], [at(30), undefined, undefined]);
+  });
+
+  it('teslimden önce (hazırlık, yazım, revize) yazar sonradan atandıysa bekleme sayacı atandığı andan başlar', () => {
+    const seri2 = snap.cards[1]!;
+    const withWriter = (idMembers: string[], extra: TrelloAction[]) => ({
+      ...snap,
+      cards: snap.cards.map((c) => (c.id === seri2.id ? { ...c, idMembers } : c)),
+      actions: [...snap.actions, ...extra],
+    });
+    const opts = { ...OPTS_A, writerIds: ['yazar'] };
+    // 30 gündür yazımda bekleyen makaleyi yazar 2 gün önce aldı: sayaç 2 gün, aşamada kalış (ortanca) yine 30 gün
+    const s = analyze(withWriter(['kontrol', 'yazar'], [member(seri2, 2, 'addMemberToCard', 'yazar')]), opts);
+    const a = s.articles!.find((c) => c.name === 'Seri 2')!;
+    assert.equal(a.daysInStage, 2);
+    assert.deepEqual([a.assignedAt, a.assignedTo, a.stageSince], [at(2), 'Yazar Bir', at(30)]);
+    assert.equal(s.stages.find((x) => x.name === 'Makaleye Başlananlar')!.medianDays, 30);
+    // Yazar atanıp sonra çıkarıldıysa (bugün kartta değil) sayaç aşamaya girişten sayar
+    const gone = analyze(withWriter(['kontrol'], [member(seri2, 9, 'addMemberToCard', 'yazar'), member(seri2, 3, 'removeMemberFromCard', 'yazar')]), opts);
+    assert.equal(gone.articles!.find((c) => c.name === 'Seri 2')!.daysInStage, 30);
+    // Yazar seçilmediyse karta atanan herkes yazar sayılır: Kontrol Seo 29 gün önce atandı
+    const all = analyze(snap, OPTS_A).articles!.find((c) => c.name === 'Seri 2')!;
+    assert.deepEqual([all.daysInStage, all.assignedTo], [29, 'Kontrol Seo']);
+    // Hazırlık aşamasında (Transkript) bekleyen makaleyi yazar 3 gün önce aldı: sayaç 3 gün
+    const prep = analyze({
+      ...snap,
+      cards: snap.cards.map((c) => (c.id === seri2.id ? { ...c, idList: L.transkript.id, idMembers: ['yazar'] } : c)),
+      actions: [...snap.actions.filter((x) => x.data.card?.id !== seri2.id), create(seri2, 30, 'transkript'), member(seri2, 3, 'addMemberToCard', 'yazar')],
+    }, opts).articles!.find((c) => c.name === 'Seri 2')!;
+    assert.deepEqual([prep.listName, prep.daysInStage, prep.assignedTo], ['Transkript', 3, 'Yazar Bir']);
+    // Onay aşamasında karta eklenen kişi sayacı yeniden başlatmaz (Seri 10: 4 gün önce İç Onay'a döndü)
+    const seri10 = snap.cards[0]!;
+    const late = analyze({ ...snap, actions: [...snap.actions, member(seri10, 1, 'addMemberToCard', 'yazar')] }, opts).articles!.find((c) => c.name === 'Seri 10')!;
+    assert.deepEqual([late.daysInStage, late.assignedAt], [4, undefined]);
   });
 
   it('makalenin aşama aşama süresini (aşamanın hattaki yeriyle) ve yazar başına yazım süresini verir', () => {

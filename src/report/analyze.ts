@@ -101,14 +101,21 @@ export interface CardRef {
   daysLeft?: number;
   /** Yayına alınan: tamamlanan listeye taşındığı an */
   completedAt?: string;
-  /** Bekleyen: bulunduğu aşamaya girdiğinden bu yana geçen tam gün */
+  /**
+   * Bekleyen: bekleme sayacı, tam gün. Bulunduğu aşamaya girdiğinden bu yana; teslimden önceki aşamalarda (hazırlık,
+   * yazım, revize) yazar karta sonradan atandıysa atandığından bu yana (assignedAt).
+   */
   daysInStage?: number;
   /** true: aşamaya giriş, okunan hareket geçmişinden eski; gerçek süre daysInStage'den uzun */
   daysInStageAtLeast?: boolean;
-  /** Makale listesi: şu anki aşamaya son giriş anı (bekleme sayacının başladığı an; her aşama değişikliğinde yenilenir) */
+  /** Makale listesi: şu anki aşamaya son giriş anı (her aşama değişikliğinde yenilenir; sayaç assignedAt yoksa buradan başlar) */
   stageSince?: string;
   /** Makale listesi: bu aşamaya hangi aşamadan gelindiği; yoksa kart bu aşamada oluşturuldu */
   stageFrom?: string;
+  /** Makale listesi: teslimden önceki bir aşamada (hazırlık, yazım, revize) aşamaya girişten sonra yazarın karta atandığı an; bekleme sayacı buradan başlar */
+  assignedAt?: string;
+  /** Makale listesi: assignedAt anında atanan yazar */
+  assignedTo?: string;
   /** Geri gönderilen: hangi aşamadan geri gönderildiği */
   returnedFrom?: string;
   /** Geri gönderilen: hangi aşamaya gönderildiği (kart sonradan ilerlemiş olabilir; şu anki aşaması listName) */
@@ -442,42 +449,6 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
 
   const actions = [...snap.actions].sort((x, y) => time(x.date) - time(y.date));
 
-  // --- Aşamada bekleme: kartın bulunduğu listeye son girişi ---
-  // Bekleme sayacı her aşama değişikliğinde (geri gönderilip dönüşler dahil) baştan başlar
-  const entry = new Map<string, { t: number; listId: string; from?: string }>();
-  for (const a of actions) {
-    const id = a.data.card?.id;
-    if (!id) continue;
-    if (a.type === 'updateCard' && a.data.listAfter) {
-      const before = a.data.listBefore;
-      entry.set(id, { t: time(a.date), listId: a.data.listAfter.id, from: before ? (listById.get(before.id)?.name ?? before.name) : undefined });
-    } else if (CREATE_ACTIONS.has(a.type) && a.data.list) entry.set(id, { t: time(a.date), listId: a.data.list.id });
-  }
-  const stageAge = new Map<string, { days: number; atLeast: boolean }>();
-  /** Şu anki aşamaya son giriş (bilinmiyorsa, yani geçmişten eskiyse, yok) */
-  const stageEntry = new Map<string, { stageSince: string; stageFrom?: string }>();
-  for (const c of active) {
-    const e = entry.get(c.id);
-    let since: number;
-    let atLeast = false;
-    if (e && e.listId === c.idList && Number.isFinite(e.t)) {
-      since = e.t;
-      stageEntry.set(c.id, { stageSince: new Date(e.t).toISOString(), ...(e.from ? { stageFrom: e.from } : {}) });
-    } else {
-      // Geçmişte bu listeye giriş yok: geçmiş içinde oluşturulduysa o günden beri burada, değilse daha eskiden beri
-      const created = createdAtFromId(c.id);
-      if (Number.isFinite(created) && created >= historyStart) {
-        since = created;
-        stageEntry.set(c.id, { stageSince: new Date(created).toISOString() });
-      } else {
-        since = historyStart;
-        atLeast = true;
-      }
-    }
-    stageAge.set(c.id, { days: Math.max(0, Math.floor((now - since) / DAY)), atLeast });
-  }
-  const ageOf = (c: TrelloCard): { days: number; atLeast: boolean } => stageAge.get(c.id) ?? { days: 0, atLeast: false };
-
   // --- Aşama süreleri ve yazarın süresi: kartın tüm liste ve üye hareketleri baştan sona yürünür ---
   // Yazım aşamaları panoda yoksa (başka düzende pano) revize ve yayın dışındaki tüm aşamalar yazım sayılır
   const isWriterName = makeNameMatcher(o.writerListNames ?? []);
@@ -495,6 +466,82 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   };
   const isMove = (a: TrelloAction): boolean => a.type === 'updateCard' && !!a.data.listAfter;
   const memberOf = (a: TrelloAction): string | undefined => a.data.idMember ?? a.data.member?.id;
+
+  /** Yazım listelerinin en soldaki sırası: bundan önceki listeler (örn. Transkript) yazım öncesi hazırlıktır */
+  const firstWriterPos = Math.min(Number.MAX_SAFE_INTEGER, ...stageLists.filter((l) => kindOf(l) === 'writer').map((l) => order.get(l.id) ?? Number.MAX_SAFE_INTEGER));
+
+  // --- Bekleme sayacı: kartın bulunduğu listeye son girişi; teslimden önceki aşamalarda (hazırlık, yazım, revize)
+  // yazar karta sonradan atandıysa atandığı an (kullanıcı kararı). Her aşama değişikliğinde (geri gönderilip dönüşler
+  // dahil) ve yazar atandığında baştan başlar. Aşamada kalınan gerçek süre (ortanca bekleme) yalnızca aşamaya girişten sayılır.
+  /** Panelde seçilen yazarlar; seçilmediyse karttaki herkes yazar sayılır */
+  const writerKeep = o.writerIds?.length ? new Set(o.writerIds) : null;
+  const entry = new Map<string, { t: number; listId: string; from?: string }>();
+  /** Kart başına üye eklenmeleri, zaman sırasıyla */
+  const additions = new Map<string, { t: number; member: string }[]>();
+  for (const a of actions) {
+    const id = a.data.card?.id;
+    if (!id) continue;
+    if (a.type === 'updateCard' && a.data.listAfter) {
+      const before = a.data.listBefore;
+      entry.set(id, { t: time(a.date), listId: a.data.listAfter.id, from: before ? (listById.get(before.id)?.name ?? before.name) : undefined });
+    } else if (CREATE_ACTIONS.has(a.type) && a.data.list) entry.set(id, { t: time(a.date), listId: a.data.list.id });
+    else if (a.type === 'addMemberToCard') {
+      const m = memberOf(a);
+      if (!m) continue;
+      let list = additions.get(id);
+      if (!list) additions.set(id, (list = []));
+      list.push({ t: time(a.date), member: m });
+    }
+  }
+  type Age = { days: number; atLeast: boolean };
+  /** Bekleme sayacı (uzun süredir bekleyen, 14+ gün) */
+  const stageAge = new Map<string, Age>();
+  /** Aşamaya girişten bu yana geçen süre (aşamaların ortanca beklemesi) */
+  const dwellAge = new Map<string, Age>();
+  /** Şu anki aşamaya son giriş (bilinmiyorsa, yani geçmişten eskiyse, yok) ve sayacı başlatan yazar ataması */
+  const stageEntry = new Map<string, { stageSince?: string; stageFrom?: string; assignedAt?: string; assignedTo?: string }>();
+  const daysSince = (t: number): number => Math.max(0, Math.floor((now - t) / DAY));
+  for (const c of active) {
+    const e = entry.get(c.id);
+    const info: { stageSince?: string; stageFrom?: string; assignedAt?: string; assignedTo?: string } = {};
+    let since: number;
+    let atLeast = false;
+    if (e && e.listId === c.idList && Number.isFinite(e.t)) {
+      since = e.t;
+      info.stageSince = new Date(e.t).toISOString();
+      if (e.from) info.stageFrom = e.from;
+    } else {
+      // Geçmişte bu listeye giriş yok: geçmiş içinde oluşturulduysa o günden beri burada, değilse daha eskiden beri
+      const created = createdAtFromId(c.id);
+      if (Number.isFinite(created) && created >= historyStart) {
+        since = created;
+        info.stageSince = new Date(created).toISOString();
+      } else {
+        since = historyStart;
+        atLeast = true;
+      }
+    }
+    dwellAge.set(c.id, { days: daysSince(since), atLeast });
+    // Teslimden önceki aşamalarda aşamaya girdikten sonra karta atanan (bugün de kartta olan) yazar sayacı yeniden
+    // başlatır; onay ve yayın hazırlığı aşamalarında karta eklenen kişi başlatmaz
+    const k = kindOf({ id: c.idList });
+    const beforeDelivery = k === 'writer' || k === 'revise' || (k === 'other' && (order.get(c.idList) ?? Number.MAX_SAFE_INTEGER) < firstWriterPos);
+    if (beforeDelivery) {
+      const last = (additions.get(c.id) ?? [])
+        .filter((x) => Number.isFinite(x.t) && x.t > since && c.idMembers.includes(x.member) && (!writerKeep || writerKeep.has(x.member)))
+        .pop();
+      if (last) {
+        since = last.t;
+        atLeast = false;
+        info.assignedAt = new Date(last.t).toISOString();
+        info.assignedTo = memberName(last.member);
+      }
+    }
+    stageAge.set(c.id, { days: daysSince(since), atLeast });
+    if (Object.keys(info).length) stageEntry.set(c.id, info);
+  }
+  const ageOf = (c: TrelloCard): Age => stageAge.get(c.id) ?? { days: 0, atLeast: false };
+  const dwellOf = (c: TrelloCard): Age => dwellAge.get(c.id) ?? { days: 0, atLeast: false };
   const historyOf = new Map<string, TrelloAction[]>();
   for (const a of actions) {
     const id = a.data.card?.id;
@@ -520,9 +567,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const walkExtra = new Map<string, { writerMs: Map<string, number>; sentBack: number }>();
   /** Yazım listelerinin en sağdaki sırası: bundan sonraki listeler (revize, onaylar…) teslim sonrasıdır */
   const lastWriterPos = Math.max(-1, ...stageLists.filter((l) => kindOf(l) === 'writer').map((l) => order.get(l.id) ?? -1));
-  /** Yazım listelerinin en soldaki sırası: bundan önceki listeler (örn. Transkript) yazım öncesi hazırlıktır */
-  const firstWriterPos = Math.min(Number.MAX_SAFE_INTEGER, ...stageLists.filter((l) => kindOf(l) === 'writer').map((l) => order.get(l.id) ?? Number.MAX_SAFE_INTEGER));
-  const phaseOf = (l: { id: string; name?: string }): StagePhase => {
+  const phaseOf =(l: { id: string; name?: string }): StagePhase => {
     const k = kindOf(l);
     if (k === 'writer' || k === 'revise') return k;
     const pos = order.get(l.id);
@@ -655,7 +700,6 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
    * Makaleyi yazan: yazım aşamasında karta en uzun atanmış kişi(ler). Panelde yazar seçildiyse yalnızca onlar
    * (ortak atanan kontrol hesapları elenir); yazım süresi yoksa kartta şu an atanmış (yazar) kişiler.
    */
-  const writerKeep = o.writerIds?.length ? new Set(o.writerIds) : null;
   const writersOf = (c: TrelloCard): string[] => {
     timesOf(c.id, c);
     const byTime = [...(walkExtra.get(c.id)?.writerMs ?? new Map<string, number>()).entries()]
@@ -781,7 +825,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const stages: StageStat[] = stageLists.map((l) => {
     const isDone = doneListIds.has(l.id);
     const here = counted.filter((c) => c.idList === l.id);
-    const ages = isDone ? [] : here.map(ageOf).sort((a, b) => a.days - b.days);
+    const ages = isDone ? [] : here.map(dwellOf).sort((a, b) => a.days - b.days);
     const mid = ages.length ? ages[Math.floor(ages.length / 2)]! : null;
     return {
       id: l.id,
