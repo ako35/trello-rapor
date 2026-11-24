@@ -47,7 +47,7 @@ Panelde **Rapor ayarları → Yazar hedefleri** bölümünde önce **Yazarları 
 | Puan | Hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla 150. |
 | Ceza | Son 7 günde teslimden sonra (revizeden ya da onaydan) **yazım listesine** geri gönderilen her makale için −5 (makale başına bir kez). Onaydan revizeye gitmek ceza değildir. Puan sıfırın altına inmez. |
 
-Puanlar raporla birlikte Neon arşivine (`board_stats.stats`) yazılır.
+Puanlar raporla birlikte Neon arşivine (`board_stats.stats`) yazılır. Raporda bu kurallar ayrıca açıklanmaz (kullanıcı isteğiyle bölümün altındaki açıklama notu kaldırıldı); yalnızca puan kartları görünür.
 
 ## Kurulum
 

@@ -9,6 +9,7 @@ import { createResendMailer, MailError, type MailMessage, type Mailer } from '..
 import { analyze, analyzeOptions, membersOnlyWriters, NO_LABEL, UNASSIGNED } from '../src/report/analyze.ts';
 import { listedArticles, problemArticles, shortStage, watchLimits, stagePhases, changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, projectGroups, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
+import { scoreWriters } from '../src/report/writers.ts';
 import { fakeTrello } from './helpers.ts';
 
 const NOW = new Date('2026-11-07T09:00:00Z');
@@ -272,6 +273,20 @@ describe('HTML rapor', () => {
     // Geçersiz ayar açık hatayla durur
     assert.throws(() => loadConfig({ WATCH_STAGES: 'Başlanan=0' }), /WATCH_STAGES geçersiz: "Başlanan=0"/);
     assert.throws(() => loadConfig({ WATCH_STAGES: 'İç Onay' }), /WATCH_STAGES geçersiz/);
+  });
+
+  it('Yazar hedefleri: puan kartları var; "Biten" ve puan tanımını anlatan açıklama notu yok (kullanıcı isteği)', () => {
+    const snap = demoSnapshot(NOW);
+    const opts = analyzeOptions(loadConfig({}), NOW, 7);
+    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2 }) };
+    assert.ok(s.writers.writers.length > 0, 'hedefi olan yazar var');
+    const r = renderReport([s], meta);
+    assert.match(r.html, />Yazar hedefleri</);
+    assert.match(r.html, />puan<\/div>/);
+    assert.match(r.text, /YAZAR HEDEFLERİ — son 7 gün \(hedef \/ biten \/ geri gönderilen → puan\)\n- /);
+    for (const gone of ['Biten: makalenin', 'Biten: revizeye', 'görevin tamamlandığı', 'yeniden teslimler sayılmaz', 'Hedef haftalıktır', 'Puan: hedefin tamamı']) {
+      assert.ok(!r.html.includes(gone) && !r.text.includes(gone), gone);
+    }
   });
 
   it('sorunlu makale yoksa bunu söyler', () => {

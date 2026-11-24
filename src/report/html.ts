@@ -508,12 +508,7 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
       </td></tr>`);
     }
   }
-  const stages = [...(w.reviseStages ?? []), w.approvalStage ?? 'onay'].map((x) => `"${esc(x)}"`).join(' ya da ');
-  rows.push(
-    noteLine(
-      `Biten: makalenin son 7 günde yazım ya da transkript aşamasından ${stages} aşamasına ilk kez geçmesi (revizeye gitmesi de görevin tamamlandığı anlamına gelir); o anda karta atanmış kişiye sayılır, yeniden teslimler sayılmaz. Hedef haftalıktır; rapor aylık gönderilse de puan son 7 güne bakar. Puan: hedefin tamamı 100, fazlası en fazla ${n(w.scoreCap)}; teslimden sonra yazım listesine geri gönderilen her makale −${n(w.returnPenalty)}.`,
-    ),
-  );
+  // "Biten" ve puan tanımını anlatan açıklama notu kullanıcı isteğiyle kaldırıldı (tanım README'de)
   if (w.unknownTargets.length) {
     rows.push(noteLine(`<span style="color:${C.amber}">Hedefi girilmiş ama panoda bulunamayan: ${w.unknownTargets.map(esc).join(', ')}.</span>`));
   }
@@ -978,7 +973,6 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       for (const x of s.writers.writers) {
         lines.push(`- ${x.name}: ${x.target} / ${x.delivered} / ${x.returned} → ${x.score} puan${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
       }
-      lines.push(`Biten: revizeye ya da onaya ilk kez giden makale. Puan: hedefin tamamı 100, fazlası en fazla ${s.writers.scoreCap}; teslimden sonra yazım listesine geri gönderilen her makale -${s.writers.returnPenalty}.`);
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
     lines.push('', head('stages'));
