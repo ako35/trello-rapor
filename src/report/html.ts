@@ -250,7 +250,7 @@ function sectionHead(num: number, id: string, title: string, question: string, _
       <td width="48" valign="top"><div style="width:36px;height:36px;border-radius:11px;background:${C.accentSoft};color:${C.accent};font:700 15px/36px ${FONT};text-align:center">${num}</div></td>
       <td valign="middle">
         <div style="font:700 19px/1.3 ${FONT};color:${C.ink};letter-spacing:-.015em">${esc(title)}</div>
-        <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${question}</div>
+        ${question ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${question}</div>` : ''}
       </td>
     </tr>`)}
   </td></tr>`;
@@ -524,7 +524,8 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
 function stagesSection(ctx: Ctx): string[] {
   const { brand, nums } = ctx;
   return [
-    sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, 'İlerlemesinde sorun olan makaleler: nerede takıldılar, kimde ne kadar kaldılar', brand),
+    // Bölümün alt başlığı kullanıcı isteğiyle kaldırıldı
+    sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, '', brand),
     ...projectArticles(ctx),
   ];
 }
@@ -780,7 +781,6 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
   const legend = PHASES.filter((p) => used.has(p))
     .map((p) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(p))}${PHASE_LABEL[p]}</span>`)
     .join('');
-  const subTitle = (text: string): string => `<tr><td style="padding:14px 0 6px;font:700 15px/1.4 ${FONT};color:${C.ink}">${text}</td></tr>`;
   let cut = false;
   const groups = projectGroups(s).map((g) => {
     const back = g.cards.filter((c) => c.sentBack).length;
@@ -795,13 +795,12 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
     );
     return `<tr><td style="padding:14px 0 8px">${head}</td></tr><tr><td>${table(shown.map((c) => articleCard(c, phaseOf, isWaiting(s, c), lastMoveText(s, c, d))).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
   });
-  // Bölümün kuralını anlatan üst not kullanıcı isteğiyle kaldırıldı; sınırlar grafikteki aşama adlarının yanında yazar
+  // Kullanıcı isteğiyle kaldırılanlar: kuralı anlatan üst not, "Nerede takılıyorlar?" ve "Makale makale: …" ara başlıkları.
+  // Sınırlar grafikteki aşama adlarının yanında yazar.
   return [
     `<tr><td style="padding:0 0 6px">${stats}</td></tr>`,
-    subTitle('Nerede takılıyorlar?'),
-    `<tr><td style="padding:0 0 4px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
+    `<tr><td style="padding:14px 0 4px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
     `<tr><td style="padding:0 0 8px">${stageChart(counts, phaseOf)}</td></tr>`,
-    subTitle('Makale makale: neden dikkat istiyor, kimde ne kadar kaldı'),
     cut ? noteLine('E-postada yer sınırı nedeniyle her projenin en uzun bekleyen makaleleri; tamamı panelde.') : '',
     `<tr><td>${table(groups.join(''))}</td></tr>`,
     // Bekleme, toplam süre ve geri gönderilmeyi anlatan alt not kullanıcı isteğiyle kaldırıldı (tanımlar README'de)
@@ -979,8 +978,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     else {
       const phaseOf = stagePhases(s);
       lines.push(`Dikkat isteyen: ${cards.length} / ${all.length} yazarlı makale`);
-      lines.push(`Nerede takılıyorlar: ${watchCounts(s, cards).filter((r) => r.count).map((r) => `${r.label} ${r.count}`).join(', ')}`);
-      lines.push('Projeye göre, en uzun bekleyen önce (neden · yazar · toplam süre: aşama aşama süreler):');
+      lines.push(watchCounts(s, cards).filter((r) => r.count).map((r) => `${r.label} ${r.count}`).join(', '));
       for (const g of projectGroups(s)) {
         lines.push(`${g.name} — ${g.cards.length} makale`);
         for (const c of g.cards) {

@@ -57,7 +57,7 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /1\. ÖZET\nYayına alındı: 4/);
-    assert.match(r.text, /2\. MAKALELER NEREDE\?\nDikkat isteyen: .+\nNerede takılıyorlar: .+\nProjeye göre, en uzun bekleyen önce/);
+    assert.match(r.text, /2\. MAKALELER NEREDE\?\nDikkat isteyen: .+\nMakaleye Başlananlar · 14\+ gün \d+.*\n.+ — \d+ makale\n- /);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
@@ -200,8 +200,12 @@ describe('HTML rapor', () => {
     assert.ok(!r.text.includes('izlenen aşamalar:'), 'düz metinde de kural listesi yok');
     // Bekleme, toplam süre ve geri gönderilmeyi anlatan alt not da kaldırıldı (kullanıcı isteği)
     for (const gone of ['Bekleme: makalenin', 'Toplam: kart açıldığından', 'Geri gönderilme: teslimden']) assert.ok(!r.html.includes(gone) && !r.text.includes(gone), gone);
-    // Nerede takılıyorlar: yalnızca izlenen aşamalar, sınırlarıyla ve hat sırasıyla; boş olanlar soluk
-    assert.match(section, />Nerede takılıyorlar\?</);
+    // Kullanıcı isteğiyle kaldırıldı: bölümün alt başlığı ve "Nerede takılıyorlar?", "Makale makale: …" ara başlıkları
+    for (const gone of ['İlerlemesinde sorun olan makaleler', 'Nerede takılıyorlar', 'Makale makale', 'Projeye göre, en uzun']) {
+      assert.ok(!section.includes(gone) && !r.text.includes(gone), gone);
+    }
+    assert.match(section, />Makaleler nerede\?<\/div>\s*<\/td>/, 'başlığın altında soru satırı yok');
+    // Aşama grafiği: yalnızca izlenen aşamalar, sınırlarıyla ve hat sırasıyla; boş olanlar soluk
     assert.match(section, />Makaleye Başlananlar · 14\+ gün<\/td><td[^>]*><div style="width:100%;[^"]*background:#2A78D6"><\/div><\/td><td[^>]*>3<\/td>/);
     assert.match(section, />İç Onay · 30\+ gün<\/td><td[^>]*><div style="height:12px"><\/div><\/td><td[^>]*>–<\/td>/);
     assert.ok(section.indexOf('>İç Onay · 30+ gün<') < section.indexOf('>Yayına Hazır · 30+ gün<') && section.indexOf('>Yayına Hazır · 30+ gün<') < section.indexOf('>Yayın Öncesi SEO Ayarları · 30+ gün<'));
@@ -219,7 +223,7 @@ describe('HTML rapor', () => {
     // Düz metin
     assert.match(
       r.text,
-      /2\. MAKALELER NEREDE\?\nDikkat isteyen: 3 \/ 21 yazarlı makale\nNerede takılıyorlar: Makaleye Başlananlar · 14\+ gün 3\n/,
+      /2\. MAKALELER NEREDE\?\nDikkat isteyen: 3 \/ 21 yazarlı makale\nMakaleye Başlananlar · 14\+ gün 3\nFıkıh — 2 makale\n/,
     );
     assert.match(r.text, /Fıkıh — 2 makale\n- Fıkıh 21 — 90\+ gündür Makaleye Başlananlar aşamasında · Ayşe Yılmaz · toplam 90\+ gün/);
     assert.match(r.text, /- Fıkıh 14 — 30 gündür Makaleye Başlananlar aşamasında · Ayşe Yılmaz · son hareket 8 Eki 2026: Transkript ve İçerik Ekleme → Makaleye Başlananlar · toplam 60 gün/);
@@ -273,7 +277,7 @@ describe('HTML rapor', () => {
       r.text,
       /- Fıkıh 10 \/ Rüya Çeşitleri — 3 gündür İç Onay aşamasında · 1 kez geri gönderildi · Ayşe Yılmaz, Can Öztürk · son hareket 4 Kas 2026: Revize → İç Onay · toplam 40 gün: Transkript ve İçerik Ekleme 5 gün, Makaleye Başlananlar 22 gün \(Ayşe Yılmaz 22 gün, Can Öztürk 7 gün\), Revize 10 gün, İç Onay 3 gün/,
     );
-    assert.match(r.text, /Nerede takılıyorlar: Makaleye Başlananlar · 14\+ gün 3, Revize · 4\+ gün 3, İç Onay · 3\+ gün 2, Uzman Onayı · 30\+ gün 1\n/);
+    assert.match(r.text, /\nMakaleye Başlananlar · 14\+ gün 3, Revize · 4\+ gün 3, İç Onay · 3\+ gün 2, Uzman Onayı · 30\+ gün 1\n/);
     // Geçersiz ayar açık hatayla durur
     assert.throws(() => loadConfig({ WATCH_STAGES: 'Başlanan=0' }), /WATCH_STAGES geçersiz: "Başlanan=0"/);
     assert.throws(() => loadConfig({ WATCH_STAGES: 'İç Onay' }), /WATCH_STAGES geçersiz/);
