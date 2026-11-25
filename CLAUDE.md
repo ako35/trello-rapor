@@ -68,9 +68,10 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi.
 - Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve **tek uyarı grafiği**: her makale bir
   satır, en uzun bekleyen önce; adın altında **en son kimde** ve hangi aşamada, sağda **kaç gündür o aşamada**.
   Kullanıcı "bu kadarı yeterli" dedi; karta başka bilgi ekleme.
-- "En son kimde" (`CardRef.holder`): makalenin **yazarlarından** karta en son eklenen ve hâlâ kartta olan; ekleme okunan
-  geçmişte yoksa en uzun yazan, yazar yoksa karttaki ilk kişi. Yazarlarla sınırlı, çünkü Kontrol Seo çoğu karta en son
-  eklenir; panelde yazar seçildiyse yalnızca seçilenler sayılır.
+- "En son kimde" (`CardRef.holder`): karta **en son eklenen** ve hâlâ kartta olan kişi, kim olursa olsun (yazar
+  seçimine bakılmaz; Kontrol Seo en son eklendiyse Kontrol Seo görünür). Ekleme okunan geçmişte yoksa en uzun yazan,
+  yazar yoksa karttaki ilk kişi. Kullanıcı kararı (2026-11-25): "en son hangi aşamada ve kimdeyse onu göstersin";
+  yazarla sınırlamayı **bir daha önerme**.
 
 ### Bekleme sayacı
 

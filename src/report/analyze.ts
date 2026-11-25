@@ -132,9 +132,8 @@ export interface CardRef {
   /** Makale listesi: yazar başına yazım aşamasında karta atanmışken geçen süre (gün), en uzun önce */
   writerTimes?: { name: string; days: number }[];
   /**
-   * Makale listesi: makale en son kimde. Yazarlarından karta en son eklenen ve hâlâ kartta olan (panelde yazar
-   * seçildiyse yalnızca seçilenler; ortak atanan kontrol hesapları sayılmaz); ekleme okunan geçmişte yoksa en uzun
-   * yazan, yazar yoksa karttaki ilk kişi. Kimse yoksa yok.
+   * Makale listesi: makale en son kimde. Karta en son eklenen ve hâlâ kartta olan kişi (yazar seçimine bakılmaz);
+   * ekleme okunan geçmişte yoksa en uzun yazan, yazar yoksa karttaki ilk kişi. Kimse yoksa yok.
    */
   holder?: string;
 }
@@ -556,13 +555,11 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   }
   const ageOf = (c: TrelloCard): Age => stageAge.get(c.id) ?? { days: 0, atLeast: false };
   /**
-   * Makale en son kimde: makalenin yazarları arasından karta en son eklenen ve hâlâ kartta olan (hareketler zaman
-   * sırasıyla). Yazarlarla sınırlı, çünkü ortak atanan kontrol hesabı (Kontrol Seo) çoğu karta en son eklenir.
+   * Makale en son kimde (kullanıcı kararı 2026-11-25: kim olursa olsun en son kimdeyse): karta en son eklenen ve hâlâ
+   * kartta olan kişi (hareketler zaman sırasıyla). Yazar seçimine bakılmaz; Kontrol Seo en son eklendiyse o görünür.
    */
-  const lastAddedOf = (c: TrelloCard, writers: readonly string[]): string | undefined => {
-    const last = (additions.get(c.id) ?? [])
-      .filter((x) => Number.isFinite(x.t) && c.idMembers.includes(x.member) && writers.includes(memberName(x.member)))
-      .pop();
+  const lastAddedOf = (c: TrelloCard): string | undefined => {
+    const last = (additions.get(c.id) ?? []).filter((x) => Number.isFinite(x.t) && c.idMembers.includes(x.member)).pop();
     return last ? memberName(last.member) : undefined;
   };
   const dwellOf = (c: TrelloCard): Age => dwellAge.get(c.id) ?? { days: 0, atLeast: false };
@@ -992,7 +989,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
         return ref(c, {
           times: t,
           writers,
-          holder: lastAddedOf(c, writers) ?? writers[0] ?? (c.idMembers[0] ? memberName(c.idMembers[0]) : undefined),
+          holder: lastAddedOf(c) ?? writers[0] ?? (c.idMembers[0] ? memberName(c.idMembers[0]) : undefined),
           writerTimes: writerTimesOf(c),
           sentBack: walkExtra.get(c.id)?.sentBack ?? 0,
           daysInStage: ageOf(c).days,

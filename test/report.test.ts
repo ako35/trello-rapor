@@ -234,7 +234,7 @@ describe('HTML rapor', () => {
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
   });
 
-  it('izlenen aşamalar ve sınırları ayarlanabilir (WATCH_STAGES); en son kimde: yazarlardan karta en son eklenen', () => {
+  it('izlenen aşamalar ve sınırları ayarlanabilir (WATCH_STAGES); en son kimde: karta en son eklenen kişi', () => {
     const stats = watchStats();
     const s = stats[0]!;
     assert.deepEqual(watchLimits(s), [
@@ -253,16 +253,17 @@ describe('HTML rapor', () => {
     assert.equal(rows.size, 9);
     // Renk aşamanın türü: revize turuncu, onay yeşil
     assert.deepEqual(rows.get('Fıkıh 5'), ['Mehmet Kaya · Uzman Onayı', '39', '#1BAF7A', '35 gün']);
-    // Fıkıh 10'a önce Ayşe Yılmaz, sonra Can Öztürk eklendi, ikisi de yazdı: en son eklenen
+    // Fıkıh 10'a önce Ayşe Yılmaz, sonra Can Öztürk eklendi: en son eklenen
     assert.deepEqual(rows.get('Fıkıh 10 / Rüya Çeşitleri'), ['Can Öztürk · İç Onay', '3', '#1BAF7A', '3 gün']);
-    // Siyer 10'a Can Öztürk revizedeyken eklendi, yazmadı (ortak atanan kontrol hesabı gibi): yazar Zeynep Demir kalır
-    assert.deepEqual(rows.get('Siyer 10 - Nadr bin Haris'), ['Zeynep Demir · Revize', '18', '#EB6834', '16 gün']);
+    // Siyer 10'a Can Öztürk revizedeyken eklendi, yazmadı (ortak atanan kontrol hesabı gibi): yine de en son o eklendi,
+    // makale onda görünür (kullanıcı kararı: kim olursa olsun en son kimdeyse)
+    assert.deepEqual(rows.get('Siyer 10 - Nadr bin Haris'), ['Can Öztürk · Revize', '18', '#EB6834', '16 gün']);
     // Ekleme okunan geçmişte yoksa yazar
     assert.deepEqual(rows.get('Evliya Enbiya Asfiya Penceresi'), ['Ayşe Yılmaz · İç Onay', '24', '#1BAF7A', '22 gün']);
-    // Panelde yazar seçildiyse yalnızca seçilenler: Can Öztürk seçilmediyse Fıkıh 10 Ayşe Yılmaz'da
+    // Panelde yazar seçimine bakılmaz: Can Öztürk seçilmese de Fıkıh 10 en son eklenen Can Öztürk'te
     const opts = analyzeOptions({ ...loadConfig({ WATCH_STAGES: 'İç Onay=3' }), writers: ['m-ayse', 'm-mehmet', 'm-zeynep'] }, NOW, 7);
     const picked = analyze(demoSnapshot(NOW), opts).articles!.find((c) => c.name === 'Fıkıh 10 / Rüya Çeşitleri')!;
-    assert.equal(picked.holder, 'Ayşe Yılmaz');
+    assert.deepEqual([picked.writers, picked.holder], [['Ayşe Yılmaz'], 'Can Öztürk']);
     assert.match(section, /●<\/span> Revize 4\+ gün<\/span>/);
     assert.ok(!section.includes('geri gönderildi') && !section.includes(' title="'), 'geri gönderilme etiketi yok; e-postada üzerine gelince açıklaması yok (boyut)');
     assert.match(r.text, /\nMakaleye Başlananlar 14\+ gün, Revize 4\+ gün, İç Onay 3\+ gün, Uzman Onayı 30\+ gün\n/);
