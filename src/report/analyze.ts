@@ -131,6 +131,12 @@ export interface CardRef {
   sentBack?: number;
   /** Makale listesi: yazar başına yazım aşamasında karta atanmışken geçen süre (gün), en uzun önce */
   writerTimes?: { name: string; days: number }[];
+  /**
+   * Makale listesi: makale en son kimde. Yazarlarından karta en son eklenen ve hâlâ kartta olan (panelde yazar
+   * seçildiyse yalnızca seçilenler; ortak atanan kontrol hesapları sayılmaz); ekleme okunan geçmişte yoksa en uzun
+   * yazan, yazar yoksa karttaki ilk kişi. Kimse yoksa yok.
+   */
+  holder?: string;
 }
 
 export interface StageStat {
@@ -549,6 +555,16 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     if (Object.keys(info).length) stageEntry.set(c.id, info);
   }
   const ageOf = (c: TrelloCard): Age => stageAge.get(c.id) ?? { days: 0, atLeast: false };
+  /**
+   * Makale en son kimde: makalenin yazarları arasından karta en son eklenen ve hâlâ kartta olan (hareketler zaman
+   * sırasıyla). Yazarlarla sınırlı, çünkü ortak atanan kontrol hesabı (Kontrol Seo) çoğu karta en son eklenir.
+   */
+  const lastAddedOf = (c: TrelloCard, writers: readonly string[]): string | undefined => {
+    const last = (additions.get(c.id) ?? [])
+      .filter((x) => Number.isFinite(x.t) && c.idMembers.includes(x.member) && writers.includes(memberName(x.member)))
+      .pop();
+    return last ? memberName(last.member) : undefined;
+  };
   const dwellOf = (c: TrelloCard): Age => dwellAge.get(c.id) ?? { days: 0, atLeast: false };
   const historyOf = new Map<string, TrelloAction[]>();
   for (const a of actions) {
@@ -972,9 +988,11 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       .map((c) => {
         // Aşama dökümü ve yazar süreleri "Makaleler nerede?" grafiklerinde gösterilir
         const t = timesOf(c.id, c);
+        const writers = writersOf(c);
         return ref(c, {
           times: t,
-          writers: writersOf(c),
+          writers,
+          holder: lastAddedOf(c, writers) ?? writers[0] ?? (c.idMembers[0] ? memberName(c.idMembers[0]) : undefined),
           writerTimes: writerTimesOf(c),
           sentBack: walkExtra.get(c.id)?.sentBack ?? 0,
           daysInStage: ageOf(c).days,

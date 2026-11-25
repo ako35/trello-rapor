@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions, membersOnlyWriters, NO_LABEL, UNASSIGNED } from '../src/report/analyze.ts';
-import { listedArticles, problemArticles, shortStage, watchLimits, stagePhases, changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, projectGroups, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
+import { listedArticles, problemArticles, shortStage, watchLimits, stagePhases, changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { scoreWriters } from '../src/report/writers.ts';
 import { fakeTrello } from './helpers.ts';
@@ -17,6 +17,9 @@ const NOW = new Date('2026-11-07T09:00:00Z');
 const demoStats = (snap = demoSnapshot(NOW)) => [analyze(snap, analyzeOptions(loadConfig({}), NOW, 7))];
 /** Daha çok aşamanın izlendiği ayarla (revize, iç onay ve uzman onayı da): kart çeşitleri ve kısaltma için */
 const watchStats = () => [analyze(demoSnapshot(NOW), analyzeOptions(loadConfig({ WATCH_STAGES: 'Başlanan=14,Revize=4,İç Onay=3,Uzman=30' }), NOW, 7))];
+/** "Makaleler nerede?" uyarı grafiğinin satırları: [makale, en son kimde · aşama, çubuk genişliği %, renk, gün] */
+const chartRows = (section: string): string[][] =>
+  [...section.matchAll(/<td width="46%" style="padding:7px[^>]*><div[^>]*>(?:<a [^>]*>)?([^<]+)(?:<\/a>)?<\/div><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div(?: title="[^"]*")? style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
 
 describe('ayarlar', () => {
   it('varsayılanları uygular', () => {
@@ -57,7 +60,7 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /1\. ÖZET\nYayına alındı: 4/);
-    assert.match(r.text, /2\. MAKALELER NEREDE\?\nDikkat isteyen: .+\nMakaleye Başlananlar · 14\+ gün \d+.*\n.+ — \d+ makale\n- /);
+    assert.match(r.text, /2\. MAKALELER NEREDE\?\nDikkat isteyen: 6 \/ 21 yazarlı makale\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n- Fıkıh 21 — Ayşe Yılmaz · Makaleye Başlananlar · 90\+ gün\n/);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
@@ -72,9 +75,10 @@ describe('HTML rapor', () => {
       assert.ok(!html.includes(gone) && !r.text.includes(gone), gone);
     }
     assert.ok(!r.text.includes('DİKKAT GEREKENLER'));
-    // Uzun süredir bekleyen: "Makaleler nerede?" ile aynı kural, izlenen aşamada sınırı aşmış (Makaleye Başlananlar'da 14+ gün: 4 makale)
-    assert.match(html, /Uzun süredir bekliyor[\s\S]{0,400}>4<\/div><div[^>]*>İzlenen aşamada sınırı aşmış<\/div>/, 'Özet kutusunda bekleyen sayısı kalır');
-    assert.match(r.text, /Uzun süredir bekliyor \(izlenen aşamada sınırı aşmış: Makaleye Başlananlar 14 gün · İç Onay 30 gün · Yayın Öncesi SEO Ayarları 30 gün\): 4\n/);
+    // Uzun süredir bekleyen: "Makaleler nerede?" ile aynı kural, izlenen aşamada sınırı aşmış (Makaleye Başlananlar 7+, İç Onay
+    // 15+ gün); Özet bütün panoyu sayar (atanmamış makaleler dahil: 8), bölüm yalnızca yazarlıları gösterir (6)
+    assert.match(html, /Uzun süredir bekliyor[\s\S]{0,400}>8<\/div><div[^>]*>İzlenen aşamada sınırı aşmış<\/div>/, 'Özet kutusunda bekleyen sayısı kalır');
+    assert.match(r.text, /Uzun süredir bekliyor \(izlenen aşamada sınırı aşmış: Makaleye Başlananlar 7 gün · İç Onay 15 gün · Yayın Öncesi SEO Ayarları 15 gün\): 8\n/);
     assert.match(html, /Geri gönderildi[\s\S]{0,400}>3<\/div>/, 'Özet kutusunda geri gönderilen sayısı kalır');
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'içindekiler satırı yok');
     let last = html.indexOf('class="hero"');
@@ -115,10 +119,10 @@ describe('HTML rapor', () => {
 
   it('önceki dönem varsa değişim oklarını iyi/kötü rengine göre çizer', () => {
     const stats = demoStats();
-    const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 6, advanced: 13, returned: 5 };
+    const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 10, advanced: 13, returned: 5 };
     const r = renderReport(stats, { ...meta, previous: prev, periodDays: 7 });
     assert.match(r.html, /color:#067647[^>]*>▲ 2</); // yayına alınan 2 -> 4: yeşil artış
-    assert.match(r.html, /color:#067647[^>]*>▼ 2</); // bekleyen 6 -> 4: yeşil düşüş
+    assert.match(r.html, /color:#067647[^>]*>▼ 2</); // bekleyen 10 -> 8: yeşil düşüş
     assert.match(r.html, /color:#5B6576[^>]*>▼ 2</); // revizyona dönen 5 -> 3: nötr
     assert.match(r.html, /= değişmedi/); // aşama ilerleyen 13 -> 13
     assert.match(r.html, /Oklar geçen haftaya göre değişimi gösterir/);
@@ -172,67 +176,65 @@ describe('HTML rapor', () => {
     assert.ok(!r.html.includes('Uyarı:'), 'listeler eşleştiğinde uyarı kutusu yok');
   });
 
-  it('"Makaleler nerede?": yalnızca izlenen aşamalarda sınırı dolduranlar (kullanıcı kararı); en uzun bekleyen önce', () => {
+  it('"Makaleler nerede?": izlenen aşamada sınırı dolduranlar tek grafikte (kullanıcı kararı); en son kimde, kaç gündür', () => {
     const stats = demoStats();
     const s = stats[0]!;
-    // Varsayılan: Makaleye Başlananlar 14, İç Onay / İstanbul Onay / Yayın Öncesi SEO 30 gün (örnek panoda İstanbul Onay yok);
-    // Yayına Hazır izlenmez (kullanıcı kararı)
+    // Kullanıcı kararı (2026-11-25): Makaleye Başlananlar 7 gün; İç Onay, İstanbul Onay, Yayın Öncesi SEO 15 gün (örnek
+    // panoda İstanbul Onay yok); Yayına Hazır izlenmez
     assert.deepEqual(watchLimits(s), [
-      { name: 'Makaleye Başlananlar', days: 14 },
-      { name: 'Makale İç Onay', days: 30 },
-      { name: 'Yayın Öncesi SEO Ayarları', days: 30 },
+      { name: 'Makaleye Başlananlar', days: 7 },
+      { name: 'Makale İç Onay', days: 15 },
+      { name: 'Yayın Öncesi SEO Ayarları', days: 15 },
     ]);
     const r = renderReport(stats, meta);
     const section = r.html.slice(r.html.indexOf('>Makaleler nerede?</div>'), r.html.indexOf('>Kişiler</div>'));
-    const problems = problemArticles(s);
-    assert.deepEqual(problems.map((c) => c.name), ['Fıkıh 21', 'Fıkıh 14', 'Siyer 17 - Miraç']);
-    assert.equal((section.match(/<\/b><br>toplam<\/td>/g) ?? []).length, problems.length, 'her sorunlu makale bir kart; e-postada da kısaltılmaz');
-    // İzlenmeyen aşamadakiler (Uzman Onayı 35 gün, Revize 16 gün), sınırın altındakiler (İç Onay 22 gün, Makaleye Başlananlar 12 gün)
-    // ve yalnızca geri gönderilenler girmez
-    for (const gone of ['Fıkıh 5', 'Siyer 10 - Nadr bin Haris', 'Evliya Enbiya Asfiya Penceresi', 'Siyer 16 - Taif', 'Fıkıh 10 / Rüya Çeşitleri', 'Fıkıh 18']) {
+    assert.deepEqual(
+      problemArticles(s).map((c) => c.name),
+      ['Fıkıh 21', 'Fıkıh 14', 'Siyer 17 - Miraç', 'Evliya Enbiya Asfiya Penceresi', 'Siyer 16 - Taif', 'Namaz (9. Söz) 1.4'],
+    );
+    assert.match(section, /Dikkat isteyen \(yazar atanmış 21 makaleden\)<\/div><div[^>]*>6<\/div>/);
+    // Grafik: her makale bir satır, en uzun bekleyen önce; adın altında en son kimde ve hangi aşamada, sağda kaç gündür.
+    // Çubuk en uzun beklemeye göre ölçeklenir; renk aşamanın türü (yazım mavi, onay yeşil). E-postada da kısaltılmaz.
+    assert.deepEqual(chartRows(section), [
+      ['Fıkıh 21', 'Ayşe Yılmaz · Makaleye Başlananlar', '100', '#2A78D6', '90+ gün'],
+      ['Fıkıh 14', 'Ayşe Yılmaz · Makaleye Başlananlar', '33', '#2A78D6', '30 gün'],
+      ['Siyer 17 - Miraç', 'Zeynep Demir · Makaleye Başlananlar', '28', '#2A78D6', '25 gün'],
+      ['Evliya Enbiya Asfiya Penceresi', 'Ayşe Yılmaz · İç Onay', '24', '#1BAF7A', '22 gün'],
+      ['Siyer 16 - Taif', 'Zeynep Demir · Makaleye Başlananlar', '13', '#2A78D6', '12 gün'],
+      ['Namaz (9. Söz) 1.4', 'Mehmet Kaya · Makaleye Başlananlar', '11', '#2A78D6', '10 gün'],
+    ]);
+    assert.ok(!section.includes('makale daha') && !section.includes('E-postada yer sınırı') && !section.includes('<details'));
+    // Renk anahtarı: izlenen aşamalar ve sınırları; Yayına Hazır yok
+    assert.match(section, /●<\/span> Makaleye Başlananlar 7\+ gün<\/span>.*●<\/span> İç Onay 15\+ gün<\/span>.*●<\/span> Yayın Öncesi SEO Ayarları 15\+ gün<\/span>/s);
+    assert.ok(!section.includes('Yayına Hazır'), 'Yayına Hazır izlenmez');
+    // İzlenmeyen aşamadakiler (Uzman Onayı 35 gün, Revize 16 ve 4 gün), sınırın altındakiler (İç Onay 3 gün) ve yalnızca geri
+    // gönderilenler girmez
+    for (const gone of ['Fıkıh 5', 'Siyer 10 - Nadr bin Haris', 'Fıkıh 18', 'Dua Penceresi', 'Fıkıh 10 / Rüya Çeşitleri']) {
       assert.ok(!section.includes(`>${esc(gone)}<`), `gösterilmez: ${gone}`);
     }
-    assert.ok(!section.includes('makale daha') && !section.includes('E-postada yer sınırı') && !section.includes('<details'));
-    // Özet sayı ve kural
-    assert.match(section, /Dikkat isteyen \(yazar atanmış 21 makaleden\)<\/div><div[^>]*>3<\/div>/);
-    // Kuralı anlatan üst not kullanıcı isteğiyle kaldırıldı; sınırlar grafikte aşama adlarının yanında
+    // Kullanıcı isteğiyle grafikle değiştirildi: projelere göre makale kartları, bekleme etiketi, son hareket satırı, geri
+    // gönderilme etiketi, zaman çubuğu ve toplam süre, aşama başına sayı grafiği
+    for (const gone of ['>Fıkıh</td>', 'gündür Makaleye Başlananlar aşamasında', 'Son hareket', 'geri gönderildi', 'Yazar: ', '<br>toplam', '· 7+ gün', '· 15+ gün', 'makale &nbsp;·']) {
+      assert.ok(!section.includes(gone), `kaldırıldı: ${gone}`);
+    }
+    // Kuralı anlatan üst not, alt tanım notu, alt başlık ve ara başlıklar kullanıcı isteğiyle kaldırıldı
     assert.ok(!section.includes('Yazar atanmış makalelerden izlenen') && !section.includes('Diğer aşamalardakiler gösterilmez'), 'üst not yok');
     assert.ok(!r.text.includes('izlenen aşamalar:'), 'düz metinde de kural listesi yok');
-    // Bekleme, toplam süre ve geri gönderilmeyi anlatan alt not da kaldırıldı (kullanıcı isteği)
     for (const gone of ['Bekleme: makalenin', 'Toplam: kart açıldığından', 'Geri gönderilme: teslimden']) assert.ok(!r.html.includes(gone) && !r.text.includes(gone), gone);
-    // Kullanıcı isteğiyle kaldırıldı: bölümün alt başlığı ve "Nerede takılıyorlar?", "Makale makale: …" ara başlıkları
     for (const gone of ['İlerlemesinde sorun olan makaleler', 'Nerede takılıyorlar', 'Makale makale', 'Projeye göre, en uzun']) {
       assert.ok(!section.includes(gone) && !r.text.includes(gone), gone);
     }
     assert.match(section, />Makaleler nerede\?<\/div>\s*<\/td>/, 'başlığın altında soru satırı yok');
-    // Aşama grafiği: yalnızca izlenen aşamalar, sınırlarıyla ve hat sırasıyla; boş olanlar soluk
-    assert.match(section, />Makaleye Başlananlar · 14\+ gün<\/td><td[^>]*><div style="width:100%;[^"]*background:#2A78D6"><\/div><\/td><td[^>]*>3<\/td>/);
-    assert.match(section, />İç Onay · 30\+ gün<\/td><td[^>]*><div style="height:12px"><\/div><\/td><td[^>]*>–<\/td>/);
-    assert.ok(section.indexOf('>İç Onay · 30+ gün<') < section.indexOf('>Yayın Öncesi SEO Ayarları · 30+ gün<'));
-    assert.ok(!section.includes('Yayına Hazır ·'), 'Yayına Hazır izlenmez, grafikte yok');
-    for (const x of ['Uzman Onayı', 'Revize', 'Transkript ve İçerik Ekleme']) assert.ok(!section.includes(`>${x} ·`), `izlenmeyen aşama grafikte yok: ${x}`);
-    // Projeler ve kartlar: en uzun bekleyen önce; neden turuncu etikette, son hareket altında
-    const at = (x: string): number => section.indexOf(x);
-    assert.ok(at('>Fıkıh</td>') < at('>Siyer</td>') && at('>Fıkıh 21<') < at('>Fıkıh 14<'));
-    const card = (name: string): string => section.slice(at(name), section.indexOf('</div></td></tr>', at(name)));
-    const f14 = card('>Fıkıh 14<');
-    assert.match(f14, /background:#FEF0C7;color:#8A4B08;font-weight:600">30 gündür Makaleye Başlananlar aşamasında<\/span>/);
-    assert.ok(!f14.includes('Şu an') && f14.includes('Yazar: Ayşe Yılmaz'));
-    assert.match(f14, /<div style="padding-top:2px">Son hareket 8 Eki 2026: Transkript ve İçerik Ekleme → Makaleye Başlananlar<\/div>/);
-    assert.ok(!card('>Fıkıh 21<').includes('Son hareket'), '90+ gün: aşamaya giriş okunan geçmişten eski');
-    assert.match(card('>Fıkıh 21<'), />90\+ gündür Makaleye Başlananlar aşamasında</);
-    // Düz metin
+    // Düz metin: grafikle aynı satırlar
     assert.match(
       r.text,
-      /2\. MAKALELER NEREDE\?\nDikkat isteyen: 3 \/ 21 yazarlı makale\nMakaleye Başlananlar · 14\+ gün 3\nFıkıh — 2 makale\n/,
+      /2\. MAKALELER NEREDE\?\nDikkat isteyen: 6 \/ 21 yazarlı makale\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n- Fıkıh 21 — Ayşe Yılmaz · Makaleye Başlananlar · 90\+ gün\n- Fıkıh 14 — Ayşe Yılmaz · Makaleye Başlananlar · 30 gün\n- Siyer 17 - Miraç — Zeynep Demir · Makaleye Başlananlar · 25 gün\n- Evliya Enbiya Asfiya Penceresi — Ayşe Yılmaz · İç Onay · 22 gün\n- Siyer 16 - Taif — Zeynep Demir · Makaleye Başlananlar · 12 gün\n- Namaz \(9\. Söz\) 1\.4 — Mehmet Kaya · Makaleye Başlananlar · 10 gün\n\n3\. KİŞİLER/,
     );
-    assert.match(r.text, /Fıkıh — 2 makale\n- Fıkıh 21 — 90\+ gündür Makaleye Başlananlar aşamasında · Ayşe Yılmaz · toplam 90\+ gün/);
-    assert.match(r.text, /- Fıkıh 14 — 30 gündür Makaleye Başlananlar aşamasında · Ayşe Yılmaz · son hareket 8 Eki 2026: Transkript ve İçerik Ekleme → Makaleye Başlananlar · toplam 60 gün/);
-    assert.ok(!r.text.includes('- Fıkıh 5 ') && !r.text.includes('- Fıkıh 10 '), 'gösterilmeyen makale düz metinde de yok');
+    for (const gone of ['son hareket', 'toplam ', 'Fıkıh — ', 'geri gönderildi']) assert.ok(!r.text.slice(r.text.indexOf('2. MAKALELER'), r.text.indexOf('3. KİŞİLER')).includes(gone), `düz metinde yok: ${gone}`);
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
   });
 
-  it('izlenen aşamalar ve sınırları ayarlanabilir (WATCH_STAGES); geri gönderilende kırmızı etiket, zaman çubuğu', () => {
+  it('izlenen aşamalar ve sınırları ayarlanabilir (WATCH_STAGES); en son kimde: yazarlardan karta en son eklenen', () => {
     const stats = watchStats();
     const s = stats[0]!;
     assert.deepEqual(watchLimits(s), [
@@ -247,38 +249,24 @@ describe('HTML rapor', () => {
     );
     const r = renderReport(stats, meta);
     const section = r.html.slice(r.html.indexOf('>Makaleler nerede?</div>'), r.html.indexOf('>Kişiler</div>'));
-    for (const label of ['Hazırlık', 'Yazım', 'Revize', 'Onay ve yayın hazırlığı']) assert.ok(section.includes(`</span> ${label}</span>`), label);
-    assert.match(section, />Revize · 4\+ gün<\/td><td[^>]*><div style="width:100%;[^"]*background:#EB6834"><\/div><\/td><td[^>]*>3<\/td>/);
-    assert.match(section, />Uzman Onayı · 30\+ gün<\/td><td[^>]*><div style="width:33%;[^"]*background:#1BAF7A"><\/div><\/td><td[^>]*>1<\/td>/);
-    assert.match(section, />5 makale &nbsp;·&nbsp; <span[^>]*>2 geri gönderildi<\/span>/);
-    const at = (x: string): number => section.indexOf(x);
-    const order = ['>Fıkıh 21<', '>Fıkıh 5<', '>Fıkıh 14<', '>Fıkıh 18<', '>Fıkıh 10 / Rüya'].map(at);
-    assert.ok(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]!)), 'Fıkıh içinde en uzun bekleyen önce');
-    const card = (name: string): string => section.slice(at(name), section.indexOf('</div></td></tr>', at(name)));
-    const f5 = card('>Fıkıh 5<');
-    assert.match(f5, />35 gündür Uzman Onayı aşamasında<\/span>/);
-    assert.match(f5, /<div style="padding-top:2px">Son hareket 3 Eki 2026: İç Onay → Uzman Onayı<\/div>/);
-    assert.match(card('>Fıkıh 18<'), /Son hareket 3 Kas 2026: Uzman Onayı → Revize \(geri döndü\)/);
-    const f10 = card('>Fıkıh 10 / Rüya');
-    assert.match(f10, /background:#FEF0C7;color:#8A4B08;font-weight:600">3 gündür İç Onay aşamasında<\/span>/);
-    assert.match(f10, /background:#FEE4E2;color:#B42318;font-weight:600">↩ 1 kez geri gönderildi<\/span>/);
-    assert.match(f10, /Yazar: Ayşe Yılmaz, Can Öztürk/);
-    assert.match(f10, /<b style="font-size:15px;color:#172033">40 gün<\/b><br>toplam/);
-    // Zaman çubuğu ve aşama aşama süreler (yazım aşamasında yazar başına süre)
-    assert.deepEqual([...f10.matchAll(/width="([\d.]+)%" bgcolor="(#[0-9A-F]{6})"/g)].map((m) => [m[1], m[2]]), [
-      ['12.5', '#A3ABB8'],
-      ['55', '#2A78D6'],
-      ['25', '#EB6834'],
-      ['7.5', '#1BAF7A'],
-    ]);
-    assert.equal(f10.match(/border-left:2px solid #F4F5F8/g)?.length, 3, 'parçalar arasında kart zemininde 2 piksel boşluk');
-    assert.match(f10, /Transkript ve İçerik Ekleme <b[^>]*>5 gün<\/b>.*Makaleye Başlananlar <b[^>]*>22 gün<\/b> \(Ayşe Yılmaz 22 gün, Can Öztürk 7 gün\).*Revize <b[^>]*>10 gün<\/b>.*İç Onay <b[^>]*>3 gün<\/b>/s);
-    assert.ok(!f10.includes(' title="'), 'e-postada üzerine gelince açıklaması yok (boyut)');
-    assert.match(
-      r.text,
-      /- Fıkıh 10 \/ Rüya Çeşitleri — 3 gündür İç Onay aşamasında · 1 kez geri gönderildi · Ayşe Yılmaz, Can Öztürk · son hareket 4 Kas 2026: Revize → İç Onay · toplam 40 gün: Transkript ve İçerik Ekleme 5 gün, Makaleye Başlananlar 22 gün \(Ayşe Yılmaz 22 gün, Can Öztürk 7 gün\), Revize 10 gün, İç Onay 3 gün/,
-    );
-    assert.match(r.text, /\nMakaleye Başlananlar · 14\+ gün 3, Revize · 4\+ gün 3, İç Onay · 3\+ gün 2, Uzman Onayı · 30\+ gün 1\n/);
+    const rows = new Map(chartRows(section).map(([name, ...rest]) => [name, rest]));
+    assert.equal(rows.size, 9);
+    // Renk aşamanın türü: revize turuncu, onay yeşil
+    assert.deepEqual(rows.get('Fıkıh 5'), ['Mehmet Kaya · Uzman Onayı', '39', '#1BAF7A', '35 gün']);
+    // Fıkıh 10'a önce Ayşe Yılmaz, sonra Can Öztürk eklendi, ikisi de yazdı: en son eklenen
+    assert.deepEqual(rows.get('Fıkıh 10 / Rüya Çeşitleri'), ['Can Öztürk · İç Onay', '3', '#1BAF7A', '3 gün']);
+    // Siyer 10'a Can Öztürk revizedeyken eklendi, yazmadı (ortak atanan kontrol hesabı gibi): yazar Zeynep Demir kalır
+    assert.deepEqual(rows.get('Siyer 10 - Nadr bin Haris'), ['Zeynep Demir · Revize', '18', '#EB6834', '16 gün']);
+    // Ekleme okunan geçmişte yoksa yazar
+    assert.deepEqual(rows.get('Evliya Enbiya Asfiya Penceresi'), ['Ayşe Yılmaz · İç Onay', '24', '#1BAF7A', '22 gün']);
+    // Panelde yazar seçildiyse yalnızca seçilenler: Can Öztürk seçilmediyse Fıkıh 10 Ayşe Yılmaz'da
+    const opts = analyzeOptions({ ...loadConfig({ WATCH_STAGES: 'İç Onay=3' }), writers: ['m-ayse', 'm-mehmet', 'm-zeynep'] }, NOW, 7);
+    const picked = analyze(demoSnapshot(NOW), opts).articles!.find((c) => c.name === 'Fıkıh 10 / Rüya Çeşitleri')!;
+    assert.equal(picked.holder, 'Ayşe Yılmaz');
+    assert.match(section, /●<\/span> Revize 4\+ gün<\/span>/);
+    assert.ok(!section.includes('geri gönderildi') && !section.includes(' title="'), 'geri gönderilme etiketi yok; e-postada üzerine gelince açıklaması yok (boyut)');
+    assert.match(r.text, /\nMakaleye Başlananlar 14\+ gün, Revize 4\+ gün, İç Onay 3\+ gün, Uzman Onayı 30\+ gün\n/);
+    assert.match(r.text, /\n- Fıkıh 10 \/ Rüya Çeşitleri — Can Öztürk · İç Onay · 3 gün\n/);
     // Geçersiz ayar açık hatayla durur
     assert.throws(() => loadConfig({ WATCH_STAGES: 'Başlanan=0' }), /WATCH_STAGES geçersiz: "Başlanan=0"/);
     assert.throws(() => loadConfig({ WATCH_STAGES: 'İç Onay' }), /WATCH_STAGES geçersiz/);
@@ -304,21 +292,25 @@ describe('HTML rapor', () => {
     const r = renderReport([calm], meta);
     const section = r.html.slice(r.html.indexOf('>Makaleler nerede?</div>'), r.html.indexOf('>Kişiler</div>'));
     assert.match(section, /Şu an takılan makale yok: yazar atanmış 21 makalenin hiçbiri izlenen aşamalarda sınırı doldurmadı \(Makaleye Başlananlar 365 gün · İç Onay 365 gün · Yayın Öncesi SEO Ayarları 365 gün\)\./);
-    assert.ok(!section.includes('toplam</td>'));
+    assert.deepEqual(chartRows(section), []);
+    assert.ok(!section.includes('Dikkat isteyen'));
     assert.match(r.text, /2\. MAKALELER NEREDE\?\nŞu an takılan makale yok \(izlenen aşamalar: Makaleye Başlananlar 365 gün/);
   });
 
-  it('yazar sonradan atandıysa bekleme etiketi ve son hareket atamayı söyler', () => {
+  it('yazar sonradan atandıysa grafikte atandığından beri geçen gün; panelde üzerine gelince bunu söyler', () => {
     const [s] = demoStats();
     const f14 = s!.articles!.find((c) => c.name === 'Fıkıh 14')!;
     assert.ok(f14.stageSince, 'aşamaya giriş biliniyor');
     Object.assign(f14, { daysInStage: 16, assignedAt: '2026-11-02T09:00:00.000Z', assignedTo: 'Ayşe Yılmaz' });
     const r = renderReport([s!], meta);
     const section = r.html.slice(r.html.indexOf('>Makaleler nerede?</div>'), r.html.indexOf('>Kişiler</div>'));
-    const card = section.slice(section.indexOf('>Fıkıh 14<'), section.indexOf('</div></td></tr>', section.indexOf('>Fıkıh 14<')));
-    assert.match(card, />Ayşe Yılmaz atanalı 16 gün, hâlâ Makaleye Başlananlar aşamasında<\/span>/);
-    assert.match(card, /<div style="padding-top:2px">Son hareket 2 Kas 2026: Ayşe Yılmaz atandı \(aşamaya giriş \d+ \S+ \d{4}\)<\/div>/);
-    assert.match(r.text, /- Fıkıh 14 — Ayşe Yılmaz atanalı 16 gün, hâlâ Makaleye Başlananlar aşamasında · Ayşe Yılmaz · son hareket 2 Kas 2026: Ayşe Yılmaz atandı \(aşamaya giriş /);
+    const row = chartRows(section).find(([name]) => name === 'Fıkıh 14');
+    assert.deepEqual(row, ['Fıkıh 14', 'Ayşe Yılmaz · Makaleye Başlananlar', '18', '#2A78D6', '16 gün']);
+    assert.ok(!section.includes('Son hareket') && !section.includes('atanalı'), 'e-postada etiket ve son hareket satırı yok');
+    const panel = renderPanelHtml([s!], meta);
+    assert.match(panel, / title="Fıkıh 14: Ayşe Yılmaz atanalı 16 gün, hâlâ Makaleye Başlananlar aşamasında"/);
+    assert.match(panel, / title="Fıkıh 21: 90\+ gündür Makaleye Başlananlar aşamasında"/);
+    assert.match(r.text, /\n- Fıkıh 14 — Ayşe Yılmaz · Makaleye Başlananlar · 16 gün\n/);
   });
 
   it('aşama adlarını kısaltır; eski arşiv kaydında aşama türünü panodaki sıradan çıkarır', () => {
@@ -335,30 +327,35 @@ describe('HTML rapor', () => {
     );
   });
 
-  it('e-posta boyut sınırına yaklaşınca proje başına en uzun bekleyenler kalır', () => {
+  it('e-posta boyut sınırına yaklaşınca grafikte en uzun bekleyenler kalır', () => {
     const stats = watchStats();
-    // 4. kademe: proje başına 1 makale
-    const html = renderReport(stats, meta, 3).html;
+    const names = (level: number): string[] => {
+      const html = renderReport(stats, meta, level).html;
+      return chartRows(html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Kişiler</div>'))).map(([name]) => name!);
+    };
+    // 2. kademe: 5 makale
+    const html = renderReport(stats, meta, 1).html;
     const section = html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Kişiler</div>'));
-    assert.ok(section.includes('>Fıkıh 21<') && !section.includes('>Fıkıh 5<') && !section.includes('>Fıkıh 18<'), 'Fıkıh: en uzun bekleyen kalır');
+    assert.deepEqual(names(1), ['Fıkıh 21', 'Fıkıh 5', 'Fıkıh 14', 'Siyer 17 - Miraç', 'Evliya Enbiya Asfiya Penceresi']);
     assert.match(section, /\+ 4 makale daha/);
-    assert.match(section, /E-postada yer sınırı nedeniyle her projenin en uzun bekleyen makaleleri; tamamı panelde\./);
+    // 4. kademe: yalnızca en uzun bekleyen; 5. kademe: yalnızca sayı
+    assert.deepEqual(names(3), ['Fıkıh 21']);
+    assert.deepEqual(names(4), []);
+    const last = renderReport(stats, meta, 4).html;
+    assert.match(last.slice(last.indexOf('>Makaleler nerede?</div>'), last.indexOf('>Kişiler</div>')), /Dikkat isteyen[\s\S]*>9<\/div>[\s\S]*\+ 9 makale daha/);
   });
 
-  it('panelde açılır kapanır liste yok; her sorunlu makale kart olarak, renkler panelin tema değişkenleriyle', () => {
+  it('panelde grafik kısaltılmaz; renkler panelin tema değişkenleriyle, üzerine gelince makale ve bekleme', () => {
     const stats = watchStats();
     const html = renderPanelHtml(stats, meta);
-    const problems = problemArticles(stats[0]!);
-    assert.ok(!html.includes('<details') && !html.includes('<summary') && !html.includes('details-marker'), 'açılır kapanır liste yok');
-    for (const g of projectGroups(stats[0]!)) assert.ok(html.includes(`${esc(g.name)}</td>`), g.name);
-    assert.equal((html.match(/<\/b><br>toplam<\/td>/g) ?? []).length, problems.length, 'her sorunlu makale bir kart');
-    for (const c of problems) assert.ok(html.includes(esc(c.name)), c.name);
     const section = html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Kişiler</div>'));
+    assert.ok(!html.includes('<details') && !html.includes('<summary') && !html.includes('details-marker'), 'açılır kapanır liste yok');
+    assert.equal(chartRows(section).length, problemArticles(stats[0]!).length, 'her sorunlu makale bir satır');
     assert.ok(!section.includes('makale daha'), 'panelde liste kısaltılmaz');
-    // Renkler tema değişkenlerinden (koyu temaya uyar); üzerine gelince aşama ve süre
-    for (const v of ['series-1', 'series-2', 'series-3', 'series-other']) assert.ok(section.includes(`background:var(--color-${v})`), v);
-    assert.match(section, / title="Makaleye Başlananlar: 22 gün"/);
-    assert.match(section, / title="Revize · 4\+ gün: 3 makale"/);
+    // Renkler tema değişkenlerinden (koyu temaya uyar)
+    for (const v of ['series-1', 'series-2', 'series-3']) assert.ok(section.includes(`background:var(--color-${v})`), v);
+    assert.match(section, / title="Fıkıh 5: 35 gündür Uzman Onayı aşamasında" style="width:39%;[^"]*background:var\(--color-series-3\)"/);
+    assert.match(section, />Can Öztürk · İç Onay<\/div>/);
   });
 
   it('Kişiler: her kişi bir kartta, ortak ölçekte çubuklarla; "Üzerinde" çubuğunun turuncu ucu bekleyenler', () => {
@@ -370,20 +367,21 @@ describe('HTML rapor', () => {
     // En çok makalesi olan önce, "Atanmamış" sonda
     const order = ['Can Öztürk', 'Mehmet Kaya', 'Ayşe Yılmaz', 'Zeynep Demir', 'Atanmamış'].map((x) => section.indexOf(`${x}</div>`));
     assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), 'sıra');
-    // Ayşe: 7 üzerinde (5 ilerliyor + 2 bekleyen: Makaleye Başlananlar'da 90+ ve 30 gün), 3 ilerleyen, 1 yayınlanan; ölçek en büyük değer (Can, 11)
+    // Ayşe: 7 üzerinde (4 ilerliyor + 3 bekleyen: Makaleye Başlananlar'da 90+ ve 30 gün, İç Onay'da 22 gün), 3 ilerleyen,
+    // 1 yayınlanan; ölçek en büyük değer (Can, 11)
     const at = section.indexOf('Ayşe Yılmaz</div>');
     const card = section.slice(at, section.indexOf('</div></td></tr>', at));
-    assert.match(card, /Üzerinde<\/td><td[^>]*><table role="presentation" width="64%"[^>]*><tr><td width="71.4%" bgcolor="#2A78D6"[^>]*>&nbsp;<\/td><td width="28.6%" bgcolor="#EB6834" style="[^"]*border-radius:0 4px 4px 0;border-left:2px solid #F4F5F8">/);
+    assert.match(card, /Üzerinde<\/td><td[^>]*><table role="presentation" width="64%"[^>]*><tr><td width="57.1%" bgcolor="#2A78D6"[^>]*>&nbsp;<\/td><td width="42.9%" bgcolor="#EB6834" style="[^"]*border-radius:0 4px 4px 0;border-left:2px solid #F4F5F8">/);
     assert.match(card, /İlerleyen<\/td><td[^>]*><table role="presentation" width="27%"[^>]*><tr><td width="100%" bgcolor="#2A78D6"/);
     assert.match(card, /Yayınlanan<\/td><td[^>]*><table role="presentation" width="9%"[^>]*><tr><td width="100%" bgcolor="#1BAF7A"/);
     assert.match(card, />7<\/td>[\s\S]*>3<\/td>[\s\S]*>1<\/td>/);
-    assert.match(card, /2 makale izlenen aşamada sınırı aşmış/);
+    assert.match(card, /3 makale izlenen aşamada sınırı aşmış/);
     const can = section.slice(section.indexOf('Can Öztürk</div>'));
     assert.match(can, /Üzerinde<\/td><td[^>]*><table role="presentation" width="100%"/, 'en büyük değer tam genişlik');
     // Panelde tema renkleri ve üzerine gelince açıklama
     const panel = renderPanelHtml(stats, meta);
     const ps = panel.slice(panel.indexOf('>Kişiler</div>'), panel.indexOf('>Seriler</div>'));
-    assert.match(ps, / title="Üzerinde, izlenen aşamada sınırı aşmış: 2" bgcolor="var\(--color-series-2\)" style="[^"]*background:var\(--color-series-2\)/);
+    assert.match(ps, / title="Üzerinde, izlenen aşamada sınırı aşmış: 3" bgcolor="var\(--color-series-2\)" style="[^"]*background:var\(--color-series-2\)/);
   });
 
   it('Seriler: yayındaki oran çubukları, en düşük oran önce (eşitse büyük seri önce); Serisiz sonda', () => {
@@ -416,7 +414,7 @@ describe('HTML rapor', () => {
     const [s] = demoStats();
     const html = renderReport([{ ...s!, articles: undefined }], meta).html;
     assert.ok(html.includes('>Makaleler nerede?</div>') && html.includes('Bu rapor kaydında makale listesi yok.'));
-    assert.ok(!html.includes('<br>toplam</td>'));
+    assert.deepEqual(chartRows(html.slice(html.indexOf('>Makaleler nerede?</div>'), html.indexOf('>Kişiler</div>'))), []);
   });
 
   it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {

@@ -54,30 +54,33 @@ Bölümler: **Özet**, (yazar hedefi varsa) **Yazar hedefleri**, **Makaleler ner
 Kullanıcı isteğiyle kaldırılanlar (geri getirme): "Yayına alınanlar" listesi, "Bu raporda" içindekiler satırı,
 "Makale süreleri", "Dikkat gerekenler", Özet'teki "Öne çıkanlar" kutusu, Yazar hedefleri altındaki "Biten/Puan"
 açıklama notu, "Makaleler nerede?" bölümünün alt başlığı, üstteki kural notu, alttaki tanım notu ve "Nerede
-takılıyorlar?" / "Makale makale…" ara başlıkları.
+takılıyorlar?" / "Makale makale…" ara başlıkları. "Makaleler nerede?" bölümündeki projelere göre makale kartları
+(bekleme ve "geri gönderildi" etiketleri, "Son hareket" satırı, zaman çubuğu, toplam süre) ve aşama başına sayı
+grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi.
 
 ### Makaleler nerede?
 
-- Yalnızca **yazar atanmış** ve **izlenen bir aşamada sınırı dolduran** makaleler gösterilir:
-  Makaleye Başlananlar **14 gün**; İç Onay, İstanbul Onay, Yayın Öncesi SEO Ayarları **30 gün**.
-  Ayar: `WATCH_STAGES` (varsayılan `Başlanan=14,İç Onay=30,İstanbul Onay=30,Yayın Öncesi SEO=30`; Vercel'de tanımlı değil).
+- Yalnızca **yazar atanmış** ve **izlenen bir aşamada sınırı dolduran** makaleler gösterilir (kullanıcı kararı
+  2026-11-25): Makaleye Başlananlar **7 gün**; İç Onay, İstanbul Onay, Yayın Öncesi SEO Ayarları **15 gün**.
+  Ayar: `WATCH_STAGES` (varsayılan `Başlanan=7,İç Onay=15,İstanbul Onay=15,Yayın Öncesi SEO=15`; Vercel'de tanımlı değil).
 - **Yayına Hazır izlenmez** (kullanıcı önce ekletti, sonra tamamen çıkarttı).
-- Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez; gösterilen kart geri gönderildiyse kırmızı
-  "↩ N kez geri gönderildi" etiketi taşır.
-- Bölüm: "Dikkat isteyen" kutusu, renk anahtarı, izlenen aşamaların sınırlarıyla grafiği ("İç Onay · 30+ gün"),
-  projelere (seri etiketlerine) göre makale kartları, en uzun bekleyen önce.
+- Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez.
+- Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve **tek uyarı grafiği**: her makale bir
+  satır, en uzun bekleyen önce; adın altında **en son kimde** ve hangi aşamada, sağda **kaç gündür o aşamada**.
+  Kullanıcı "bu kadarı yeterli" dedi; karta başka bilgi ekleme.
+- "En son kimde" (`CardRef.holder`): makalenin **yazarlarından** karta en son eklenen ve hâlâ kartta olan; ekleme okunan
+  geçmişte yoksa en uzun yazan, yazar yoksa karttaki ilk kişi. Yazarlarla sınırlı, çünkü Kontrol Seo çoğu karta en son
+  eklenir; panelde yazar seçildiyse yalnızca seçilenler sayılır.
 
 ### Bekleme sayacı
 
 - Makalenin şu anki aşamaya **son girişinden** başlar; her aşama değişikliğinde sıfırlanır (revizeden geri dönüş dahil).
 - Teslimden önceki aşamalarda (Transkript, Makaleye Başlananlar, Revize) seçili bir yazar karta aşamaya girdikten
-  **sonra atandıysa** sayaç atandığı andan başlar. Etiket: "Eren Aksu atanalı N gün, hâlâ X aşamasında"; kartta
-  "Son hareket <tarih>: Eren Aksu atandı (aşamaya giriş …)". Onay aşamalarında karta kişi eklemek sayacı sıfırlamaz.
-- Kartta "Son hareket <tarih>: A → B" satırı sayacın başladığı anı gösterir; geri dönüşse "(geri döndü)".
-- Gün sayısı aşama süreleriyle **aynı yuvarlanır** (önce 0,1 güne, sonra en yakın tam güne): etiketteki gün ile alttaki
-  aşama süresi aynıdır; sınırlar gösterilen sayıya bakar (13,5 gün = 14).
-- Bir aşamaya iki kez giren makalede etiket son girişi, alttaki süre iki girişin toplamını gösterir. Kullanıcı
-  "böyle kalsın" dedi; **bir daha önerme**.
+  **sonra atandıysa** sayaç atandığı andan başlar; panelde çubuğun üzerine gelince "Eren Aksu atanalı N gün, hâlâ X
+  aşamasında" yazar. Onay aşamalarında karta kişi eklemek sayacı sıfırlamaz.
+- Gün sayısı aşama süreleriyle **aynı yuvarlanır** (önce 0,1 güne, sonra en yakın tam güne); sınırlar gösterilen
+  sayıya bakar (6,5 gün = 7).
+- Bir aşamaya iki kez giren makalede sayaç son girişten başlar. Kullanıcı "böyle kalsın" dedi; **bir daha önerme**.
 
 ### Özet ve Kişiler
 

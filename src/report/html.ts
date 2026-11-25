@@ -516,10 +516,9 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
 }
 
 /**
- * Bölüm 2 ("Makaleler nerede?"): ilerlemesinde sorun olan makaleler (kullanıcı isteği; bütün makaleler değil).
- * Üstte kısa özet ve nerede takıldıklarının grafiği; altında projelere göre her makale: neden dikkat istediği,
- * şu anki aşaması ve bugüne kadar hangi aşamada (dolayısıyla kimde) ne kadar kaldığını gösteren zaman çubuğu.
- * Renk aşamanın hattaki yerini (hazırlık, yazım, revize, onay ve yayın) izler.
+ * "Makaleler nerede?" bölümü: izlenen aşamada sınırı dolduran makaleler (kullanıcı kararı 2026-11-25: Makaleye
+ * Başlananlar 7 gün, diğer izlenen aşamalar 15 gün). Üstte kaç makalenin dikkat istediği, altında tek uyarı grafiği:
+ * her makale en son kimde ve kaç gündür o aşamada. Renk aşamanın hattaki yerini (yazım, onay ve yayın) izler.
  */
 function stagesSection(ctx: Ctx): string[] {
   const { brand, nums } = ctx;
@@ -530,47 +529,14 @@ function stagesSection(ctx: Ctx): string[] {
   ];
 }
 
-export interface ProjectGroup {
-  name: string;
-  color: string | null;
-  cards: CardRef[];
-  /** Etiketsiz makaleler ("Serisiz"): her zaman sonda */
-  none: boolean;
-}
-
 /** Yazar atanmış, henüz yayına girmemiş bütün makaleler (bölümün özetindeki "N makaleden" sayısı) */
 export function listedArticles(s: BoardStats): CardRef[] {
   return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0);
 }
 
 /**
- * Bekleme sayacını başlatan son hareket. Aşama değişikliği: "Son hareket 8 Eyl 2026: Transkript → Makaleye Başlananlar";
- * geri dönüşse "(geri döndü)", bu aşamada oluşturulduysa "bu aşamada açıldı". Yazar aşamaya girişten sonra atandıysa:
- * "Son hareket 22 Kas 2026: Eren Aksu atandı (aşamaya giriş 3 Kas 2026)". Bilinmiyorsa (geçmişten eski) boş.
- */
-function lastMoveText(s: BoardStats, c: CardRef, d: { dayYear: (iso: string) => string }): string {
-  if (c.assignedAt) return `Son hareket ${d.dayYear(c.assignedAt)}: ${c.assignedTo ?? 'yazar'} atandı${c.stageSince ? ` (aşamaya giriş ${d.dayYear(c.stageSince)})` : ''}`;
-  if (!c.stageSince) return '';
-  const when = `Son hareket ${d.dayYear(c.stageSince)}`;
-  if (!c.stageFrom) return `${when}: bu aşamada açıldı`;
-  const pos = (name: string): number => s.stages.findIndex((x) => x.name === name);
-  const back = pos(c.stageFrom) > pos(c.listName) && pos(c.listName) >= 0;
-  return `${when}: ${shortStage(c.stageFrom)} → ${shortStage(c.listName)}${back ? ' (geri döndü)' : ''}`;
-}
-
-/**
- * Bekleme etiketi: "20 gündür Makaleye Başlananlar aşamasında"; sayaç yazarın atanmasından başlıyorsa
- * "Eren Aksu atanalı 15 gün, hâlâ Makaleye Başlananlar aşamasında".
- */
-function waitText(c: CardRef): string {
-  const days = daysText(c.daysInStage ?? 0, c.daysInStageAtLeast);
-  const stage = shortStage(c.listName);
-  return c.assignedAt ? `${c.assignedTo ?? 'Yazar'} atanalı ${days}, hâlâ ${stage} aşamasında` : `${days}dür ${stage} aşamasında`;
-}
-
-/**
- * İzlenen aşamalar ve gün sınırları (kullanıcı kararı: Makaleye Başlananlar 14; İç Onay, İstanbul Onay ve Yayın Öncesi
- * SEO 30 gün; WATCH_STAGES). Eski arşiv kaydında yok: yazım listeleri, bekleme sınırıyla (STALE_DAYS).
+ * İzlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-25: Makaleye Başlananlar 7 gün; İç Onay, İstanbul Onay ve
+ * Yayın Öncesi SEO 15 gün; WATCH_STAGES). Eski arşiv kaydında yok: yazım listeleri, bekleme sınırıyla (STALE_DAYS).
  */
 export function watchLimits(s: BoardStats): { name: string; days: number }[] {
   if (s.watchStages) return s.watchStages;
@@ -592,7 +558,7 @@ const isWaiting = (s: BoardStats, c: CardRef): boolean => {
   return limit !== undefined && (c.daysInStage ?? 0) >= limit;
 };
 
-/** İzlenen aşamalar ve sınırları yazıyla: "Makaleye Başlananlar 14 gün · İç Onay 30 gün" */
+/** İzlenen aşamalar ve sınırları yazıyla: "Makaleye Başlananlar 7 gün · İç Onay 15 gün" */
 const watchRules = (s: BoardStats): string => watchLimits(s).map((w) => `${shortStage(w.name)} ${n(w.days)} gün`).join(' · ');
 
 /**
@@ -606,27 +572,7 @@ export function problemArticles(s: BoardStats): CardRef[] {
     .sort((a, b) => (b.daysInStage ?? 0) - (a.daysInStage ?? 0) || (b.sentBack ?? 0) - (a.sentBack ?? 0) || a.name.localeCompare(b.name, 'tr', { numeric: true }));
 }
 
-/**
- * Sorunlu makaleler (problemArticles, en uzun bekleyen önce) projeye (seri etiketine) göre; aynı adlı etiketler tek proje.
- * En kalabalık proje önce.
- * Yayındaki makaleler ve sayıları bu listede gösterilmez (kullanıcı isteği; seri başına yayındaki pay Seriler bölümünde).
- */
-export function projectGroups(s: BoardStats): ProjectGroup[] {
-  const map = new Map<string, ProjectGroup>();
-  for (const c of problemArticles(s)) {
-    for (const l of c.labels.length ? c.labels : [null]) {
-      const key = l ? l.name : NO_LABEL;
-      let g = map.get(key);
-      if (!g) map.set(key, (g = { name: l ? l.name : 'Serisiz', color: l?.color ?? null, cards: [], none: !l }));
-      g.cards.push(c);
-    }
-  }
-  return [...map.values()].sort((a, b) => Number(a.none) - Number(b.none) || b.cards.length - a.cards.length || a.name.localeCompare(b.name, 'tr'));
-}
-
-/** Aşama türleri grafik anahtarındaki sırasıyla. Renk aşama türünü izler (dataviz doğrulayıcısından geçen üç seri rengi + nötr gri). */
-const PHASES: readonly StagePhase[] = ['prep', 'writer', 'revise', 'review'];
-const PHASE_LABEL: Record<StagePhase, string> = { prep: 'Hazırlık', writer: 'Yazım', revise: 'Revize', review: 'Onay ve yayın hazırlığı' };
+/** Renk aşama türünü izler (dataviz doğrulayıcısından geçen üç seri rengi + nötr gri). */
 const phaseColor = (p: StagePhase): string => ({ prep: C.seriesOther, writer: C.series1, revise: C.series2, review: C.series3 })[p];
 
 /**
@@ -660,108 +606,39 @@ const dot = (color: string): string =>
 /** Üzerine gelince açılan açıklama: yalnızca panelde (e-posta istemcilerinde işe yaramaz, boyut kaplar) */
 const hint = (text: string): string => (PANEL ? ` title="${text}"` : '');
 
-/** İzlenen aşamalar hat sırasıyla, sınırlarıyla ve her birinde takılan makale sayısı (boş olanlar da) */
-function watchCounts(s: BoardStats, cards: CardRef[]): { name: string; label: string; count: number }[] {
-  return watchLimits(s).map((w) => ({
-    name: w.name,
-    label: `${shortStage(w.name)} · ${n(w.days)}+ gün`,
-    count: cards.filter((c) => c.listName === w.name).length,
-  }));
-}
+/** Makale en son kimde (analizdeki holder; eski kayıtta yazar) */
+const holderOf = (c: CardRef): string => c.holder ?? c.writers?.[0] ?? c.members[0] ?? 'Atanmamış';
 
 /**
- * Aşamalara göre dağılım: her aşama bir satır, çubuk o aşamadaki makale sayısı. Çubuklar soldaki eksen
- * çizgisinden büyür (eksende köşesiz, uçta 4 piksel yuvarlak); boş aşama çubuksuz ve soluk.
+ * Uyarı grafiği (kullanıcı kararı 2026-11-25): sınırı dolduran her makale bir satır, en uzun bekleyen önce. Solda
+ * makalenin adı, altında en son kimde ve hangi aşamada; ortada o aşamada geçen gün kadar çubuk (soldaki eksen
+ * çizgisinden büyür, aşamanın türünün renginde); sağda gün. Yer kısıtlıysa (e-posta) en uzun bekleyenler kalır.
  */
-function stageChart(rows: { name: string; label: string; count: number }[], phaseOf: (name: string) => StagePhase): string {
-  const max = Math.max(1, ...rows.map((r) => r.count));
-  return table(
-    rows
-      .map(({ name, label: text, count }) => {
-        const label = esc(text);
-        const fill = count
-          ? `<div${hint(`${label}: ${n(count)} makale`)} style="width:${Math.max(Math.round((count / max) * 100), 2)}%;height:12px;border-radius:0 4px 4px 0;background:${phaseColor(phaseOf(name))}"></div>`
-          : '<div style="height:12px"></div>';
-        const ink = count ? C.ink : C.faint;
-        return `<tr><td width="42%" style="padding:5px 10px 5px 0;font:400 13px/1.35 ${FONT};color:${ink};overflow-wrap:anywhere">${label}</td><td style="padding:5px 0;border-left:1px solid ${C.rule}">${fill}</td><td width="28" align="right" style="padding:5px 0 5px 8px;font:600 13px/1.35 ${FONT};color:${ink};font-variant-numeric:tabular-nums">${count ? n(count) : '–'}</td></tr>`;
-      })
-      .join(''),
-  );
-}
-
-/** Makalenin bugüne kadar aşama aşama süreleri (hat sırasıyla); yazım aşamasında yazar başına süre de */
-function stageParts(c: CardRef, phaseOf: (name: string) => StagePhase): { name: string; days: number; atLeast: boolean; phase: StagePhase; who: string }[] {
-  let whoShown = false;
-  return (c.times?.stages ?? [])
-    .filter((st) => st.days > 0 || st.atLeast)
-    .map((st) => {
-      const phase = st.phase ?? phaseOf(st.name);
-      let who = '';
-      if (phase === 'writer' && !whoShown && c.writerTimes?.length) {
-        whoShown = true;
-        who = c.writerTimes.map((w) => `${w.name} ${durationText(w.days)}`).join(', ');
-      }
-      return { name: shortStage(st.name), days: st.days, atLeast: !!st.atLeast, phase, who };
-    });
-}
-
-/** Hatta geçen toplam süre: "39 gün"; geçmişten eskiyse "90+ gün"; süre bilgisi yoksa "–" */
-function totalText(parts: { days: number; atLeast: boolean }[]): string {
-  return parts.length ? durationText(parts.reduce((a, p) => a + p.days, 0), parts.some((p) => p.atLeast)) : '–';
-}
-
-/**
- * Zaman çubuğu: hat sırasıyla her aşamada geçen süre, ince parçalı çubuk (8 piksel, yuvarlak uçlar, parçalar
- * arasında zemin renginde 2 piksel boşluk). Çok kısa aşamalar da görünsün diye her parça en az %2.
- */
-function timeline(parts: { name: string; days: number; atLeast: boolean; phase: StagePhase }[], gap: string): string {
-  const total = parts.reduce((a, p) => a + p.days, 0);
-  if (!parts.length || total <= 0) return '';
-  const raw = parts.map((p) => Math.max((p.days / total) * 100, 2));
-  const sum = raw.reduce((a, b) => a + b, 0);
-  const last = parts.length - 1;
-  const cells = parts
-    .map((p, i) => {
-      const color = phaseColor(p.phase);
-      const r = !last ? '4px' : i === 0 ? '4px 0 0 4px' : i === last ? '0 4px 4px 0' : '';
-      return `<td width="${Math.round((raw[i]! / sum) * 1000) / 10}%" ${hint(`${esc(p.name)}: ${durationText(p.days, p.atLeast)}`)} bgcolor="${color}" style="height:8px;font-size:0;line-height:0${PANEL ? `;background:${color}` : ''}${r ? `;border-radius:${r}` : ''}${i ? `;border-left:2px solid ${gap}` : ''}">&nbsp;</td>`;
+function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => StagePhase, limit: number, brand: string): string {
+  const shown = cards.slice(0, limit);
+  const max = Math.max(1, ...shown.map((c) => c.daysInStage ?? 0));
+  const rows = shown
+    .map((c) => {
+      const days = c.daysInStage ?? 0;
+      const url = safeUrl(c.url);
+      const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
+      const where = `${esc(holderOf(c))} · ${esc(shortStage(c.listName))}`;
+      const when = daysText(days, c.daysInStageAtLeast);
+      // Yazar aşamaya girdikten sonra atandıysa sayaç atandığı andan başlar (bekleme sayacı kuralı)
+      const why = c.assignedAt && c.assignedTo ? `${esc(c.assignedTo)} atanalı ${when}, hâlâ ${esc(shortStage(c.listName))} aşamasında` : `${when}dür ${esc(shortStage(c.listName))} aşamasında`;
+      const fill = `<div${hint(`${esc(c.name)}: ${why}`)} style="width:${Math.max(Math.round((days / max) * 100), 2)}%;height:12px;border-radius:0 4px 4px 0;background:${phaseColor(phaseOf(c.listName))}"></div>`;
+      return `<tr><td width="46%" style="padding:7px 10px 7px 0;vertical-align:middle"><div style="font:600 14px/1.35 ${FONT};color:${C.ink};overflow-wrap:anywhere">${name}</div><div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:1px">${where}</div></td><td style="padding:7px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="64" align="right" style="padding:7px 0 7px 8px;font:700 14px/1.35 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${when}</td></tr>`;
     })
     .join('');
-  return table(`<tr>${cells}</tr>`, 'table-layout:fixed');
+  return table(rows + moreLine(cards.length - shown.length, s.board.url, brand, 'makale', 3));
 }
 
 /**
- * Makale kartı: ad ve hatta geçen toplam süre; neden dikkat istediği (uzun süredir aynı aşamada, geri gönderildi);
- * yazarı; zaman çubuğu ve altında aşama aşama süreler (çubuğun anahtarı ve tablo görünümü: süreler yazıyla da okunur).
+ * "Makaleler nerede?" bölümünün içi: kaç makalenin dikkat istediği, izlenen aşamalar ve sınırları (grafiğin renk
+ * anahtarı) ve uyarı grafiği (her makale: en son kimde, kaç gündür o aşamada). Kullanıcı isteğiyle kaldırılanlar:
+ * projelere göre makale kartları, zaman çubukları, son hareket satırları ve aşama başına sayı grafiği.
  */
-function articleCard(c: CardRef, phaseOf: (name: string) => StagePhase, waiting: boolean, lastMove: string): string {
-  const url = safeUrl(c.url);
-  const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
-  const parts = stageParts(c, phaseOf);
-  const now = `<span style="display:inline-block;padding:1px 9px;border-radius:999px;background:${C.card};color:${C.ink};font-weight:600">${dot(phaseColor(phaseOf(c.listName)))}${esc(shortStage(c.listName))}</span>`;
-  const flag = (text: string, fg: string, bg: string): string =>
-    `<span style="display:inline-block;margin:0 6px 4px 0;padding:2px 9px;border-radius:8px;background:${bg};color:${fg};font-weight:600">${text}</span>`;
-  const flags = [
-    waiting ? flag(esc(waitText(c)), C.amber, C.amberSoft) : '',
-    c.sentBack ? flag(`↩ ${n(c.sentBack)} kez geri gönderildi`, C.red, C.redSoft) : '',
-  ].join('');
-  // Bekleme etiketi aşamayı zaten söyler; yalnızca geri gönderilenlerde şu anki aşama ayrıca yazılır
-  const meta = [waiting ? '' : `Şu an ${now}`, `Yazar: ${esc((c.writers ?? []).join(', '))}`].filter(Boolean).join(' &nbsp;·&nbsp; ');
-  const legend = parts
-    .map((p) => `<span style="display:inline-block;margin-right:12px">${dot(phaseColor(p.phase))}${esc(p.name)} <b style="color:${C.ink}">${durationText(p.days, p.atLeast)}</b>${p.who ? ` (${esc(p.who)})` : ''}</span>`)
-    .join('');
-  const line = timeline(parts, C.slateSoft);
-  return `<tr><td style="padding:0 0 8px"><div style="padding:12px 14px;border-radius:12px;background:${C.slateSoft};font:400 12px/1.5 ${FONT};color:${C.muted}">${table(
-    `<tr><td style="font-size:15px;font-weight:600;line-height:1.4;color:${C.ink};padding-right:10px;overflow-wrap:anywhere">${name}</td><td align="right" valign="top" style="white-space:nowrap;font-size:11px;line-height:1.3"><b style="font-size:15px;color:${C.ink}">${totalText(parts)}</b><br>toplam</td></tr>`,
-  )}<div style="padding-top:8px;font-size:13px">${flags}</div><div style="padding-top:2px;font-size:13px">${meta}</div>${lastMove ? `<div style="padding-top:2px">${esc(lastMove)}</div>` : ''}${line ? `<div style="padding-top:10px">${line}</div><div style="padding-top:8px">${legend}</div>` : ''}</div></td></tr>`;
-}
-
-/**
- * "Makaleler nerede?" bölümünün içi: özet sayılar, renk anahtarı, sorunlu makalelerin aşamalara göre dağılımı ve
- * projelere göre makale kartları (her zaman açık, en uzun bekleyen önce). E-posta boyut sınırı aşılırsa proje
- * başına en uzun bekleyenler kalır, kalanı için pano bağlantısı verilir.
- */
-function projectArticles({ s, brand, d, limits }: Ctx): string[] {
+function projectArticles({ s, brand, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
   const all = listedArticles(s);
   if (!all.length) return [emptyLine('Yazar atanmış, yayına girmemiş makale yok.')];
@@ -773,38 +650,15 @@ function projectArticles({ s, brand, d, limits }: Ctx): string[] {
   const stats = table(
     `<tr><td valign="top" bgcolor="${C.slateSoft}" style="padding:10px 12px;border-radius:12px;background:${C.slateSoft}"><div style="font:400 12px/1.35 ${FONT};color:${C.muted}">Dikkat isteyen (yazar atanmış ${n(all.length)} makaleden)</div><div style="font:700 24px/1.2 ${FONT};color:${C.ink};padding-top:4px">${n(cards.length)}</div></td></tr>`,
   );
-  const counts = watchCounts(s, cards);
-  const used = new Set<StagePhase>([
-    ...counts.filter((r) => r.count).map((r) => phaseOf(r.name)),
-    ...cards.flatMap((c) => stageParts(c, phaseOf).map((p) => p.phase)),
-  ]);
-  const legend = PHASES.filter((p) => used.has(p))
-    .map((p) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(p))}${PHASE_LABEL[p]}</span>`)
+  // Renk anahtarı: izlenen aşamalar ve sınırları ("Makaleye Başlananlar 7+ gün"); renk aşamanın türü
+  const legend = watchLimits(s)
+    .map((w) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
     .join('');
-  let cut = false;
-  const groups = projectGroups(s).map((g) => {
-    const back = g.cards.filter((c) => c.sentBack).length;
-    const sub = [`${n(g.cards.length)} makale`, back ? `<span style="color:${C.red}">${n(back)} geri gönderildi</span>` : '']
-      .filter(Boolean)
-      .join(' &nbsp;·&nbsp; ');
-    // Yer kısıtlıysa (e-posta) en uzun bekleyenler kalır: kartlar zaten bu sırada
-    const shown = g.cards.slice(0, limits.articles);
-    if (shown.length < g.cards.length) cut = true;
-    const head = table(
-      `<tr><td style="font:700 15px/1.4 ${FONT};color:${C.ink};padding-right:12px">${swatch(g.none ? C.faint : labelHex(g.color))}${esc(g.name)}</td><td align="right" style="font:400 13px/1.4 ${FONT};color:${C.muted};white-space:nowrap">${sub}</td></tr>`,
-    );
-    return `<tr><td style="padding:14px 0 8px">${head}</td></tr><tr><td>${table(shown.map((c) => articleCard(c, phaseOf, isWaiting(s, c), lastMoveText(s, c, d))).join('') + moreLine(g.cards.length - shown.length, s.board.url, brand))}</td></tr>`;
-  });
-  // Kullanıcı isteğiyle kaldırılanlar: kuralı anlatan üst not, "Nerede takılıyorlar?" ve "Makale makale: …" ara başlıkları.
-  // Sınırlar grafikteki aşama adlarının yanında yazar.
   return [
     `<tr><td style="padding:0 0 6px">${stats}</td></tr>`,
     `<tr><td style="padding:14px 0 4px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
-    `<tr><td style="padding:0 0 8px">${stageChart(counts, phaseOf)}</td></tr>`,
-    cut ? noteLine('E-postada yer sınırı nedeniyle her projenin en uzun bekleyen makaleleri; tamamı panelde.') : '',
-    `<tr><td>${table(groups.join(''))}</td></tr>`,
-    // Bekleme, toplam süre ve geri gönderilmeyi anlatan alt not kullanıcı isteğiyle kaldırıldı (tanımlar README'de)
-  ].filter(Boolean);
+    `<tr><td style="padding:0 0 8px">${waitChart(s, cards, phaseOf, limits.articles, brand)}</td></tr>`,
+  ];
 }
 
 /**
@@ -976,23 +830,11 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     if (!all.length) lines.push(s.articles ? 'Yazar atanmış, yayına girmemiş makale yok.' : 'Bu rapor kaydında makale listesi yok.');
     else if (!cards.length) lines.push(`Şu an takılan makale yok (izlenen aşamalar: ${watchRules(s)}).`);
     else {
-      const phaseOf = stagePhases(s);
+      // Grafikle aynı: izlenen aşamalar ve sınırları, sonra her makale (en son kimde, hangi aşamada, kaç gündür), en uzun bekleyen önce
       lines.push(`Dikkat isteyen: ${cards.length} / ${all.length} yazarlı makale`);
-      lines.push(watchCounts(s, cards).filter((r) => r.count).map((r) => `${r.label} ${r.count}`).join(', '));
-      for (const g of projectGroups(s)) {
-        lines.push(`${g.name} — ${g.cards.length} makale`);
-        for (const c of g.cards) {
-          const parts = stageParts(c, phaseOf);
-          const steps = parts.map((p) => `${p.name} ${durationText(p.days, p.atLeast)}${p.who ? ` (${p.who})` : ''}`).join(', ');
-          const why = [
-            isWaiting(s, c) ? waitText(c) : `şu an ${shortStage(c.listName)}`,
-            c.sentBack ? `${c.sentBack} kez geri gönderildi` : '',
-          ]
-            .filter(Boolean)
-            .join(' · ');
-          const moved = lastMoveText(s, c, dates(meta.timezone));
-          lines.push(`- ${c.name} — ${why} · ${(c.writers ?? []).join(', ')}${moved ? ` · ${moved.replace(/^Son hareket/, 'son hareket')}` : ''} · toplam ${totalText(parts)}${steps ? `: ${steps}` : ''}${c.url ? ` ${c.url}` : ''}`);
-        }
+      lines.push(watchLimits(s).map((w) => `${shortStage(w.name)} ${w.days}+ gün`).join(', '));
+      for (const c of cards) {
+        lines.push(`- ${c.name} — ${holderOf(c)} · ${shortStage(c.listName)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);
       }
     }
     lines.push(

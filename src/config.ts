@@ -69,8 +69,11 @@ export const DEFAULT_IGNORE_LIST_NAMES = 'Onaylanmış Seriler';
 export const DEFAULT_REVISE_LIST_NAMES = 'Revize,Revizyon,Düzeltme';
 /** "Makaleye Başlananlar" gibi listeler: yazarın üzerinde çalıştığı aşama */
 export const DEFAULT_WRITER_LIST_NAMES = 'Başlanan,Yazım,Yazılan,Yazılıyor,Taslak';
-/** "Makaleler nerede?" bölümünde izlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-24; Yayına Hazır aynı gün çıkarıldı) */
-export const DEFAULT_WATCH_STAGES = 'Başlanan=14,İç Onay=30,İstanbul Onay=30,Yayın Öncesi SEO=30';
+/**
+ * "Makaleler nerede?" bölümünde izlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-25: Makaleye Başlananlar
+ * 7 gün, diğer izlenen aşamalar 15 gün; Yayına Hazır 2026-11-24'te çıkarıldı, izlenmez)
+ */
+export const DEFAULT_WATCH_STAGES = 'Başlanan=7,İç Onay=15,İstanbul Onay=15,Yayın Öncesi SEO=15';
 
 export const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 export const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -172,7 +175,7 @@ export const MAX_WRITER_TARGET = 100;
  * WRITER_TARGETS: "Onur Yılmaz=4, Eren Aksu=3" (virgül, noktalı virgül ya da satır sonuyla ayrılmış "kişi=haftalık hedef").
  * Kişi Trello'daki tam adı, kullanıcı adı ya da üye kimliği olabilir.
  */
-/** "Başlanan=14,İç Onay=30": liste adı (ya da bir parçası) ve gün sınırı (1..365) */
+/** "Başlanan=7,İç Onay=15": liste adı (ya da bir parçası) ve gün sınırı (1..365) */
 export function parseWatchStages(raw: string): WatchStage[] {
   return raw
     .split(/[,;\n]+/)
