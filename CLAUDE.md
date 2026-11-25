@@ -67,7 +67,10 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi.
 - Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez.
 - Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve **tek uyarı grafiği**: her makale bir
   satır, en uzun bekleyen önce; adın altında **en son kimde** ve hangi aşamada, sağda **kaç gündür o aşamada**.
-  Kullanıcı "bu kadarı yeterli" dedi; karta başka bilgi ekleme.
+- Grafiğin altında **"En son atamadan bu yana" tablosu** (kullanıcı isteği 2026-11-25): grafikteki makaleler; makale,
+  altında en son atanan kişi ve atama tarihi, sağda son atamadan bu yana geçen gün; en uzun süredir yeni atama
+  yapılmayan önce. Atama okunan geçmişte yoksa kartın açılışı, kart da eskiyse "… öncesi" ve "N+ gün". E-postada
+  grafikte kalan makalelerle; iki sütun (95 KB sınırı: gerçek veride ~85 KB).
 - "En son kimde" (`CardRef.holder`): karta **en son eklenen** ve hâlâ kartta olan kişi, kim olursa olsun (yazar
   seçimine bakılmaz; Kontrol Seo en son eklendiyse Kontrol Seo görünür). Ekleme okunan geçmişte yoksa en uzun yazan,
   yazar yoksa karttaki ilk kişi. Kullanıcı kararı (2026-11-25): "en son hangi aşamada ve kimdeyse onu göstersin";

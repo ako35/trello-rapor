@@ -633,12 +633,46 @@ function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => S
   return table(rows + moreLine(cards.length - shown.length, s.board.url, brand, 'makale', 3));
 }
 
+/** Son atamanın tarihi ("atama 3 Eki 2026"); atama okunan geçmişten eskiyse "atama 25 Ağu 2026 öncesi" */
+const assignDate = (c: CardRef, d: Ctx['d']): string =>
+  c.holderSince ? `atama ${d.dayYear(c.holderSince)}${c.holderDaysAtLeast ? ' öncesi' : ''}` : 'atama tarihi bilinmiyor';
+/** Son atamadan bu yana geçen gün ("41 gün", geçmişten eskiyse "90+ gün"); eski kayıtta yok */
+const assignDays = (c: CardRef): string => (c.holderDays === undefined ? '–' : daysText(c.holderDays, c.holderDaysAtLeast));
+
+/** Son atamadan bu yana: grafikteki makaleler, en uzun süredir yeni atama yapılmayan önce */
+export function byLastAssignment(cards: CardRef[]): CardRef[] {
+  return [...cards].sort(
+    (a, b) =>
+      (b.holderDays ?? -1) - (a.holderDays ?? -1) ||
+      (a.holderSince ?? '').localeCompare(b.holderSince ?? '') ||
+      a.name.localeCompare(b.name, 'tr', { numeric: true }),
+  );
+}
+
+/**
+ * "En son atamadan bu yana" tablosu (kullanıcı isteği 2026-11-25): grafikteki her makale bir satır; solda makale,
+ * altında en son atanan kişi ve atama tarihi, sağda o günden bu yana geçen gün. En uzun süredir yeni atama yapılmayan
+ * önce. İki sütun: telefonda okunur ve e-posta boyut sınırına (satır başına) az yer kaplar.
+ */
+function assignTable(cards: CardRef[], d: Ctx['d']): string {
+  const head = (text: string, extra = ''): string => `<td${extra} style="padding:0 0 6px;font:600 12px/1.3 ${FONT};color:${C.muted}">${text}</td>`;
+  const rows = byLastAssignment(cards)
+    .map((c) => {
+      const url = safeUrl(c.url);
+      const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
+      return `<tr><td style="padding:7px 10px 7px 0;border-top:1px solid ${C.rule}"><div style="font:600 14px/1.35 ${FONT};color:${C.ink};overflow-wrap:anywhere">${name}</div><div style="font:400 12px/1.4 ${FONT};color:${C.muted}">${esc(holderOf(c))} · ${esc(assignDate(c, d))}</div></td><td align="right" style="padding:7px 0;border-top:1px solid ${C.rule};font:700 14px/1.35 ${FONT};color:${C.ink};white-space:nowrap">${assignDays(c)}</td></tr>`;
+    })
+    .join('');
+  return table(`<tr>${head('Makale · en son atanan · atama tarihi')}${head('Geçen', ' width="64" align="right"')}</tr>${rows}`);
+}
+
 /**
  * "Makaleler nerede?" bölümünün içi: kaç makalenin dikkat istediği, izlenen aşamalar ve sınırları (grafiğin renk
- * anahtarı) ve uyarı grafiği (her makale: en son kimde, kaç gündür o aşamada). Kullanıcı isteğiyle kaldırılanlar:
- * projelere göre makale kartları, zaman çubukları, son hareket satırları ve aşama başına sayı grafiği.
+ * anahtarı), uyarı grafiği (her makale: en son kimde, kaç gündür o aşamada) ve son atamadan bu yana geçen günlerin
+ * tablosu. Kullanıcı isteğiyle kaldırılanlar: projelere göre makale kartları, zaman çubukları, son hareket satırları
+ * ve aşama başına sayı grafiği.
  */
-function projectArticles({ s, brand, limits }: Ctx): string[] {
+function projectArticles({ s, brand, limits, d }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
   const all = listedArticles(s);
   if (!all.length) return [emptyLine('Yazar atanmış, yayına girmemiş makale yok.')];
@@ -654,10 +688,18 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   const legend = watchLimits(s)
     .map((w) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
     .join('');
+  // Tablo grafikteki makalelerle aynı (e-postada yer kısıtlıysa grafikte kalanlar)
+  const shown = cards.slice(0, limits.articles);
   return [
     `<tr><td style="padding:0 0 6px">${stats}</td></tr>`,
     `<tr><td style="padding:14px 0 4px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
     `<tr><td style="padding:0 0 8px">${waitChart(s, cards, phaseOf, limits.articles, brand)}</td></tr>`,
+    ...(shown.length
+      ? [
+          `<tr><td style="padding:18px 0 8px;font:700 15px/1.35 ${FONT};color:${C.ink}">En son atamadan bu yana</td></tr>`,
+          `<tr><td style="padding:0 0 8px">${assignTable(shown, d)}</td></tr>`,
+        ]
+      : []),
   ];
 }
 
@@ -836,6 +878,10 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       for (const c of cards) {
         lines.push(`- ${c.name} — ${holderOf(c)} · ${shortStage(c.listName)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);
       }
+      // Tabloyla aynı: son atamadan bu yana geçen gün, en uzun süredir yeni atama yapılmayan önce
+      const d = dates(meta.timezone);
+      lines.push('', 'En son atamadan bu yana:');
+      for (const c of byLastAssignment(cards)) lines.push(`- ${c.name} — ${holderOf(c)} · ${assignDate(c, d)} · ${assignDays(c)}`);
     }
     lines.push(
       '',

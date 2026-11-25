@@ -136,6 +136,15 @@ export interface CardRef {
    * ekleme okunan geçmişte yoksa en uzun yazan, yazar yoksa karttaki ilk kişi. Kimse yoksa yok.
    */
   holder?: string;
+  /**
+   * Son atama anı: en son kimdeyse o kişinin karta eklendiği an. Atama okunan geçmişte yoksa kartın açılışı; kart da
+   * geçmişten eskiyse geçmişin başı (holderDaysAtLeast ile: atama bundan önce)
+   */
+  holderSince?: string;
+  /** Son atamadan bu yana geçen gün (bekleme sayacıyla aynı yuvarlanır) */
+  holderDays?: number;
+  /** Son atama okunan geçmişten eski: holderDays en az bu kadar */
+  holderDaysAtLeast?: boolean;
 }
 
 export interface StageStat {
@@ -558,9 +567,23 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
    * Makale en son kimde (kullanıcı kararı 2026-11-25: kim olursa olsun en son kimdeyse): karta en son eklenen ve hâlâ
    * kartta olan kişi (hareketler zaman sırasıyla). Yazar seçimine bakılmaz; Kontrol Seo en son eklendiyse o görünür.
    */
-  const lastAddedOf = (c: TrelloCard): string | undefined => {
-    const last = (additions.get(c.id) ?? []).filter((x) => Number.isFinite(x.t) && c.idMembers.includes(x.member)).pop();
-    return last ? memberName(last.member) : undefined;
+  const lastAddedOf = (c: TrelloCard): { t: number; member: string } | undefined =>
+    (additions.get(c.id) ?? []).filter((x) => Number.isFinite(x.t) && c.idMembers.includes(x.member)).pop();
+  /**
+   * En son kimde ve son atamadan bu yana geçen gün (kullanıcı isteği 2026-11-25). Atama okunan geçmişte yoksa: kart
+   * geçmiş içinde açıldıysa kişi açılıştan beri kartta (gün açılıştan), değilse geçmişin başından beri ("N+ gün").
+   */
+  const holderInfo = (c: TrelloCard, writers: readonly string[]): Pick<CardRef, 'holder' | 'holderSince' | 'holderDays' | 'holderDaysAtLeast'> => {
+    const last = lastAddedOf(c);
+    if (last) return { holder: memberName(last.member), holderSince: new Date(last.t).toISOString(), holderDays: daysSince(last.t) };
+    const holder = writers[0] ?? (c.idMembers[0] ? memberName(c.idMembers[0]) : undefined);
+    if (!holder) return {};
+    // Kartta kimse kalmadıysa yazar sonradan çıkarılmış olabilir: onun son eklenişi
+    const added = (additions.get(c.id) ?? []).filter((x) => Number.isFinite(x.t) && memberName(x.member) === holder).pop();
+    if (added) return { holder, holderSince: new Date(added.t).toISOString(), holderDays: daysSince(added.t) };
+    const created = createdAtFromId(c.id);
+    if (Number.isFinite(created) && created >= historyStart) return { holder, holderSince: new Date(created).toISOString(), holderDays: daysSince(created) };
+    return { holder, holderSince: new Date(historyStart).toISOString(), holderDays: daysSince(historyStart), holderDaysAtLeast: true };
   };
   const dwellOf = (c: TrelloCard): Age => dwellAge.get(c.id) ?? { days: 0, atLeast: false };
   const historyOf = new Map<string, TrelloAction[]>();
@@ -989,7 +1012,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
         return ref(c, {
           times: t,
           writers,
-          holder: lastAddedOf(c) ?? writers[0] ?? (c.idMembers[0] ? memberName(c.idMembers[0]) : undefined),
+          ...holderInfo(c, writers),
           writerTimes: writerTimesOf(c),
           sentBack: walkExtra.get(c.id)?.sentBack ?? 0,
           daysInStage: ageOf(c).days,
