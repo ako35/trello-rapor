@@ -239,7 +239,7 @@ async function main(): Promise<void> {
   } catch {
     console.log(`Durumu görmek için: ${SITE}/api/health`);
   }
-  console.log(`\nSonraki adım: ${SITE} adresinde panele girin; Genel bakış sayfasında rapor gerçek veriyle görünür.`);
+  console.log(`\nSonraki adım: ${SITE} adresinde panele girin; Trello İş Raporu sayfasında rapor gerçek veriyle görünür.`);
 }
 
 main()

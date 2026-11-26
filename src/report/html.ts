@@ -348,7 +348,6 @@ function kpiTile(value: string, label: string, hint: string, color: string, chan
 const mobileCss = (scope: string): string => `@media (max-width: 540px) {
   ${scope}.card { padding:18px 14px 16px !important; }
   ${scope}.av { display:none !important; }
-  ${scope}.hero { padding:22px 20px !important; }
   ${scope}.kpi { display:inline-block !important; width:50% !important; box-sizing:border-box !important; vertical-align:top; border:5px solid transparent !important; background-clip:padding-box !important; }
 }`;
 
@@ -392,7 +391,8 @@ const asText = (s: string): string => s.replace(/[«»]/g, '');
 
 /**
  * Raporun bölümleri, rapordaki sırasıyla: numaralar ve düz metin başlıkları buradan gelir. Kullanıcı isteğiyle
- * kaldırılan bölümler (geri getirme): "Yayına alınanlar", "Makale süreleri", "Dikkat gerekenler", "Kişiler" (2026-11-26).
+ * kaldırılanlar (geri getirme): "Yayına alınanlar", "Makale süreleri", "Dikkat gerekenler", "Kişiler" bölümleri ve en
+ * üstteki başlık bandı (dönem, rapor adı, pano, yayındaki pay rozeti; 2026-11-26). Dönem ve rapor adı konu satırında kalır.
  */
 const SECTIONS = {
   summary: { id: 'ozet', title: 'Özet' },
@@ -765,7 +765,8 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
   const was = (v: number | undefined): string => (p && v !== undefined ? ` (önceki dönem: ${v})` : '');
   const nums = sectionNums(stats.some(hasWriters));
   const head = (k: SectionKey, extra = ''): string => `${nums[k]}. ${SECTIONS[k].title.toLocaleUpperCase('tr-TR')}${extra}`;
-  const lines: string[] = [meta.title, `${range} · ${stats.map((s) => s.board.name).join(', ')}`, ''];
+  // Rapor adı ve dönem satırları kullanıcı isteğiyle kaldırıldı (başlık bandıyla birlikte); konu satırında kalır
+  const lines: string[] = [];
   lines.push(
     head('summary'),
     `Yayına alındı: ${t.completed}${was(p?.completed)}`,
@@ -899,11 +900,6 @@ function emailDocument(stats: BoardStats[], meta: RenderMeta, level: number, bra
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${C.page}">${esc(p.preheader)}</div>
 ${table(`<tr><td align="center" style="padding:24px 12px 32px">
   <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;border-collapse:collapse">
-    <tr><td>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${brand}" style="border-collapse:separate;background:${brand};background-image:linear-gradient(135deg,${brand} 0%,${mixHex(brand, '#0B1020', 0.35)} 100%);border-radius:20px">
-        <tr><td class="hero" style="padding:28px 30px">${heroInner(p, meta, onBrand)}</td></tr>
-      </table>
-    </td></tr>
     <tr><td>${p.body}</td></tr>
     <tr><td align="center" style="padding:26px 12px 0;font:400 13px/1.6 ${FONT};color:${C.faint};text-align:center">${p.footer}</td></tr>
   </table>
@@ -912,15 +908,6 @@ ${table(`<tr><td align="center" style="padding:24px 12px 32px">
 </html>`;
 
   return { subject: p.subject, html: minifyHtml(html), text: textVersion(stats, meta, p.t, p.range, p.when) };
-}
-
-/** Başlık bandının içi: dönem, rapor adı, panolar ve yayındaki pay rozeti (e-posta ve panel ortak) */
-function heroInner(p: ReturnType<typeof reportParts>, meta: RenderMeta, fg: string): string {
-  const total = p.t.active + p.t.done;
-  return `<div style="font:600 12px/1.4 ${FONT};letter-spacing:.08em;text-transform:uppercase;color:${fg};opacity:.85">${esc(p.range)}</div>
-    <div style="font:700 26px/1.25 ${FONT};color:${fg};padding-top:8px;letter-spacing:-.02em">${esc(meta.title)}</div>
-    <div style="font:400 15px/1.4 ${FONT};color:${fg};opacity:.9;padding-top:4px">${esc(p.boards)}</div>
-    <div style="padding-top:16px"><span style="display:inline-block;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.18);font:600 13px/1.3 ${FONT};color:${fg};white-space:nowrap">Yayında %${p.t.progressPct} · ${n(p.t.done)} / ${n(total)} makale</span></div>`;
 }
 
 /**
@@ -938,7 +925,6 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
     const p = reportParts(stats, meta, 0, 'var(--color-accent)', { articles: Number.POSITIVE_INFINITY });
     const html = `<div class="tr-rapor" style="font:400 15px/1.55 ${FONT};color:${C.ink}">
   <style>${mobileCss('.tr-rapor ')}</style>
-  <div class="hero" style="padding:26px 28px;border-radius:20px;background:linear-gradient(135deg,var(--color-accent),var(--color-accent-2));box-shadow:0 10px 30px -12px rgba(31,78,216,.45)">${heroInner(p, meta, C.onAccent)}</div>
   ${p.body}
 </div>`;
     // Kart ve pano bağlantıları paneli terk etmesin: yeni sekmede açılır

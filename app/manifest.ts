@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'Trello Rapor',
     short_name: 'Trello Rapor',
-    description: 'Trello panolarından iş raporu: genel bakış, yazar hedefleri ve arşiv.',
+    description: 'Trello panolarından iş raporu: makale aşamaları, yazar hedefleri ve arşiv.',
     lang: 'tr',
     dir: 'ltr',
     start_url: '/',

@@ -14,8 +14,9 @@ const icon = (paths: ReactNode): ReactNode => (
 const ITEMS = [
   {
     href: '/',
-    label: 'Genel bakış',
-    short: 'Genel bakış',
+    // Kullanıcı isteğiyle 2026-11-26'da "Genel bakış" yerine
+    label: 'Trello İş Raporu',
+    short: 'İş Raporu',
     icon: icon(
       <>
         <rect x="3" y="3" width="7.5" height="9" rx="2" />

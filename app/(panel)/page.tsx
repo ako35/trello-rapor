@@ -3,13 +3,12 @@ import { after } from 'next/server';
 import { Suspense } from 'react';
 import type { PanelReport } from '../../src/db/repository.ts';
 import { needsRefresh, refreshPanelReport } from '../../src/panel-report.ts';
-import { Notice, PageHeader, SetupError } from '../_components/ui.tsx';
-import { formatDateTime } from '../_lib/format.ts';
+import { Notice, SetupError } from '../_components/ui.tsx';
 import { panel } from '../_lib/panel.ts';
 import { ReportPreview, ReportPreviewSkeleton } from './report-preview.tsx';
 import { ReportRefresher } from './report-refresher.tsx';
 
-export const metadata: Metadata = { title: 'Genel bakış' };
+export const metadata: Metadata = { title: 'Trello İş Raporu' };
 export const dynamic = 'force-dynamic';
 // Arka planda yenileme (after) bu sayfanın süresini kullanır: Trello okuması büyük panoda ~30 sn
 export const maxDuration = 120;
@@ -34,14 +33,13 @@ export default async function OverviewPage() {
       readable = false;
     }
   }
+  // Sayfa başlığı ("Genel bakış") ve "Son güncelleme" satırı kullanıcı isteğiyle kaldırıldı (2026-11-26); rapor
+  // doğrudan sayfanın başında. Yeni rapor hazırlanırken yalnızca kısa bir durum satırı görünür.
   if (!repo || !readable) {
     return (
-      <>
-        <PageHeader title="Genel bakış" />
-        <Suspense fallback={<ReportPreviewSkeleton />}>
-          <ReportPreview config={config} repo={repo} />
-        </Suspense>
-      </>
+      <Suspense fallback={<ReportPreviewSkeleton />}>
+        <ReportPreview config={config} repo={repo} />
+      </Suspense>
     );
   }
 
@@ -51,16 +49,13 @@ export default async function OverviewPage() {
   if (refreshing) after(() => refreshPanelReport({ config, repo }));
 
   const failed = !refreshing && cached?.error && (!cached.generatedAt || Date.parse(cached.attemptedAt) > Date.parse(cached.generatedAt));
-  const status = (
-    <>
-      {cached?.generatedAt ? <span>Son güncelleme: {formatDateTime(cached.generatedAt, config.timezone)}. </span> : null}
-      {refreshing ? <ReportRefresher since={cached?.attemptedAt ?? null} /> : null}
-    </>
-  );
-
   return (
     <>
-      <PageHeader title="Genel bakış" description={status} />
+      {refreshing ? (
+        <p className="mb-4 text-sm">
+          <ReportRefresher since={cached?.attemptedAt ?? null} />
+        </p>
+      ) : null}
       {failed ? (
         <div className="mb-6">
           <Notice tone={cached?.html ? 'warn' : 'bad'} title={cached?.html ? 'Rapor yenilenemedi; önceki rapor gösteriliyor' : 'Rapor hazırlanamadı'}>

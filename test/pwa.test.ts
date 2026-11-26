@@ -71,3 +71,12 @@ test('hizmet çalışanı yalnızca sayfa açılışlarına karışır, içerik 
   assert.doesNotMatch(sw, /caches\.open|cache\.put/);
   assert.match(sw, /Bağlantı yok/);
 });
+
+test('rapor sayfası: başlık ve "Son güncelleme" satırı yok; menüde adı "Trello İş Raporu" (kullanıcı isteği 2026-11-26)', () => {
+  const page = readFileSync(new URL('app/(panel)/page.tsx', root), 'utf8');
+  assert.ok(!page.includes('<PageHeader') && !page.includes('Son güncelleme:'), 'sayfa başlığı ve güncelleme satırı kaldırıldı');
+  assert.match(page, /title: 'Trello İş Raporu'/);
+  const nav = readFileSync(new URL('app/_components/nav.tsx', root), 'utf8');
+  assert.match(nav, /label: 'Trello İş Raporu'/);
+  assert.ok(!/label: 'Genel bakış'/.test(nav));
+});

@@ -33,6 +33,8 @@ da güncelle.
   Makale İç Onay → Görsel Ekleme → SEO Çalışması Onay → Makale İstanbul Onay → Makale Yayına Hazır → Yayın Öncesi SEO
   Ayarları → Makale Canlı Yayında. "Onaylanmış Seriler" katalog listesidir, rapora girmez.
 - Panoda iki ayrı etiket aynı adı taşıyor ("TESETTÜR RİSALESİ"), Seriler'de iki satır görünür; bu veri kaynaklı.
+- Paneldeki rapor sayfasının menüdeki adı **"Trello İş Raporu"** (telefonda "İş Raporu"; eski adı "Genel bakış",
+  kullanıcı isteğiyle 2026-11-26).
 - Mobil uygulama PWA olarak yapıldı (kullanıcı kararı; Expo/mağaza uygulaması yok). Oturum çerezi 7 gün.
 
 ## Kod ve doğrulama
@@ -52,7 +54,9 @@ da güncelle.
 Bölümler: **Özet**, (yazar hedefi varsa) **Yazar hedefleri**, **Makale aşamaları** (eski adı "Makaleler nerede?",
 kullanıcı isteğiyle 2026-11-26 değişti), **Seriler**.
 
-Kullanıcı isteğiyle kaldırılanlar (geri getirme): **"Kişiler" bölümü** (2026-11-26, "ona gerek yok"; önce sadeleştirilip
+Kullanıcı isteğiyle kaldırılanlar (geri getirme): **en üstteki başlık bandı** (dönem, rapor adı, pano, "Yayında %…"
+rozeti; panel, e-posta ve düz metin; 2026-11-26), panel sayfasının **başlığı ve "Son güncelleme" satırı** (yalnızca
+yenilenirken kısa durum satırı kalır), **"Kişiler" bölümü** (2026-11-26, "ona gerek yok"; önce sadeleştirilip
 "Yayına alındı" sütunu çıkarılmıştı), "Yayına alınanlar" listesi, "Bu raporda" içindekiler satırı,
 "Makale süreleri", "Dikkat gerekenler", Özet'teki "Öne çıkanlar" kutusu, Yazar hedefleri altındaki "Biten/Puan"
 açıklama notu, "Makale aşamaları" bölümünün alt başlığı, üstteki kural notu, alttaki tanım notu ve "Nerede

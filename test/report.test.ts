@@ -81,8 +81,8 @@ describe('HTML rapor', () => {
     assert.match(r.text, /Uzun süredir bekliyor \(izlenen aşamada sınırı aşmış: Makaleye Başlananlar 7 gün · İç Onay 15 gün · Yayın Öncesi SEO Ayarları 15 gün\): 8\n/);
     assert.match(html, /Geri gönderildi[\s\S]{0,400}>3<\/div>/, 'Özet kutusunda geri gönderilen sayısı kalır');
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'içindekiler satırı yok');
-    let last = html.indexOf('class="hero"');
-    assert.ok(last > 0, 'başlık bandı');
+    // Başlık bandı kullanıcı isteğiyle kaldırıldı; bölümler belgenin başından itibaren sırayla
+    let last = 0;
     titles.forEach((title, i) => {
       const at = html.indexOf(`text-align:center">${i + 1}</div>`, last);
       assert.ok(at > last, `${i + 1}. bölüm numarası sırada değil`);
@@ -114,7 +114,24 @@ describe('HTML rapor', () => {
     assert.ok(!html.includes('<img src=x'));
     assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
     assert.ok(!html.includes('javascript:'));
-    assert.ok(html.includes('Pano &quot;A&quot; &amp; &lt;B&gt;'));
+    assert.ok(!html.includes('<B>'), 'pano adı kaçışsız yazılmaz');
+    // Pano adı (başlık bandı kaldırıldığından) çok panolu raporda her panonun başlığında görünür
+    const multi = renderReport([...demoStats(snap), ...demoStats(snap)], meta).html;
+    assert.ok(multi.includes('Pano &quot;A&quot; &amp; &lt;B&gt;') && !multi.includes('<B>'));
+  });
+
+  it('en üstteki başlık bandı yok (kullanıcı isteği 2026-11-26): dönem, rapor adı, pano ve yayındaki pay rozeti', () => {
+    const r = renderReport(demoStats(), meta);
+    const panel = renderPanelHtml(demoStats(), meta);
+    for (const html of [r.html, panel]) {
+      assert.ok(!html.includes('class="hero"'), 'bant yok');
+      assert.ok(!/Yayında %\d+ · /.test(html), 'yayındaki pay rozeti yok');
+      assert.ok(!html.includes('>Haftalık Trello Raporu</div>') && !html.includes('31 Eki – 7 Kas 2026</div>'), 'rapor adı ve dönem bantta yok');
+    }
+    // Rapor doğrudan Özet ile başlar; düz metinde de rapor adı ve dönem satırları yok, konu satırında kalır
+    assert.ok(panel.indexOf('>Özet</div>') > 0 && panel.indexOf('>Özet</div>') < panel.indexOf('>Makale aşamaları</div>'));
+    assert.match(r.text, /^1\. ÖZET\n/);
+    assert.match(r.subject, /^Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · /);
   });
 
   it('önceki dönem varsa değişim oklarını iyi/kötü rengine göre çizer', () => {
