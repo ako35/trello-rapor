@@ -497,6 +497,8 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const entry = new Map<string, { t: number; listId: string; from?: string }>();
   /** Kart başına üye eklenmeleri, zaman sırasıyla */
   const additions = new Map<string, { t: number; member: string }[]>();
+  /** Kart başına üye eklenme ve çıkarılmaları, zaman sırasıyla (kartın kimsesiz kaldığı dönemleri bulmak için) */
+  const moves = new Map<string, { t: number; member: string; add: boolean }[]>();
   for (const a of actions) {
     const id = a.data.card?.id;
     if (!id) continue;
@@ -504,14 +506,43 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       const before = a.data.listBefore;
       entry.set(id, { t: time(a.date), listId: a.data.listAfter.id, from: before ? (listById.get(before.id)?.name ?? before.name) : undefined });
     } else if (CREATE_ACTIONS.has(a.type) && a.data.list) entry.set(id, { t: time(a.date), listId: a.data.list.id });
-    else if (a.type === 'addMemberToCard') {
+    else if (a.type === 'addMemberToCard' || a.type === 'removeMemberFromCard') {
       const m = memberOf(a);
       if (!m) continue;
+      const add = a.type === 'addMemberToCard';
+      let mv = moves.get(id);
+      if (!mv) moves.set(id, (mv = []));
+      mv.push({ t: time(a.date), member: m, add });
+      if (!add) continue;
       let list = additions.get(id);
       if (!list) additions.set(id, (list = []));
       list.push({ t: time(a.date), member: m });
     }
   }
+  /**
+   * Kartın şu anki atamasının başladığı an (kullanıcı kararı 2026-11-26: kart birine atanmadan sayaç işlemez): kartta
+   * bugün biri varsa, kartın en son kimsesizken birine atandığı an ve o kişi. Okunan geçmiş boyunca kartta hep biri
+   * vardıysa (ya da kart açılırken atandıysa) yok. Kartta bugün kimse yoksa da yok.
+   */
+  const assignedFrom = (c: TrelloCard): { t: number; member: string } | undefined => {
+    if (!c.idMembers.length) return undefined;
+    const on = new Set(c.idMembers);
+    const list = (moves.get(c.id) ?? []).filter((x) => Number.isFinite(x.t));
+    // Geriye doğru: her eklemeden önce o kişi kartta değildi, her çıkarmadan önce kartta idi. Aynı andaki hareketler birlikte.
+    for (let i = list.length - 1; i >= 0; ) {
+      const t = list[i]!.t;
+      let added: string | undefined;
+      for (; i >= 0 && list[i]!.t === t; i--) {
+        const x = list[i]!;
+        if (x.add) {
+          on.delete(x.member);
+          added ??= x.member;
+        } else on.add(x.member);
+      }
+      if (!on.size && added) return { t, member: added };
+    }
+    return undefined;
+  };
   type Age = { days: number; atLeast: boolean };
   /** Bekleme sayacı (uzun süredir bekleyen, 14+ gün) */
   const stageAge = new Map<string, Age>();
@@ -544,8 +575,17 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       }
     }
     dwellAge.set(c.id, { days: daysSince(since), atLeast });
+    // Kart birine atanmadan sayaç işlemez (kullanıcı kararı 2026-11-26): aşamaya girdiğinde kimsesizdiyse sayaç biri
+    // atandığında başlar; her aşamada. Kartta zaten biri varken kişi eklemek ise yalnızca aşağıdaki kuralla başlatır.
+    const from = assignedFrom(c);
+    if (from && from.t > since) {
+      since = from.t;
+      atLeast = false;
+      info.assignedAt = new Date(from.t).toISOString();
+      info.assignedTo = memberName(from.member);
+    }
     // Teslimden önceki aşamalarda aşamaya girdikten sonra karta atanan (bugün de kartta olan) yazar sayacı yeniden
-    // başlatır; onay ve yayın hazırlığı aşamalarında karta eklenen kişi başlatmaz
+    // başlatır; onay ve yayın hazırlığı aşamalarında, kartta zaten biri varken eklenen kişi başlatmaz
     const k = kindOf({ id: c.idList });
     const beforeDelivery = k === 'writer' || k === 'revise' || (k === 'other' && (order.get(c.idList) ?? Number.MAX_SAFE_INTEGER) < firstWriterPos);
     if (beforeDelivery) {

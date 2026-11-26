@@ -524,11 +524,11 @@ describe('makale listesi (projeler)', () => {
     assert.equal(back.listName, 'Makaleye Başlananlar');
     assert.equal(back.daysInStage, 10, 'revizeden geri döndüğü günden beri');
     assert.equal(back.stageFrom, 'Makale Revize');
-    // Bu aşamada oluşturulup hiç taşınmamış makale: oluşturulduğu günden beri, nereden geldiği yok
-    // (yazar seçilmediğinde 29 gün önce atanan Kontrol Seo da yazar sayılır; seçilen yazarlarda o elenir)
+    // Bu aşamada oluşturulup hiç taşınmamış makale: aşamada 30 gündür, nereden geldiği yok. Kart kimsesiz açıldı, Kontrol
+    // Seo 29 gün önce atandı: kart birine atanmadan sayaç işlemez (kullanıcı kararı), sayaç 29 gün
     const seri2 = analyze(snap, { ...OPTS_A, writerIds: ['yazar'] }).articles!.find((c) => c.name === 'Seri 2')!;
-    assert.equal(seri2.daysInStage, 30);
-    assert.deepEqual([seri2.stageSince, seri2.stageFrom, seri2.assignedAt], [at(30), undefined, undefined]);
+    assert.equal(seri2.daysInStage, 29);
+    assert.deepEqual([seri2.stageSince, seri2.stageFrom, seri2.assignedAt, seri2.assignedTo], [at(30), undefined, at(29), 'Kontrol Seo']);
   });
 
   it('bekleme sayacı aşama süresiyle aynı yuvarlanır: etiket ile alttaki süre aynı günü gösterir', () => {
@@ -563,9 +563,10 @@ describe('makale listesi (projeler)', () => {
     assert.equal(a.daysInStage, 2);
     assert.deepEqual([a.assignedAt, a.assignedTo, a.stageSince], [at(2), 'Yazar Bir', at(30)]);
     assert.equal(s.stages.find((x) => x.name === 'Makaleye Başlananlar')!.medianDays, 30);
-    // Yazar atanıp sonra çıkarıldıysa (bugün kartta değil) sayaç aşamaya girişten sayar
+    // Yazar atanıp sonra çıkarıldıysa (bugün kartta değil) onun ataması sayılmaz: sayaç kartın ilk atamasından (Kontrol
+    // Seo, 29 gün önce); kart arada kimsesiz kalmadı
     const gone = analyze(withWriter(['kontrol'], [member(seri2, 9, 'addMemberToCard', 'yazar'), member(seri2, 3, 'removeMemberFromCard', 'yazar')]), opts);
-    assert.equal(gone.articles!.find((c) => c.name === 'Seri 2')!.daysInStage, 30);
+    assert.equal(gone.articles!.find((c) => c.name === 'Seri 2')!.daysInStage, 29);
     // Yazar seçilmediyse karta atanan herkes yazar sayılır: Kontrol Seo 29 gün önce atandı
     const all = analyze(snap, OPTS_A).articles!.find((c) => c.name === 'Seri 2')!;
     assert.deepEqual([all.daysInStage, all.assignedTo], [29, 'Kontrol Seo']);
@@ -580,6 +581,36 @@ describe('makale listesi (projeler)', () => {
     const seri10 = snap.cards[0]!;
     const late = analyze({ ...snap, actions: [...snap.actions, member(seri10, 1, 'addMemberToCard', 'yazar')] }, opts).articles!.find((c) => c.name === 'Seri 10')!;
     assert.deepEqual([late.daysInStage, late.assignedAt], [4, undefined]);
+  });
+
+  it('kart birine atanmadan sayaç işlemez: kimsesiz geçen süre sayılmaz, atamadan sonra sayar (her aşamada)', () => {
+    const seri10 = snap.cards[0]!;
+    // Seri 10: 4 gün önce İç Onay'a döndü. Herkes 6 gün önce çıktı, kart kimsesiz kaldı, 2 gün önce Kontrol Seo atandı
+    const leftAlone = {
+      ...snap,
+      cards: snap.cards.map((c) => (c.id === seri10.id ? { ...c, idMembers: ['kontrol'] } : c)),
+      actions: [
+        ...snap.actions,
+        member(seri10, 6, 'removeMemberFromCard', 'yazar'),
+        { ...member(seri10, 6, 'removeMemberFromCard', 'kontrol'), id: 'rm-kontrol' },
+        { ...member(seri10, 2, 'addMemberToCard', 'kontrol'), id: 'add-kontrol' },
+      ],
+    };
+    const a = analyze(leftAlone, OPTS_A).articles!.find((c) => c.name === 'Seri 10')!;
+    assert.deepEqual([a.listName, a.daysInStage, a.assignedAt, a.assignedTo], ['Makale İç Onay', 2, at(2), 'Kontrol Seo']);
+    // Aşamada kalış (ortanca bekleme) değişmez: aşamaya girişten 4 gün
+    assert.equal(a.stageSince, at(4));
+    // Kartta biri varken başkası atanırsa (devir) kart kimsesiz kalmadı: onay aşamasında sayaç baştan başlamaz
+    const handover = {
+      ...snap,
+      cards: snap.cards.map((c) => (c.id === seri10.id ? { ...c, idMembers: ['kontrol'] } : c)),
+      actions: [...snap.actions, member(seri10, 3, 'removeMemberFromCard', 'yazar')],
+    };
+    const h = analyze(handover, OPTS_A).articles!.find((c) => c.name === 'Seri 10')!;
+    assert.deepEqual([h.daysInStage, h.assignedAt], [4, undefined]);
+    // Kart aşamaya girmeden önce kimsesiz kalıp atandıysa sayaç aşamaya girişten (atama daha eski)
+    const before = { ...leftAlone, actions: leftAlone.actions.map((x) => (x.id === 'add-kontrol' ? { ...x, date: at(5) } : x)) };
+    assert.equal(analyze(before, OPTS_A).articles!.find((c) => c.name === 'Seri 10')!.daysInStage, 4);
   });
 
   it('makalenin aşama aşama süresini (aşamanın hattaki yeriyle) ve yazar başına yazım süresini verir', () => {
