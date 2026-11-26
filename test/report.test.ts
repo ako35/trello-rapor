@@ -363,6 +363,24 @@ describe('HTML rapor', () => {
     assert.match(r.text, /\n- Fıkıh 14 — Ayşe Yılmaz · Makaleye Başlananlar · 16 gün\n/);
   });
 
+  it('kartta kimse yoksa (yazar kendini çıkardıysa) sayaç işlemez: makale bölümde yok, Özet bütün panoyu saymaya devam eder', () => {
+    const snap = demoSnapshot(NOW);
+    const card = snap.cards.find((c) => c.name === 'Fıkıh 14')!;
+    card.idMembers = [];
+    snap.actions.push({ id: 'rm1', type: 'removeMemberFromCard', date: new Date(NOW.getTime() - 10 * 86400000).toISOString(), idMemberCreator: 'm-ayse', data: { card: { id: card.id, name: card.name }, idMember: 'm-ayse' } });
+    const [s] = demoStats(snap);
+    const ref = s!.articles!.find((c) => c.name === 'Fıkıh 14')!;
+    assert.deepEqual([ref.writers, ref.members], [['Ayşe Yılmaz'], []], 'Ayşe yazdı ama karttan çıktı');
+    assert.ok(!problemArticles(s!).some((c) => c.name === 'Fıkıh 14') && !listedArticles(s!).some((c) => c.name === 'Fıkıh 14'));
+    const r = renderReport([s!], meta);
+    const section = r.html.slice(r.html.indexOf('>Makaleler nerede?</div>'), r.html.indexOf('>Kişiler</div>'));
+    assert.ok(!section.includes('>Fıkıh 14<'), 'grafikte ve tabloda yok');
+    assert.match(section, /Dikkat isteyen \(yazar atanmış 20 makaleden\)<\/div><div[^>]*>5<\/div>/);
+    assert.ok(!r.text.includes('- Fıkıh 14 '), 'düz metinde de yok');
+    // Özet'teki "Uzun süredir bekliyor" bütün panoyu sayar (kullanıcı kararı: atanmamışlar dahil)
+    assert.equal(s!.totals.stale, 8);
+  });
+
   it('aşama adlarını kısaltır; eski arşiv kaydında aşama türünü panodaki sıradan çıkarır', () => {
     assert.equal(shortStage('Makale İç Onay🤲🚿💧'), 'İç Onay');
     assert.equal(shortStage('Makaleye Başlananlar💥🐦🫂'), 'Makaleye Başlananlar');

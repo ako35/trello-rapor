@@ -64,13 +64,17 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi.
   2026-11-25): Makaleye Başlananlar **7 gün**; İç Onay, İstanbul Onay, Yayın Öncesi SEO Ayarları **15 gün**.
   Ayar: `WATCH_STAGES` (varsayılan `Başlanan=7,İç Onay=15,İstanbul Onay=15,Yayın Öncesi SEO=15`; Vercel'de tanımlı değil).
 - **Yayına Hazır izlenmez** (kullanıcı önce ekletti, sonra tamamen çıkarttı).
+- **Kartta şu an kimse yoksa** (yazar kendini çıkardıysa) makale kimsede değildir: sayacı işlemez, bölüme (grafik,
+  tablo, "N makaleden" sayısı) girmez; yoksa yazarda sorun varmış gibi görünür (kullanıcı kararı 2026-11-26).
+  Özet'teki "Uzun süredir bekliyor" bütün panoyu saymaya devam eder. Biri yeniden atanırsa teslimden önceki
+  aşamalarda sayaç atandığı andan başlar.
 - Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez.
 - Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve **tek uyarı grafiği**: her makale bir
   satır, en uzun bekleyen önce; adın altında **en son kimde** ve hangi aşamada, sağda **kaç gündür o aşamada**.
 - Grafiğin altında **"En son atamadan bu yana" tablosu** (kullanıcı isteği 2026-11-25): grafikteki makaleler; makale,
   altında en son atanan kişi ve atama tarihi, sağda son atamadan bu yana geçen gün; en uzun süredir yeni atama
   yapılmayan önce. Atama okunan geçmişte yoksa kartın açılışı, kart da eskiyse "… öncesi" ve "N+ gün". E-postada
-  grafikte kalan makalelerle; iki sütun (95 KB sınırı: gerçek veride ~85 KB).
+  grafikte kalan makalelerle; iki sütun (95 KB sınırı: gerçek veride 30 makaleyle ~90 KB, sınıra yakın).
 - "En son kimde" (`CardRef.holder`): karta **en son eklenen** ve hâlâ kartta olan kişi, kim olursa olsun (yazar
   seçimine bakılmaz; Kontrol Seo en son eklendiyse Kontrol Seo görünür). Ekleme okunan geçmişte yoksa en uzun yazan,
   yazar yoksa karttaki ilk kişi. Kullanıcı kararı (2026-11-25): "en son hangi aşamada ve kimdeyse onu göstersin";

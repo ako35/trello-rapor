@@ -529,9 +529,13 @@ function stagesSection(ctx: Ctx): string[] {
   ];
 }
 
-/** Yazar atanmış, henüz yayına girmemiş bütün makaleler (bölümün özetindeki "N makaleden" sayısı) */
+/**
+ * Yazar atanmış, henüz yayına girmemiş bütün makaleler (bölümün özetindeki "N makaleden" sayısı). Kartta şu an kimse
+ * yoksa (yazar kendini çıkardıysa) makale kimsede değildir: sayacı işlemez, bölüme girmez; aksi halde yazarda sorun
+ * varmış gibi görünür (kullanıcı kararı 2026-11-26). Özet'teki sayı bütün panoyu saymaya devam eder.
+ */
 export function listedArticles(s: BoardStats): CardRef[] {
-  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0);
+  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0 && c.members.length > 0);
 }
 
 /**
