@@ -139,6 +139,8 @@ describe('HTML rapor', () => {
         for (const gone of ['class="kpi"', '>Yayına alındı<', 'İlerledi', 'Geri gönderildi', 'Uzun süredir bekliyor', 'Canlı yayına giren makale', '▲', '▼', '= değişmedi', 'Oklar ']) {
           assert.ok(!summary.includes(gone), `kaldırıldı: ${gone}`);
         }
+        // Başlığın altındaki alt yazı da kaldırıldı (kullanıcı isteği 2026-11-26)
+        assert.ok(!html.includes('Makalelerin ne kadarı'), 'Özet alt yazısı kaldırıldı');
         // Kalan: yayındaki pay, yüzde ve çubuk
         assert.match(summary, /Yayında<div[^>]*><strong[^>]*>12<\/strong> \/ 42 makale canlı yayında<\/div>/);
         assert.match(summary, />%29<\/td>/);
@@ -460,6 +462,10 @@ describe('HTML rapor', () => {
     // Panelde tema rengi ve aynı rengin saydam izi
     const panel = renderPanelHtml(stats, meta);
     assert.match(panel.slice(panel.indexOf('>Seriler</div>')), /color-mix\(in srgb, var\(--color-series-3\) 22%, transparent\)/);
+    // Tablonun altındaki "Oran: …" açıklama notu kaldırıldı (kullanıcı isteği 2026-11-26)
+    for (const out of [section, panel.slice(panel.indexOf('>Seriler</div>')), r.text]) {
+      assert.ok(!out.includes('Oran:') && !out.includes('+N') && !out.includes('Serisiz en sonda'), 'Seriler açıklama notu kaldırıldı');
+    }
   });
 
   it('eski arşiv kaydında (makale listesi yok) bölüm kısa bir notla kalır', () => {

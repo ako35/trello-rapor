@@ -389,7 +389,8 @@ const progressText = (t: Totals): string => `Yayında: ${B(n(t.done))} / ${n(t.a
 function summarySection(t: Totals, brand: string): string {
   const total = t.active + t.done;
   const rows = [
-    sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, 'Makalelerin ne kadarı canlı yayında', brand),
+    // Başlığın altındaki "Makalelerin ne kadarı canlı yayında" yazısı kullanıcı isteğiyle kaldırıldı (2026-11-26)
+    sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, '', brand),
     // Yayındaki pay: solda ne olduğu, sağda büyük yüzde; altında kalın çubuk
     `<tr><td style="padding:4px 0 0">
       ${table(`<tr>
@@ -674,10 +675,8 @@ function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
       return `<tr><td width="46%" style="padding:8px 10px 8px 0;${cell}"><div style="font:600 14px/1.35 ${FONT};color:${C.ink};overflow-wrap:anywhere">${swatch(x.key === NO_LABEL ? C.faint : labelHex(x.color))}${esc(x.name)}</div><div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${sub}</div></td><td style="padding:8px 0;${cell}"${hint(`${esc(x.name)}: ${n(x.done)} / ${n(total)} yayında`)}>${bar(x.done, total, C.series3, 10, C.series3Track)}</td><td width="44" align="right" style="padding:8px 0 8px 8px;${cell};font:700 14px/1.3 ${FONT};color:${C.ink}">%${x.progressPct}</td></tr>`;
     })
     .join('');
-  rows.push(
-    `<tr><td>${table(body + moreLine(named.length - Math.min(named.length, limits.tableRows), s.board.url, brand, 'seri', 3))}</td></tr>`,
-    noteLine(`Oran: serinin yayındaki makalelerinin bütün makalelerine (yayında + hatta) oranı; çubuğun dolu kısmı yayındakiler. En düşük oran önce, Serisiz en sonda. "${cap(when)} +N": ${when} yayına alınanlar.`),
-  );
+  // Tablonun altındaki "Oran: …" açıklama notu kullanıcı isteğiyle kaldırıldı (2026-11-26)
+  rows.push(`<tr><td>${table(body + moreLine(named.length - Math.min(named.length, limits.tableRows), s.board.url, brand, 'seri', 3))}</td></tr>`);
   return rows;
 }
 

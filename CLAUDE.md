@@ -103,9 +103,11 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
 
 - Özet **yalnızca yayındaki pay grafiğidir** ("Yayında: 82 / 213 makale", yüzde ve çubuk; kullanıcı isteği 2026-11-26).
   Kaldırılanlar (geri getirme): dört kutu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor), önceki
-  döneme göre değişim okları ve "Oklar … değişimi gösterir" notu. Sayılar yine hesaplanır; arşive ve e-postanın konu
+  döneme göre değişim okları, "Oklar … değişimi gösterir" notu ve başlığın altındaki "Makalelerin ne kadarı canlı
+  yayında" alt yazısı. Sayılar yine hesaplanır; arşive ve e-postanın konu
   satırına ("4 makale yayına alındı, 13 makale ilerledi") yazılır.
-- Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda.
+- Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda. Tablonun altındaki
+  "Oran: …" açıklama notu kullanıcı isteğiyle kaldırıldı (2026-11-26; geri getirme).
 
 ### Yazar hedefleri ve puan
 
