@@ -110,3 +110,6 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
 - Puan her zaman rapor anından geriye **son 7 güne** bakar; hedef haftalıktır, aylık raporda çarpılmaz.
 - Puan = min(150, biten/hedef × 100) − 5 × (teslimden sonra yazım listesine geri gönderilen makale); en az 0.
   Onaydan revizeye gitmek ceza değildir.
+- Makale, karta **üye olarak atanmış** kişiye sayılır; rapor kartı açan ya da taşıyanı yazar saymaz. Mehmet Dulkadir
+  (Sureler) kartlara kendini eklemediği için raporda 0 görünüyordu (2026-11-26); kullanıcı "kendini eklesin" dedi,
+  raporda "kimsesiz kartı teslim edene yaz" çözümünü istemedi. **Bir daha önerme.**
