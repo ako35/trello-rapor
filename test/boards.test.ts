@@ -49,7 +49,7 @@ describe('farklı pano türleri', () => {
     assert.deepEqual(s.members, []);
     const html = renderReport([s], META).html;
     assert.match(html, /Yazar atanmış, yayına girmemiş makale yok/);
-    assert.match(html, /Yayına alındı[\s\S]{0,400}>0<\/div>/, 'özet kutusunda 0 yayına alındı');
+    assert.match(html, /<strong[^>]*>0<\/strong> \/ 0 makale canlı yayında/, 'Özet\'te yayındaki pay 0 / 0');
     assert.ok(!html.includes('Yayına alınanlar'), 'ayrı yayına alınanlar bölümü yok');
   });
 

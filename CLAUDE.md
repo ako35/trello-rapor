@@ -73,7 +73,7 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
 - **Yayına Hazır izlenmez** (kullanıcı önce ekletti, sonra tamamen çıkarttı).
 - **Kartta şu an kimse yoksa** (yazar kendini çıkardıysa) makale kimsede değildir: sayacı işlemez, bölüme (grafik,
   tablo, "N makaleden" sayısı) girmez; yoksa yazarda sorun varmış gibi görünür (kullanıcı kararı 2026-11-26).
-  Özet'teki "Uzun süredir bekliyor" bütün panoyu saymaya devam eder. Biri yeniden atanırsa teslimden önceki
+  Biri yeniden atanırsa teslimden önceki
   aşamalarda sayaç atandığı andan başlar.
 - Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez.
 - Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve uyarı grafiği; **her izlenen aşama
@@ -101,10 +101,10 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
 
 ### Özet ve Seriler
 
-- Özet dört kutu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor) ve yayındaki pay çubuğudur.
-- "Uzun süredir bekliyor" de izlenen aşama kuralını kullanır.
-- Özet'teki sayı **bütün panoyu** (atanmamış makaleler dahil) sayar; bölüm yalnızca yazarlıları gösterir. Kullanıcı
-  "böyle kalsın" dedi; **bir daha önerme**.
+- Özet **yalnızca yayındaki pay grafiğidir** ("Yayında: 82 / 213 makale", yüzde ve çubuk; kullanıcı isteği 2026-11-26).
+  Kaldırılanlar (geri getirme): dört kutu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor), önceki
+  döneme göre değişim okları ve "Oklar … değişimi gösterir" notu. Sayılar yine hesaplanır; arşive ve e-postanın konu
+  satırına ("4 makale yayına alındı, 13 makale ilerledi") yazılır.
 - Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda.
 
 ### Yazar hedefleri ve puan

@@ -330,34 +330,11 @@ function moreLine(hidden: number, boardUrl: string, _brand: string, noun = 'maka
   }</td></tr>`;
 }
 
-/** Özet kartı: üstte renkli nokta ve ne olduğu, ortada büyük sayı, altta açıklama ve değişim rozeti */
-function kpiTile(value: string, label: string, hint: string, color: string, change = '', dot = color): string {
-  // Zemin hücrenin kendisinde: aynı satırdaki kartlar eşit boyda olur
-  return `<td class="kpi" width="25%" valign="top" bgcolor="${C.slateSoft}" style="padding:16px 16px 14px;border-radius:14px;background:${C.slateSoft}">
-    <div style="font:600 12px/1.3 ${FONT};color:${C.muted};white-space:nowrap"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${dot};margin-right:7px;vertical-align:1px"></span>${label}</div>
-    <div style="font:700 34px/1.05 ${FONT};color:${color};letter-spacing:-.03em;padding-top:12px;font-variant-numeric:tabular-nums">${value}</div>
-    <div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:6px">${hint}</div>
-    ${change}
-  </td>`;
-}
-
-/**
- * Dar ekran kuralları (scope: e-postada boş, panelde ".tr-rapor "): özet kartları ikişer ikişer dizilir,
- * şeffaf kenar kartlar arasında boşluk bırakır.
- */
+/** Dar ekran kuralları (scope: e-postada boş, panelde ".tr-rapor "): kart iç boşluğu daralır, baş harf kareleri gizlenir */
 const mobileCss = (scope: string): string => `@media (max-width: 540px) {
   ${scope}.card { padding:18px 14px 16px !important; }
   ${scope}.av { display:none !important; }
-  ${scope}.kpi { display:inline-block !important; width:50% !important; box-sizing:border-box !important; vertical-align:top; border:5px solid transparent !important; background-clip:padding-box !important; }
 }`;
-
-/** "geçen haftaya göre", "geçen aya göre", "önceki 10 güne göre" */
-export function compareLabel(days: number): string {
-  if (days === 7) return 'geçen haftaya göre';
-  if (days === 14) return 'önceki iki haftaya göre';
-  if (days >= 28 && days <= 31) return 'geçen aya göre';
-  return `önceki ${days} güne göre`;
-}
 
 /** Cümle içinde dönem: "bu hafta", "bu ay", "son 10 günde" */
 export function periodName(days: number): string {
@@ -367,17 +344,6 @@ export function periodName(days: number): string {
 }
 
 const cap = (s: string): string => s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1);
-
-/** Değişim oku. good: artışın iyi mi (up), kötü mü (down) yoksa nötr mü (none) olduğu. */
-export function changeBadge(cur: number, prev: number, good: 'up' | 'down' | 'none', unit = ''): string {
-  const d = cur - prev;
-  const pill = (text: string, fg: string, bg: string, weight = 600): string =>
-    `<div style="padding-top:10px"><span style="display:inline-block;padding:3px 9px;border-radius:999px;background:${bg};font:${weight} 12px/1.3 ${FONT};color:${fg};white-space:nowrap">${text}</span></div>`;
-  if (d === 0) return pill('= değişmedi', C.faint, C.card, 500);
-  const up = d > 0;
-  const tone = good === 'none' ? { fg: C.muted, bg: C.card } : (good === 'up') === up ? { fg: C.green, bg: C.greenSoft } : { fg: C.red, bg: C.redSoft };
-  return pill(`${up ? '▲' : '▼'} ${n(Math.abs(d))}${unit}`, tone.fg, tone.bg);
-}
 
 /**
  * Hem HTML hem düz metinde kullanılan cümleler. Vurgulanacak kısım « » arasına yazılır:
@@ -415,25 +381,17 @@ const hasWriters = (s: BoardStats): boolean => !!s.writers && (s.writers.writers
 
 const progressText = (t: Totals): string => `Yayında: ${B(n(t.done))} / ${n(t.active + t.done)} makale (%${t.progressPct})`;
 
-/** Bölüm 1: dört özet kutusu ve yayındaki pay ("Öne çıkanlar" kutusu kullanıcı isteğiyle kaldırıldı) */
-function summarySection(stats: BoardStats[], t: Totals, prev: Totals | null, days: number, when: string, brand: string): string {
-  const ch = (cur: number, before: number | undefined, good: 'up' | 'down' | 'none'): string =>
-    prev && before !== undefined ? changeBadge(cur, before, good) : '';
-  const advanced = t.advanced ?? 0;
-  const returned = t.returned ?? 0;
-  const tiles = [
-    kpiTile(n(t.completed), 'Yayına alındı', 'Canlı yayına giren makale', t.completed ? C.green : C.ink, ch(t.completed, prev?.completed, 'up'), C.green),
-    kpiTile(n(advanced), 'İlerledi', 'Sonraki aşamaya geçen makale', C.ink, ch(advanced, prev?.advanced, 'up'), C.accent),
-    kpiTile(n(returned), 'Geri gönderildi', 'Önceki aşamaya dönen makale', C.ink, ch(returned, prev?.returned, 'none'), C.red),
-    kpiTile(n(t.stale), 'Uzun süredir bekliyor', cap(staleText(stats[0])), t.stale ? C.amber : C.ink, ch(t.stale, prev?.stale, 'down'), C.amber),
-  ].join('');
+/**
+ * Bölüm 1: yalnızca yayındaki pay (kullanıcı isteği 2026-11-26). Kullanıcı isteğiyle kaldırılanlar (geri getirme): dört
+ * özet kutusu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor), önceki döneme göre değişim okları ve
+ * "Oklar … değişimi gösterir" notu, "Öne çıkanlar" kutusu. Sayılar yine hesaplanır, arşive ve konu satırına yazılır.
+ */
+function summarySection(t: Totals, brand: string): string {
   const total = t.active + t.done;
   const rows = [
-    sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, `${cap(when)} neler oldu, makaleler genel olarak ne durumda?`, brand),
-    `<tr><td style="padding-top:4px">${table(`<tr>${tiles}</tr>`, 'border-collapse:separate;border-spacing:10px 0')}</td></tr>`,
-    prev ? noteLine(`Oklar ${compareLabel(days)} değişimi gösterir.`) : '',
+    sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, 'Makalelerin ne kadarı canlı yayında', brand),
     // Yayındaki pay: solda ne olduğu, sağda büyük yüzde; altında kalın çubuk
-    `<tr><td style="padding:22px 0 0">
+    `<tr><td style="padding:4px 0 0">
       ${table(`<tr>
         <td valign="bottom" style="font:600 15px/1.4 ${FONT};color:${C.ink}">Yayında<div style="font:400 13px/1.5 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">${n(t.done)}</strong> / ${n(total)} makale canlı yayında</div></td>
         <td align="right" valign="bottom" style="font:700 26px/1 ${FONT};color:${C.green};letter-spacing:-.02em;white-space:nowrap">%${t.progressPct}</td>
@@ -761,18 +719,13 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
 // ---------- düz metin sürümü ----------
 
 function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: string, when: string): string {
-  const p = meta.previous;
-  const was = (v: number | undefined): string => (p && v !== undefined ? ` (önceki dönem: ${v})` : '');
   const nums = sectionNums(stats.some(hasWriters));
   const head = (k: SectionKey, extra = ''): string => `${nums[k]}. ${SECTIONS[k].title.toLocaleUpperCase('tr-TR')}${extra}`;
   // Rapor adı ve dönem satırları kullanıcı isteğiyle kaldırıldı (başlık bandıyla birlikte); konu satırında kalır
   const lines: string[] = [];
   lines.push(
     head('summary'),
-    `Yayına alındı: ${t.completed}${was(p?.completed)}`,
-    `İlerledi (sonraki aşamaya geçti): ${t.advanced ?? 0}${was(p?.advanced)}`,
-    `Geri gönderildi (önceki aşamaya döndü): ${t.returned ?? 0}${was(p?.returned)}`,
-    `Uzun süredir bekliyor (${stats[0]?.watchStages ? `izlenen aşamada sınırı aşmış: ${watchRules(stats[0])}` : staleText(stats[0])}): ${t.stale}${was(p?.stale)}`,
+    // Özet'te yalnızca yayındaki pay (dört özet sayısı kullanıcı isteğiyle kaldırıldı)
     asText(progressText(t)),
   );
   for (const s of stats) {
@@ -855,7 +808,7 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
     ? `<div style="margin-top:16px;padding:14px 16px;border-radius:14px;background:${C.amberSoft};font:400 13px/1.55 ${FONT};color:${C.amber}">${warnings.map((w) => `<div>${w}</div>`).join('')}</div>`
     : '';
 
-  const body = `${table(sectionCard([summarySection(stats, t, meta.previous ?? null, days, when, brand)]))}
+  const body = `${table(sectionCard([summarySection(t, brand)]))}
       ${stats.map((s) => boardSection(s, brand, d, multi, limits, when, nums)).join('')}
       ${warningBox}`;
   // E-postanın en altındaki tek satır: ne zaman oluşturulduğu (ve listeler kısaltıldıysa nedeni)

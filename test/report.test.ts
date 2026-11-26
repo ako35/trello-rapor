@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions, NO_LABEL } from '../src/report/analyze.ts';
-import { listedArticles, problemArticles, shortStage, watchLimits, stagePhases, changeBadge, compareLabel, daysText, durationText, esc, MAX_EMAIL_BYTES, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
+import { listedArticles, problemArticles, shortStage, watchLimits, stagePhases, daysText, durationText, esc, MAX_EMAIL_BYTES, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { scoreWriters } from '../src/report/writers.ts';
 import { fakeTrello } from './helpers.ts';
@@ -59,7 +59,7 @@ describe('HTML rapor', () => {
     const r = renderReport(demoStats(), meta);
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
-    assert.match(r.text, /1\. ÖZET\nYayına alındı: 4/);
+    assert.match(r.text, /^1\. ÖZET\nYayında: 12 \/ 42 makale \(%29\)\n/);
     assert.match(r.text, /2\. MAKALE AŞAMALARI\nDikkat isteyen: 6 \/ 21 yazarlı makale\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n/);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
@@ -75,11 +75,6 @@ describe('HTML rapor', () => {
       assert.ok(!html.includes(gone) && !r.text.includes(gone), gone);
     }
     assert.ok(!r.text.includes('DİKKAT GEREKENLER'));
-    // Uzun süredir bekleyen: "Makale aşamaları" ile aynı kural, izlenen aşamada sınırı aşmış (Makaleye Başlananlar 7+, İç Onay
-    // 15+ gün); Özet bütün panoyu sayar (atanmamış makaleler dahil: 8), bölüm yalnızca yazarlıları gösterir (6)
-    assert.match(html, /Uzun süredir bekliyor[\s\S]{0,400}>8<\/div><div[^>]*>İzlenen aşamada sınırı aşmış<\/div>/, 'Özet kutusunda bekleyen sayısı kalır');
-    assert.match(r.text, /Uzun süredir bekliyor \(izlenen aşamada sınırı aşmış: Makaleye Başlananlar 7 gün · İç Onay 15 gün · Yayın Öncesi SEO Ayarları 15 gün\): 8\n/);
-    assert.match(html, /Geri gönderildi[\s\S]{0,400}>3<\/div>/, 'Özet kutusunda geri gönderilen sayısı kalır');
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'içindekiler satırı yok');
     // Başlık bandı kullanıcı isteğiyle kaldırıldı; bölümler belgenin başından itibaren sırayla
     let last = 0;
@@ -134,26 +129,26 @@ describe('HTML rapor', () => {
     assert.match(r.subject, /^Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · /);
   });
 
-  it('önceki dönem varsa değişim oklarını iyi/kötü rengine göre çizer', () => {
+  it('Özet\'te yalnızca "Yayında" grafiği var (kullanıcı isteği 2026-11-26): dört kutu ve değişim okları yok', () => {
     const stats = demoStats();
     const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 10, advanced: 13, returned: 5 };
-    const r = renderReport(stats, { ...meta, previous: prev, periodDays: 7 });
-    assert.match(r.html, /color:#067647[^>]*>▲ 2</); // yayına alınan 2 -> 4: yeşil artış
-    assert.match(r.html, /color:#067647[^>]*>▼ 2</); // bekleyen 10 -> 8: yeşil düşüş
-    assert.match(r.html, /color:#5B6576[^>]*>▼ 2</); // revizyona dönen 5 -> 3: nötr
-    assert.match(r.html, /= değişmedi/); // aşama ilerleyen 13 -> 13
-    assert.match(r.html, /Oklar geçen haftaya göre değişimi gösterir/);
-    assert.match(r.text, /Yayına alındı: 4 \(önceki dönem: 2\)/);
-
-    const without = renderReport(stats, meta).html;
-    assert.ok(!without.includes('▲') && !without.includes('Oklar'));
-  });
-
-  it('eski arşiv kaydıyla karşılaştırırken kayıtta olmayan sayıya ok çizmez', () => {
-    const prev = { active: 28, done: 8, progressPct: 22, created: 4, completed: 2, overdue: 0, dueSoon: 0, unassigned: 10, stale: 14 };
-    const html = renderReport(demoStats(), { ...meta, previous: prev, periodDays: 7 }).html;
-    assert.equal(html.match(/[▲▼] \d/g)?.length, 2, 'yalnızca yayına alınan ve bekleyen');
-    assert.ok(!html.includes('= değişmedi'));
+    for (const r of [renderReport(stats, meta), renderReport(stats, { ...meta, previous: prev, periodDays: 7 })]) {
+      const panel = renderPanelHtml(stats, meta);
+      for (const html of [r.html, panel]) {
+        const summary = html.slice(html.indexOf('>Özet</div>'), html.indexOf('>Makale aşamaları</div>'));
+        for (const gone of ['class="kpi"', '>Yayına alındı<', 'İlerledi', 'Geri gönderildi', 'Uzun süredir bekliyor', 'Canlı yayına giren makale', '▲', '▼', '= değişmedi', 'Oklar ']) {
+          assert.ok(!summary.includes(gone), `kaldırıldı: ${gone}`);
+        }
+        // Kalan: yayındaki pay, yüzde ve çubuk
+        assert.match(summary, /Yayında<div[^>]*><strong[^>]*>12<\/strong> \/ 42 makale canlı yayında<\/div>/);
+        assert.match(summary, />%29<\/td>/);
+      }
+      const text = r.text.slice(0, r.text.indexOf('2. MAKALE AŞAMALARI'));
+      assert.equal(text, '1. ÖZET\nYayında: 12 / 42 makale (%29)\n\n');
+      assert.ok(!r.text.includes('önceki dönem:'), 'düz metinde önceki dönem karşılaştırması da yok');
+    }
+    // Sayılar konu satırında kalır
+    assert.match(renderReport(stats, meta).subject, /· 4 makale yayına alındı, 13 makale ilerledi$/);
   });
 
   it('panel sürümü sayfaya gömülür: ayrı belge değil, panelin tema renkleriyle; e-posta sürümünü etkilemez', () => {
@@ -474,14 +469,6 @@ describe('HTML rapor', () => {
     assert.deepEqual(chartRows(html.slice(html.indexOf('>Makale aşamaları</div>'), html.indexOf('>Seriler</div>'))), []);
   });
 
-  it('karşılaştırma ifadesini dönem uzunluğuna göre seçer', () => {
-    assert.equal(compareLabel(7), 'geçen haftaya göre');
-    assert.equal(compareLabel(30), 'geçen aya göre');
-    assert.equal(compareLabel(10), 'önceki 10 güne göre');
-    assert.match(changeBadge(3, 5, 'down'), /#067647/);
-    assert.match(changeBadge(7, 5, 'down'), /#B42318/);
-  });
-
   it('açık kurumsal renkte koyu, koyu renkte beyaz yazı seçer', () => {
     assert.equal(textOn('#1F4ED8'), '#FFFFFF');
     assert.equal(textOn('#FFD43B'), '#111827');
@@ -523,7 +510,7 @@ describe('çalıştırma akışı', () => {
     assert.equal(r.htmlPath, undefined);
     assert.deepEqual(mailer.sent[0]!.to, ['ekip@ornek.com']);
     assert.match(mailer.sent[0]!.html, /Makale aşamaları/);
-    assert.match(mailer.sent[0]!.text, /İlerledi \(sonraki aşamaya geçti\): 13/);
+    assert.match(mailer.sent[0]!.text, /^1\. ÖZET\nYayında: /);
   });
 
   it('e-posta ayarı eksikse Trello\'yu sorgulamadan durur', async () => {

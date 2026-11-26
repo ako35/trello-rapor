@@ -69,7 +69,8 @@ describe('Neon arşivi', () => {
     assert.equal(next.compared, true);
     const mailer = fakeMailer();
     await send(new Date(MONDAY.getTime() + 14 * DAY), { mailer });
-    assert.match(mailer.sent[0]!.html, /Oklar geçen haftaya göre değişimi gösterir/);
+    // Karşılaştırma arşive yazılır; Özet'teki değişim okları kullanıcı isteğiyle kaldırıldı
+    assert.ok(!mailer.sent[0]!.html.includes('Oklar') && !mailer.sent[0]!.html.includes('▲'));
   });
 
   it('aynı gün yapılan deneme gönderimini "geçen hafta" saymaz', async () => {
