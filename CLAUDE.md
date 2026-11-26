@@ -56,7 +56,8 @@ Kullanıcı isteğiyle kaldırılanlar (geri getirme): "Yayına alınanlar" list
 açıklama notu, "Makaleler nerede?" bölümünün alt başlığı, üstteki kural notu, alttaki tanım notu ve "Nerede
 takılıyorlar?" / "Makale makale…" ara başlıkları. "Makaleler nerede?" bölümündeki projelere göre makale kartları
 (bekleme ve "geri gönderildi" etiketleri, "Son hareket" satırı, zaman çubuğu, toplam süre) ve aşama başına sayı
-grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi.
+grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altındaki "En son atamadan bu yana" tablosu
+2026-11-26'da kaldırıldı (grafikle iki ayrı gün sayısı kafa karıştırıyordu); bölümde başka bir gün sayısı gösterme.
 
 ### Makaleler nerede?
 
@@ -71,10 +72,6 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi.
 - Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez.
 - Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve **tek uyarı grafiği**: her makale bir
   satır, en uzun bekleyen önce; adın altında **en son kimde** ve hangi aşamada, sağda **kaç gündür o aşamada**.
-- Grafiğin altında **"En son atamadan bu yana" tablosu** (kullanıcı isteği 2026-11-25): grafikteki makaleler; makale,
-  altında en son atanan kişi ve atama tarihi, sağda son atamadan bu yana geçen gün; en uzun süredir yeni atama
-  yapılmayan önce. Atama okunan geçmişte yoksa kartın açılışı, kart da eskiyse "… öncesi" ve "N+ gün". E-postada
-  grafikte kalan makalelerle; iki sütun (95 KB sınırı: gerçek veride 30 makaleyle ~90 KB, sınıra yakın).
 - "En son kimde" (`CardRef.holder`): karta **en son eklenen** ve hâlâ kartta olan kişi, kim olursa olsun (yazar
   seçimine bakılmaz; Kontrol Seo en son eklendiyse Kontrol Seo görünür). Ekleme okunan geçmişte yoksa en uzun yazan,
   yazar yoksa karttaki ilk kişi. Kullanıcı kararı (2026-11-25): "en son hangi aşamada ve kimdeyse onu göstersin";
