@@ -89,8 +89,12 @@ describe('farklı pano türleri', () => {
 
   it('panodan ayrılmış üye: kartları kaybolmaz', () => {
     const l = list('l1', 'Yapılacak', 1);
-    const s = analyze(board({ lists: [l], members: [{ id: 'm1', fullName: 'Ayşe', username: 'ayse' }], cards: [card('c1', 'l1', { idMembers: ['m1', 'eski'] })] }), OPTS);
-    assert.deepEqual(s.members.map((m) => m.name).sort(), ['Ayşe', 'Panodan ayrılmış üye']);
+    // Her makale bir kez, en son kimdeyse ona sayılır: c1 Ayşe'de (karttaki ilk kişi), yalnızca ayrılmış üyenin kartı onda
+    const s = analyze(
+      board({ lists: [l], members: [{ id: 'm1', fullName: 'Ayşe', username: 'ayse' }], cards: [card('c1', 'l1', { idMembers: ['m1', 'eski'] }), card('c2', 'l1', { idMembers: ['eski'] })] }),
+      OPTS,
+    );
+    assert.deepEqual(s.members.map((m) => [m.name, m.active]).sort(), [['Ayşe', 1], ['Panodan ayrılmış üye', 1]]);
   });
 
   it('arşivlenmiş liste: içindeki kartlar açık iş sayılmaz, arşivlenmiş "Bitti" listesine taşınanlar tamamlanmış sayılır', () => {

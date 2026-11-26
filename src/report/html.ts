@@ -693,66 +693,42 @@ export function waitGroups(s: BoardStats, cards: CardRef[]): { title: string; ca
 }
 
 /**
- * Kişiler: her kişi bir kartta; üzerindeki makaleler ve dönemde ilerleyen/yayınlanan sayıları yatay çubuklarla.
- * Bütün çubuklar ortak ölçekte (makale sayısı; kişiler ve satırlar karşılaştırılabilir) ve soldaki eksenden büyür.
- * "Üzerinde" çubuğunun turuncu ucu, izlenen aşamada sınırı aşmış (uzun süredir bekleyen) makalelerdir. Renkler 2. bölümle aynı doğrulanmış
- * seri renkleri; her satırın adı yazılı, değerler sayıyla da okunur (düz metin sürümünde tablo).
+ * Kişiler (kullanıcı kararı 2026-11-26: sadeleştir, "3. bölüm ile 4. bölüm tutarlı olsun"): kişi başına tek satırlık
+ * tablo. Her makale bir kez, en son kimdeyse ona sayılır ("Makaleler nerede?" ile aynı kişi); kartta kimse yoksa
+ * "Atanmamış". Sütunlar: Üzerinde (yayına girmemiş), Sınırı aşan ("Makaleler nerede?" bölümündeki makalelerin aynısı),
+ * dönemde İlerleyen ve Yayınlanan; teslim tarihi kullanılıyorsa Geciken. En çok makalesi olan önce, "Atanmamış" sonda.
+ * Kullanıcı isteğiyle kaldırılanlar: kişi başına kartlar, çubuklar ve renk anahtarı.
  */
 function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
-  const rows = [sectionHead(nums.people, SECTIONS.people.id, SECTIONS.people.title, `Kimin üzerinde kaç makale var, ${when} ne kadarı ilerledi`, brand)];
-  if (!s.members.length) return [...rows, emptyLine(s.writersOnly ? 'Seçilen yazarlara atanmış makale yok.' : 'Kimseye atanmış makale yok.')];
+  const rows = [sectionHead(nums.people, SECTIONS.people.id, SECTIONS.people.title, 'Kimin üzerinde kaç makale var; her makale en son kimdeyse ona sayılır', brand)];
+  if (!s.members.length) return [...rows, emptyLine('Kimseye atanmış makale yok.')];
   type Member = BoardStats['members'][number];
-  // En çok makalesi olanlar; "Atanmamış" her zaman sonda
   const named = s.members.filter((m) => m.id !== UNASSIGNED);
   const shown = [...named.slice(0, limits.tableRows), ...s.members.filter((m) => m.id === UNASSIGNED)];
-  const max = Math.max(1, ...shown.flatMap((m) => [m.active, m.advanced, m.completed, s.usesDue ? m.overdue : 0]));
-  const waiting = staleText(s);
-  /** Ortak ölçekte yatay çubuk: parçalar soldan sağa, aralarında kart zemininde 2 piksel boşluk, uçta 4 piksel yuvarlak */
-  const hbar = (parts: { value: number; color: string; label: string }[]): string => {
-    const total = parts.reduce((a, p) => a + p.value, 0);
-    if (!total) return '<div style="height:10px"></div>';
-    const used = parts.filter((p) => p.value > 0);
-    const cells = used
-      .map((p, i) => {
-        const end = i === used.length - 1 ? ';border-radius:0 4px 4px 0' : '';
-        return `<td width="${Math.round((p.value / total) * 1000) / 10}%"${hint(`${p.label}: ${n(p.value)}`)} bgcolor="${p.color}" style="height:10px;font-size:0;line-height:0${PANEL ? `;background:${p.color}` : ''}${end}${i ? `;border-left:2px solid ${C.slateSoft}` : ''}">&nbsp;</td>`;
+  const cols = [
+    { label: 'Üzerinde', value: (m: Member) => m.active },
+    { label: 'Sınırı aşan', value: (m: Member) => (m.id === UNASSIGNED ? undefined : m.stale), alert: true },
+    { label: 'İlerledi', value: (m: Member) => m.advanced },
+    { label: 'Yayına alındı', value: (m: Member) => m.completed },
+    ...(s.usesDue ? [{ label: 'Geciken', value: (m: Member) => m.overdue, alert: true }] : []),
+  ];
+  const head = `<tr><td valign="bottom" style="padding:0 8px 6px 0;font:600 11px/1.25 ${FONT};color:${C.muted}">Kişi</td>${cols
+    .map((c) => `<td width="52" align="right" valign="bottom" style="padding:0 0 6px 6px;font:600 11px/1.25 ${FONT};color:${C.muted}">${c.label}</td>`)
+    .join('')}</tr>`;
+  const row = (m: Member): string => {
+    const none = m.id === UNASSIGNED;
+    const cells = cols
+      .map((c) => {
+        const v = c.value(m);
+        const color = !v ? C.faint : c.alert ? C.amber : C.ink;
+        return `<td align="right" style="padding:8px 0 8px 6px;border-top:1px solid ${C.rule};font:700 15px/1.3 ${FONT};color:${color};white-space:nowrap">${v ? n(v) : '–'}</td>`;
       })
       .join('');
-    return `<table role="presentation" width="${Math.max(Math.round((total / max) * 100), 2)}%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;table-layout:fixed"><tr>${cells}</tr></table>`;
+    return `<tr><td style="padding:8px 8px 8px 0;border-top:1px solid ${C.rule};font:${none ? 400 : 600} 14px/1.35 ${FONT};color:${none ? C.muted : C.ink};overflow-wrap:break-word">${esc(m.name)}</td>${cells}</tr>`;
   };
-  const metric = (label: string, bar: string, value: number): string =>
-    `<tr><td width="78" style="padding:4px 8px 4px 0;font-size:12px;white-space:nowrap">${label}</td><td style="padding:4px 0;border-left:1px solid ${C.rule}">${bar}</td><td width="28" align="right" style="padding:4px 0 4px 8px;font-size:13px;font-weight:600;color:${value ? C.ink : C.faint}">${value ? n(value) : '–'}</td></tr>`;
-  const card = (m: Member): string => {
-    const none = m.id === UNASSIGNED;
-    const metrics = [
-      metric(
-        'Üzerinde',
-        hbar([
-          { value: m.active - m.stale, color: C.series1, label: 'Üzerinde, ilerliyor' },
-          { value: m.stale, color: C.series2, label: `Üzerinde, ${waiting}` },
-        ]),
-        m.active,
-      ),
-      metric('İlerleyen', hbar([{ value: m.advanced, color: C.series1, label: 'İlerleyen' }]), m.advanced),
-      metric('Yayınlanan', hbar([{ value: m.completed, color: C.series3, label: 'Yayınlanan' }]), m.completed),
-      s.usesDue ? metric('Geciken', hbar([{ value: m.overdue, color: C.redFill, label: 'Teslimi geçen' }]), m.overdue) : '',
-    ].join('');
-    const stale = m.stale ? `<div style="padding-top:4px">${dot(C.series2)}${n(m.stale)} makale ${waiting}</div>` : '';
-    return `<tr><td style="padding:0 0 8px"><div style="padding:12px 14px;border-radius:12px;background:${C.slateSoft};font:400 12px/1.5 ${FONT};color:${C.muted}"><div style="font-size:15px;font-weight:${none ? 400 : 600};line-height:1.4;color:${none ? C.muted : C.ink};overflow-wrap:anywhere">${avatar(m.name, none)}${esc(m.name)}</div><div style="padding-top:8px">${table(metrics)}</div>${stale}</div></td></tr>`;
-  };
-  const legend = [
-    `${dot(C.series1)}Üzerinde ve ilerleyen`,
-    `${dot(C.series2)}Bekleyen (${waiting})`,
-    `${dot(C.series3)}Yayınlanan`,
-  ]
-    .map((x) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${x}</span>`)
-    .join('');
   rows.push(
-    `<tr><td style="padding:0 0 10px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
-    `<tr><td>${table(shown.map(card).join('') + moreLine(named.length - shown.filter((m) => m.id !== UNASSIGNED).length, s.board.url, brand, 'kişi', 1))}</td></tr>`,
-    noteLine(
-      `Üzerinde: kişiye atanmış, henüz yayınlanmamış makale · İlerleyen ve Yayınlanan: ${when} · Bekleyen: ${waiting}. Çubuklar ortak ölçekte. Birden çok kişiye atanmış makale her birinde sayılır.${s.writersOnly ? ' Yalnızca panelde yazar olarak seçilen kişiler gösterilir.' : ''}`,
-    ),
+    `<tr><td>${table(head + shown.map(row).join('') + moreLine(named.length - shown.filter((m) => m.id !== UNASSIGNED).length, s.board.url, brand, 'kişi', cols.length + 1))}</td></tr>`,
+    noteLine(`İlerledi ve Yayına alındı: ${when}. Sınırı aşan: "Makaleler nerede?" bölümündeki makaleler; kimsesiz kartın sayacı işlemez.`),
   );
   return rows;
 }
@@ -875,8 +851,10 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     }
     lines.push(
       '',
-      head('people', ' (üzerinde / ilerleyen / yayınlanan / bekleyen)'),
-      ...(s.members.length ? s.members.map((m) => `- ${m.name}: ${m.active} / ${m.advanced} / ${m.completed} / ${m.stale}`) : ['Kimseye atanmış makale yok.']),
+      head('people', ' (üzerinde / sınırı aşan / ilerledi / yayına alındı; her makale en son kimdeyse ona)'),
+      ...(s.members.length
+        ? s.members.map((m) => `- ${m.name}: ${m.active} / ${m.id === UNASSIGNED ? '–' : m.stale} / ${m.advanced} / ${m.completed}`)
+        : ['Kimseye atanmış makale yok.']),
       '',
       head('series', ' (yayındaki oran, en düşük önce)'),
       ...s.series.filter((x) => x.key !== NO_LABEL).sort(byProgress).map((x) => `- ${x.name}: ${x.done} / ${x.done + x.active} yayında (%${x.progressPct})`),

@@ -402,30 +402,39 @@ describe('HTML rapor', () => {
     assert.match(section, />Can Öztürk · İç Onay<\/div>/);
   });
 
-  it('Kişiler: her kişi bir kartta, ortak ölçekte çubuklarla; "Üzerinde" çubuğunun turuncu ucu bekleyenler', () => {
-    const stats = demoStats();
-    const html = renderReport(stats, meta).html;
-    const section = html.slice(html.indexOf('>Kişiler</div>'), html.indexOf('>Seriler</div>'));
-    assert.ok(!section.includes('<th') && !section.includes('tr-td'), 'tablo yerine grafik');
-    for (const label of ['Üzerinde ve ilerleyen', 'Bekleyen (izlenen aşamada sınırı aşmış)', 'Yayınlanan']) assert.ok(section.includes(`</span> ${label}</span>`), label);
+  it('Kişiler: kişi başına tek satır; her makale bir kez, en son kimdeyse ona (Makaleler nerede? ile tutarlı)', () => {
+    for (const stats of [demoStats(), watchStats()]) {
+      const s = stats[0]!;
+      const r = renderReport(stats, meta);
+      const section = r.html.slice(r.html.indexOf('>Kişiler</div>'), r.html.indexOf('>Seriler</div>'));
+      const rows = new Map(
+        [...section.matchAll(/<tr><td style="padding:8px 8px 8px 0;border-top[^>]*>([^<]+)<\/td>((?:<td[^>]*>[^<]*<\/td>){4})<\/tr>/g)].map((m) => [
+          m[1]!,
+          [...m[2]!.matchAll(/>([^<]*)<\/td>/g)].map((x) => x[1]!),
+        ]),
+      );
+      // "Sınırı aşan" her kişide "Makaleler nerede?" bölümünde o kişide görünen makale sayısı
+      const shownThere = new Map<string, number>();
+      for (const c of problemArticles(s)) shownThere.set(c.holder!, (shownThere.get(c.holder!) ?? 0) + 1);
+      for (const [name, [, over]] of rows) if (name !== 'Atanmamış') assert.equal(over, shownThere.has(name) ? String(shownThere.get(name)) : '–', name);
+      for (const [name] of shownThere) assert.ok(rows.has(name), `3. bölümdeki kişi Kişiler'de de var: ${name}`);
+      // Her makale bir kez: "Üzerinde" toplamı hattaki makale sayısı; kimsesiz kartın sayacı işlemez
+      const total = [...rows.values()].reduce((a, [on]) => a + (on === '–' ? 0 : Number(on)), 0);
+      assert.equal(total, s.totals.active);
+      assert.equal(rows.get('Atanmamış')?.[1], '–');
+    }
+    const r = renderReport(demoStats(), meta);
+    const section = r.html.slice(r.html.indexOf('>Kişiler</div>'), r.html.indexOf('>Seriler</div>'));
+    assert.match(section, />Kişi<\/td><td[^>]*>Üzerinde<\/td><td[^>]*>Sınırı aşan<\/td><td[^>]*>İlerledi<\/td><td[^>]*>Yayına alındı<\/td>/);
     // En çok makalesi olan önce, "Atanmamış" sonda
-    const order = ['Can Öztürk', 'Mehmet Kaya', 'Ayşe Yılmaz', 'Zeynep Demir', 'Atanmamış'].map((x) => section.indexOf(`${x}</div>`));
+    const order = ['Mehmet Kaya', 'Ayşe Yılmaz', 'Zeynep Demir', 'Can Öztürk', 'Atanmamış'].map((x) => section.indexOf(`>${x}</td>`));
     assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1]!)), 'sıra');
-    // Ayşe: 7 üzerinde (4 ilerliyor + 3 bekleyen: Makaleye Başlananlar'da 90+ ve 30 gün, İç Onay'da 22 gün), 3 ilerleyen,
-    // 1 yayınlanan; ölçek en büyük değer (Can, 11)
-    const at = section.indexOf('Ayşe Yılmaz</div>');
-    const card = section.slice(at, section.indexOf('</div></td></tr>', at));
-    assert.match(card, /Üzerinde<\/td><td[^>]*><table role="presentation" width="64%"[^>]*><tr><td width="57.1%" bgcolor="#2A78D6"[^>]*>&nbsp;<\/td><td width="42.9%" bgcolor="#EB6834" style="[^"]*border-radius:0 4px 4px 0;border-left:2px solid #F4F5F8">/);
-    assert.match(card, /İlerleyen<\/td><td[^>]*><table role="presentation" width="27%"[^>]*><tr><td width="100%" bgcolor="#2A78D6"/);
-    assert.match(card, /Yayınlanan<\/td><td[^>]*><table role="presentation" width="9%"[^>]*><tr><td width="100%" bgcolor="#1BAF7A"/);
-    assert.match(card, />7<\/td>[\s\S]*>3<\/td>[\s\S]*>1<\/td>/);
-    assert.match(card, /3 makale izlenen aşamada sınırı aşmış/);
-    const can = section.slice(section.indexOf('Can Öztürk</div>'));
-    assert.match(can, /Üzerinde<\/td><td[^>]*><table role="presentation" width="100%"/, 'en büyük değer tam genişlik');
-    // Panelde tema renkleri ve üzerine gelince açıklama
-    const panel = renderPanelHtml(stats, meta);
-    const ps = panel.slice(panel.indexOf('>Kişiler</div>'), panel.indexOf('>Seriler</div>'));
-    assert.match(ps, / title="Üzerinde, izlenen aşamada sınırı aşmış: 3" bgcolor="var\(--color-series-2\)" style="[^"]*background:var\(--color-series-2\)/);
+    // Kullanıcı isteğiyle kaldırıldı: kişi kartları, çubuklar, renk anahtarı ve "her birinde sayılır" notu
+    for (const gone of ['Üzerinde ve ilerleyen', 'Bekleyen (izlenen', 'Birden çok kişiye atanmış makale her birinde sayılır', 'Çubuklar ortak ölçekte', 'role="presentation" width="64%"']) {
+      assert.ok(!section.includes(gone) && !renderPanelHtml(demoStats(), meta).includes(gone), `kaldırıldı: ${gone}`);
+    }
+    assert.match(r.text, /3\. KİŞİLER \(üzerinde \/ sınırı aşan \/ ilerledi \/ yayına alındı; her makale en son kimdeyse ona\)\n- Mehmet Kaya: 10 \/ 1 \/ 5 \/ 1\n- Ayşe Yılmaz: 6 \/ 3 \/ 2 \/ 1\n/);
+    assert.match(r.text, /\n- Atanmamış: 9 \/ – \/ 2 \/ 0\n/);
   });
 
   it('Seriler: yayındaki oran çubukları, en düşük oran önce (eşitse büyük seri önce); Serisiz sonda', () => {
@@ -557,24 +566,15 @@ describe('Resend', () => {
 describe('kişiler tablosu ve yazar seçimi', () => {
   const meta = { title: 'Haftalık Trello Raporu', brandColor: '#1F4ED8', timezone: 'Europe/Istanbul', generatedAt: NOW };
 
-  it('yazar seçimi varsa yalnızca yazarları ve "Atanmamış" satırını gösterir', () => {
+  it('yazar seçimi Kişiler\'i daraltmaz: "Makaleler nerede?" bölümünde görünen herkes Kişiler\'de de görünür', () => {
+    // Kullanıcı kararı (2026-11-26, "3. bölüm ile 4. bölüm tutarlı olsun"): eskiden yalnızca seçilen yazarlar gösterilirdi
     const [all] = demoStats();
-    assert.ok(all!.members.some((m) => m.id === 'm-can'), 'örnek panoda Can Öztürk var');
     const st = membersOnlyWriters(all!, ['m-ayse', 'm-mehmet']);
-    assert.equal(st.writersOnly, true);
-    assert.deepEqual(st.members.map((m) => m.id).filter((id) => id !== UNASSIGNED).sort(), ['m-ayse', 'm-mehmet']);
-    assert.equal(st.members.some((m) => m.id === UNASSIGNED), all!.members.some((m) => m.id === UNASSIGNED));
-
+    assert.equal(st, all);
+    assert.ok(st.members.some((m) => m.id === 'm-can') && st.members.some((m) => m.id === UNASSIGNED));
     const html = renderPanelHtml([st], meta);
-    const people = html.slice(html.indexOf('id="kisiler"'), html.indexOf('id="sureler"'));
-    assert.ok(people.includes('Ayşe Yılmaz') && people.includes('Mehmet Kaya'));
-    assert.ok(!people.includes('Can Öztürk') && !people.includes('Zeynep Demir'), 'yazar olmayanlar listelenmez');
-    assert.match(people, /yazar olarak seçilen kişiler gösterilir/);
-  });
-
-  it('yazar seçimi yoksa ya da boşsa herkesi gösterir', () => {
-    const [all] = demoStats();
-    assert.equal(membersOnlyWriters(all!, undefined), all);
-    assert.equal(membersOnlyWriters(all!, []), all);
+    const people = html.slice(html.indexOf('id="kisiler"'), html.indexOf('>Seriler</div>'));
+    for (const name of ['Ayşe Yılmaz', 'Mehmet Kaya', 'Can Öztürk', 'Zeynep Demir', 'Atanmamış']) assert.ok(people.includes(`>${name}</td>`), name);
+    assert.ok(!people.includes('yazar olarak seçilen kişiler gösterilir'));
   });
 });

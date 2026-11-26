@@ -95,11 +95,15 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
 ### Özet ve Kişiler
 
 - Özet dört kutu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor) ve yayındaki pay çubuğudur.
-- "Uzun süredir bekliyor" ve Kişiler'deki turuncu bekleyen payı da izlenen aşama kuralını kullanır.
+- "Uzun süredir bekliyor" de izlenen aşama kuralını kullanır.
 - Özet'teki sayı **bütün panoyu** (atanmamış makaleler dahil) sayar; bölüm yalnızca yazarlıları gösterir. Kullanıcı
   "böyle kalsın" dedi; **bir daha önerme**.
-- Kişiler: kişi başına kart, ortak ölçekte çubuklar (Üzerinde + turuncu bekleyen ucu, İlerleyen, Yayınlanan).
-  Yalnızca panelde seçilen yazarlar ve "Atanmamış" gösterilir.
+- Kişiler (kullanıcı kararı 2026-11-26: "sadeleştir", "3. bölüm ile 4. bölüm tutarlı olsun"): kişi başına **tek
+  satırlık tablo**: Üzerinde · Sınırı aşan · İlerledi · Yayına alındı (teslim tarihi varsa Geciken). **Her makale bir
+  kez, en son kimdeyse ona** sayılır ("Makaleler nerede?" ile aynı kişi); kartta kimse yoksa "Atanmamış". "Sınırı
+  aşan" o kişide "Makaleler nerede?" bölümünde görünen makale sayısıdır; "Atanmamış"ta "–" (sayaç işlemez).
+  Yazar seçimi Kişiler'i daraltmaz: 3. bölümde görünen herkes (Kontrol Seo dahil) burada da görünür. Kaldırılanlar
+  (geri getirme): kişi kartları, çubuklar, renk anahtarı, "birden çok kişiye atanmış makale her birinde sayılır".
 - Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda.
 
 ### Yazar hedefleri ve puan

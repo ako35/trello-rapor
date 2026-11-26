@@ -260,13 +260,13 @@ export const NO_LABEL = '__none__';
 export const UNASSIGNED = '__none__';
 
 /**
- * Kişiler tablosunu panelde yazar olarak seçilen kişilere indirir; "Atanmamış" satırı kalır (yazarlara
- * dağıtılacak işi gösterir). Yazar seçimi yoksa ya da boşsa herkes olduğu gibi kalır.
+ * Eskiden Kişiler tablosunu panelde seçilen yazarlara indirirdi. Kullanıcı kararıyla (2026-11-26, "3. bölüm ile 4. bölüm
+ * tutarlı olsun") artık indirmez: Kişiler her makaleyi "Makaleler nerede?" ile aynı kişiye (en son kimdeyse) sayar ve
+ * orada görünen herkes (örn. Kontrol Seo) burada da görünür. Yazar seçimi yine hangi makalelerin yazarlı sayıldığını
+ * ve Yazar hedeflerini belirler.
  */
-export function membersOnlyWriters(st: BoardStats, writers: readonly string[] | undefined): BoardStats {
-  if (!writers?.length) return st;
-  const keep = new Set(writers);
-  return { ...st, members: st.members.filter((m) => m.id === UNASSIGNED || keep.has(m.id)), writersOnly: true };
+export function membersOnlyWriters(st: BoardStats, _writers: readonly string[] | undefined): BoardStats {
+  return st;
 }
 /** Kart oluşturan hareketler (data.list: oluşturulduğu liste) */
 export const CREATE_ACTIONS = new Set(['createCard', 'copyCard', 'moveCardToBoard', 'convertToCardFromCheckItem']);
@@ -551,14 +551,6 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     if (Object.keys(info).length) stageEntry.set(c.id, info);
   }
   const ageOf = (c: TrelloCard): Age => stageAge.get(c.id) ?? { days: 0, atLeast: false };
-  /**
-   * Makale en son kimde (kullanıcı kararı 2026-11-25: kim olursa olsun en son kimdeyse): karta en son eklenen ve hâlâ
-   * kartta olan kişi; sayacın başladığı atamayla aynı. Yazar seçimine bakılmaz; Kontrol Seo en son eklendiyse o görünür.
-   */
-  const lastAddedOf = (c: TrelloCard): string | undefined => {
-    const last = lastAssignment(c);
-    return last ? memberName(last.member) : undefined;
-  };
   const dwellOf = (c: TrelloCard): Age => dwellAge.get(c.id) ?? { days: 0, atLeast: false };
   const historyOf = new Map<string, TrelloAction[]>();
   for (const a of actions) {
@@ -718,14 +710,23 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
    * Makaleyi yazan: yazım aşamasında karta en uzun atanmış kişi(ler). Panelde yazar seçildiyse yalnızca onlar
    * (ortak atanan kontrol hesapları elenir); yazım süresi yoksa kartta şu an atanmış (yazar) kişiler.
    */
-  const writersOf = (c: TrelloCard): string[] => {
+  const writerIdsOf = (c: TrelloCard): string[] => {
     timesOf(c.id, c);
     const byTime = [...(walkExtra.get(c.id)?.writerMs ?? new Map<string, number>()).entries()]
       .filter(([id, ms]) => ms > 0 && (!writerKeep || writerKeep.has(id)))
       .sort((a, b) => b[1] - a[1])
       .map(([id]) => id);
-    const ids = byTime.length ? byTime : c.idMembers.filter((id) => !writerKeep || writerKeep.has(id));
-    return ids.map(memberName);
+    return byTime.length ? byTime : c.idMembers.filter((id) => !writerKeep || writerKeep.has(id));
+  };
+  const writersOf = (c: TrelloCard): string[] => writerIdsOf(c).map(memberName);
+  /**
+   * Makale en son kimde (kişi kimliği; "Makaleler nerede?" ve Kişiler aynı kişiyi kullanır): karta en son eklenen ve
+   * bugün de kartta olan kişi (sayacı başlatan atama); ekleme okunan geçmişte yoksa karttaki yazarlardan en uzun yazan,
+   * o da yoksa karttaki ilk kişi. Kartta kimse yoksa makale kimsede değildir (yok).
+   */
+  const holderIdOf = (c: TrelloCard): string | undefined => {
+    if (!c.idMembers.length) return undefined;
+    return lastAssignment(c)?.member ?? writerIdsOf(c).find((id) => c.idMembers.includes(id)) ?? c.idMembers[0];
   };
   /** Yazar başına yazım süresi (seçilen yazarlar arasından), en uzun önce */
   const writerTimesOf = (c: TrelloCard): { name: string; days: number }[] => {
@@ -929,15 +930,19 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     }
     return s;
   };
-  const assignees = (c: TrelloCard | undefined): string[] => (c && c.idMembers.length ? c.idMembers : [UNASSIGNED]);
-  for (const c of active) for (const id of assignees(c)) memberBucket(id).active++;
+  // Kullanıcı kararı (2026-11-26, "3. bölüm ile 4. bölüm tutarlı olsun"): her makale bir kez, en son kimdeyse ona
+  // sayılır ("Makaleler nerede?" ile aynı kişi); kartta kimse yoksa "Atanmamış"
+  const holderBucket = (c: TrelloCard): MemberStat => memberBucket(holderIdOf(c) ?? UNASSIGNED);
+  for (const c of active) holderBucket(c).active++;
   for (const cardId of advancedIds) {
     const c = cardById.get(cardId);
-    if (c) for (const id of assignees(c)) memberBucket(id).advanced++;
+    if (c) holderBucket(c).advanced++;
   }
-  for (const { card } of completed) for (const id of assignees(card)) memberBucket(id).completed++;
-  for (const c of staleCards) for (const id of assignees(c)) memberBucket(id).stale++;
-  for (const c of overdueCards) for (const id of assignees(c)) memberBucket(id).overdue++;
+  for (const { card } of completed) memberBucket((card && holderIdOf(card)) ?? UNASSIGNED).completed++;
+  // Sınırı aşan: "Makaleler nerede?" bölümündeki makalelerin aynısı (kartta biri var, yazarlı, izlenen aşamada sınırı
+  // dolduran); kimsesiz kartın sayacı işlemez, "Atanmamış"ta sınırı aşan olmaz
+  for (const c of staleCards) if (c.idMembers.length && writerIdsOf(c).length) holderBucket(c).stale++;
+  for (const c of overdueCards) holderBucket(c).overdue++;
   const members = [...memberStats.values()].sort((a, b) => {
     if (a.id === UNASSIGNED) return 1; // "Atanmamış" her zaman sonda
     if (b.id === UNASSIGNED) return -1;
@@ -986,7 +991,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
         return ref(c, {
           times: t,
           writers,
-          holder: lastAddedOf(c) ?? writers[0] ?? (c.idMembers[0] ? memberName(c.idMembers[0]) : undefined),
+          holder: ((id) => (id ? memberName(id) : undefined))(holderIdOf(c)),
           writerTimes: writerTimesOf(c),
           sentBack: walkExtra.get(c.id)?.sentBack ?? 0,
           daysInStage: ageOf(c).days,

@@ -146,17 +146,21 @@ describe('analyze (örnek makale panosu)', () => {
     assert.deepEqual(s.series[0]!.topStage, { name: 'Makaleye Başlananlar', count: 3 });
   });
 
-  it('kişi bazında hattaki, ilerleyen, yayınlanan ve bekleyen makaleleri sayar; atanmamışı sona koyar', () => {
+  it('kişi bazında hattaki, ilerleyen, yayınlanan ve sınırı aşan makaleleri sayar: her makale bir kez, en son kimdeyse ona', () => {
+    // Kullanıcı kararı ("3. bölüm ile 4. bölüm tutarlı olsun"): ortak atanan Can Öztürk artık her kartta sayılmaz;
+    // toplamlar panonun toplamlarıyla aynı (30 hatta, 13 ilerleyen, 4 yayınlanan). Kimsesiz kartın sayacı işlemez.
     assert.deepEqual(
       s.members.map((m) => [m.name, m.active, m.advanced, m.completed, m.stale]),
       [
-        ['Can Öztürk', 11, 7, 3, 3],
-        ['Mehmet Kaya', 10, 6, 2, 1],
-        ['Ayşe Yılmaz', 7, 3, 1, 4],
-        ['Zeynep Demir', 4, 2, 1, 2],
-        ['Atanmamış', 9, 2, 0, 5],
+        ['Mehmet Kaya', 10, 5, 1, 1],
+        ['Ayşe Yılmaz', 6, 2, 1, 4],
+        ['Zeynep Demir', 3, 2, 1, 1],
+        ['Can Öztürk', 2, 2, 1, 1],
+        ['Atanmamış', 9, 2, 0, 0],
       ],
     );
+    const sum = (k: 'active' | 'advanced' | 'completed') => s.members.reduce((a, m) => a + m[k], 0);
+    assert.deepEqual([sum('active'), sum('advanced'), sum('completed')], [s.totals.active, s.totals.advanced, s.totals.completed]);
   });
 
   it('teslim tarihi kullanılmayan panoda geciken ve yaklaşan yoktur', () => {
