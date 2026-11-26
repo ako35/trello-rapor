@@ -72,11 +72,12 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
   Özet'teki "Uzun süredir bekliyor" bütün panoyu saymaya devam eder. Biri yeniden atanırsa teslimden önceki
   aşamalarda sayaç atandığı andan başlar.
 - Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez.
-- Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve uyarı grafiği **iki grupta**
-  (kullanıcı isteği 2026-11-26): önce **Makaleye Başlananlar**, sonra **Diğer aşamalar** (İç Onay, İstanbul Onay, Yayın
-  Öncesi SEO); her grubun başlığında makale sayısı, kendi ölçeğinde grafiği ("Sınırı dolduran makale yok." boşsa).
-  Her makale bir satır, grup içinde en uzun bekleyen önce; adın altında **en son kimde** ve hangi aşamada, sağda
-  **kaç gündür o aşamada**. E-posta kısaltması grup başına uygulanır.
+- Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve uyarı grafiği; **her izlenen aşama
+  ayrı grup** (kullanıcı isteği 2026-11-26), hat sırasıyla: Makaleye Başlananlar, İç Onay, İstanbul Onay, Yayın Öncesi
+  SEO. Grubun başlığında aşama ve makale sayısı, kendi ölçeğinde grafiği ("Sınırı dolduran makale yok." boşsa). Her
+  makale bir satır, grup içinde en uzun bekleyen önce; adın altında **yalnızca en son kimde** (aşama grubun
+  başlığında; satırda tek kişi, tek aşama), sağda **kaç gündür o aşamada**. E-posta kısaltması grup başına. Önceki
+  "Makaleye Başlananlar / Diğer aşamalar" ikili gruplaması bunun yerine geçti.
 - "En son kimde" (`CardRef.holder`): karta **en son eklenen** ve hâlâ kartta olan kişi, kim olursa olsun (yazar
   seçimine bakılmaz; Kontrol Seo en son eklendiyse Kontrol Seo görünür). Ekleme okunan geçmişte yoksa en uzun yazan,
   yazar yoksa karttaki ilk kişi. Kullanıcı kararı (2026-11-25): "en son hangi aşamada ve kimdeyse onu göstersin";

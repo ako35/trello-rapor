@@ -617,8 +617,9 @@ const holderOf = (c: CardRef): string => c.holder ?? c.writers?.[0] ?? c.members
 
 /**
  * Uyarı grafiği (kullanıcı kararı 2026-11-25): sınırı dolduran her makale bir satır, en uzun bekleyen önce. Solda
- * makalenin adı, altında en son kimde ve hangi aşamada; ortada o aşamada geçen gün kadar çubuk (soldaki eksen
- * çizgisinden büyür, aşamanın türünün renginde); sağda gün. Yer kısıtlıysa (e-posta) en uzun bekleyenler kalır.
+ * makalenin adı, altında en son kimde (aşama grubun başlığında; satırda tek kişi ve tek aşama); ortada o aşamada geçen
+ * gün kadar çubuk (soldaki eksen çizgisinden büyür, aşamanın türünün renginde); sağda gün. Yer kısıtlıysa (e-posta) en
+ * uzun bekleyenler kalır.
  */
 function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => StagePhase, limit: number, brand: string): string {
   const shown = cards.slice(0, limit);
@@ -628,7 +629,7 @@ function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => S
       const days = c.daysInStage ?? 0;
       const url = safeUrl(c.url);
       const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
-      const where = `${esc(holderOf(c))} · ${esc(shortStage(c.listName))}`;
+      const where = esc(holderOf(c));
       const when = daysText(days, c.daysInStageAtLeast);
       // Yazar aşamaya girdikten sonra atandıysa sayaç atandığı andan başlar (bekleme sayacı kuralı)
       const why = c.assignedAt && c.assignedTo ? `${esc(c.assignedTo)} atanalı ${when}, hâlâ ${esc(shortStage(c.listName))} aşamasında` : `${when}dür ${esc(shortStage(c.listName))} aşamasında`;
@@ -661,8 +662,8 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   const legend = watchLimits(s)
     .map((w) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
     .join('');
-  // Makaleye Başlananlar ayrı, diğer aşamalar ayrı (kullanıcı isteği 2026-11-26): her grubun başlığı, sayısı ve kendi
-  // ölçeğinde grafiği; yer kısıtlıysa (e-posta) her grupta en uzun bekleyenler kalır
+  // Her izlenen aşama ayrı grup (kullanıcı isteği 2026-11-26): grubun başlığı aşama ve sayısı, kendi ölçeğinde grafiği;
+  // yer kısıtlıysa (e-posta) her grupta en uzun bekleyenler kalır
   const groups = waitGroups(s, cards).flatMap((g) => [
     `<tr><td style="padding:16px 0 6px;font:700 15px/1.35 ${FONT};color:${C.ink}">${esc(g.title)} <span style="font-weight:400;color:${C.muted}">· ${n(g.cards.length)} makale</span></td></tr>`,
     g.cards.length
@@ -677,21 +678,12 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
 }
 
 /**
- * Uyarı grafiğinin grupları (kullanıcı isteği 2026-11-26): Makaleye Başlananlar (yazım aşaması) ayrı, diğer izlenen
- * aşamalar (İç Onay, İstanbul Onay, Yayın Öncesi SEO) ayrı. Yalnızca izlenen bir aşaması olan grup gösterilir; grup
- * içinde en uzun bekleyen önce.
+ * Uyarı grafiğinin grupları (kullanıcı isteği 2026-11-26: her aşama ayrı grup): izlenen her aşama (Makaleye
+ * Başlananlar, İç Onay, İstanbul Onay, Yayın Öncesi SEO) hat sırasıyla ayrı bir grup; grup içinde en uzun bekleyen
+ * önce. Önceki "Makaleye Başlananlar / Diğer aşamalar" ikili gruplaması bunun yerine geçti.
  */
 export function waitGroups(s: BoardStats, cards: CardRef[]): { title: string; cards: CardRef[] }[] {
-  const phaseOf = stagePhases(s);
-  const isStart = (name: string): boolean => phaseOf(name) === 'writer';
-  const watched = watchLimits(s);
-  const startTitle = watched.filter((w) => isStart(w.name)).map((w) => shortStage(w.name)).join(', ');
-  return [
-    { title: startTitle || 'Makaleye Başlananlar', start: true },
-    { title: 'Diğer aşamalar', start: false },
-  ]
-    .filter((g) => watched.some((w) => isStart(w.name) === g.start))
-    .map((g) => ({ title: g.title, cards: cards.filter((c) => isStart(c.listName) === g.start) }));
+  return watchLimits(s).map((w) => ({ title: shortStage(w.name), cards: cards.filter((c) => c.listName === w.name) }));
 }
 
 /** Yayındaki oran (yuvarlanmamış): sıralama için */
@@ -805,7 +797,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
         lines.push('', `${g.title} (${g.cards.length} makale):`);
         if (!g.cards.length) lines.push('Sınırı dolduran makale yok.');
         for (const c of g.cards) {
-          lines.push(`- ${c.name} — ${holderOf(c)} · ${shortStage(c.listName)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);
+          lines.push(`- ${c.name} — ${holderOf(c)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);
         }
       }
     }
