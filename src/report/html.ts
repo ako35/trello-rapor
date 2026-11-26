@@ -10,7 +10,7 @@ import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type Se
  * çubuğuyla gösterilir. Panel sürümünde halkalar gerçek orandadır (conic-gradient); e-postada renkli çerçeve.
  *
  * Rapor bir makale üretim hattını numaralı bölümlerle, sade bir dille anlatır:
- *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makaleler nerede? · Kişiler · Seriler
+ *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makale aşamaları · Seriler
  *   — numaralar sırayla, boşluksuz verilir.
  * Her bölümün başında hangi soruyu yanıtladığı yazar; teknik terimler (ortanca, giriş/çıkış) kullanılmaz.
  * Kullanıcı isteğiyle kaldırılanlar: ayrı "Yayına alınanlar" listesi (sayısı Özet'te kalır), başlık bandının
@@ -129,7 +129,7 @@ function mixHex(a: string, b: string, amount: number): string {
 export interface ListLimits {
   /** Yazar hedeflerinde "Biten" satırındaki en fazla makale adı */
   completed: number;
-  /** "Makaleler nerede?" listesinde proje başına en fazla makale: ilk kademede hepsi, e-posta sınırı aşılırsa daha az (panelde her zaman hepsi) */
+  /** "Makale aşamaları" listesinde proje başına en fazla makale: ilk kademede hepsi, e-posta sınırı aşılırsa daha az (panelde her zaman hepsi) */
   articles: number;
   /** Kişi ve seri tablolarında en fazla satır (atanmamışlar satırı hariç) */
   tableRows: number;
@@ -390,12 +390,14 @@ const asText = (s: string): string => s.replace(/[«»]/g, '');
 
 // ---------- bölümler ----------
 
-/** Raporun bölümleri, rapordaki sırasıyla: numaralar ve düz metin başlıkları buradan gelir. */
+/**
+ * Raporun bölümleri, rapordaki sırasıyla: numaralar ve düz metin başlıkları buradan gelir. Kullanıcı isteğiyle
+ * kaldırılan bölümler (geri getirme): "Yayına alınanlar", "Makale süreleri", "Dikkat gerekenler", "Kişiler" (2026-11-26).
+ */
 const SECTIONS = {
   summary: { id: 'ozet', title: 'Özet' },
   writers: { id: 'hedefler', title: 'Yazar hedefleri' },
-  stages: { id: 'asamalar', title: 'Makaleler nerede?' },
-  people: { id: 'kisiler', title: 'Kişiler' },
+  stages: { id: 'asamalar', title: 'Makale aşamaları' }, // eski adı "Makale aşamaları" (kullanıcı isteğiyle 2026-11-26 değişti)
   series: { id: 'seriler', title: 'Seriler' },
 } as const;
 type SectionKey = keyof typeof SECTIONS;
@@ -516,7 +518,7 @@ function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
 }
 
 /**
- * "Makaleler nerede?" bölümü: izlenen aşamada sınırı dolduran makaleler (kullanıcı kararı 2026-11-25: Makaleye
+ * "Makale aşamaları" bölümü: izlenen aşamada sınırı dolduran makaleler (kullanıcı kararı 2026-11-25: Makaleye
  * Başlananlar 7 gün, diğer izlenen aşamalar 15 gün). Üstte kaç makalenin dikkat istediği, altında tek uyarı grafiği:
  * her makale en son kimde ve kaç gündür o aşamada. Renk aşamanın hattaki yerini (yazım, onay ve yayın) izler.
  */
@@ -638,7 +640,7 @@ function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => S
 }
 
 /**
- * "Makaleler nerede?" bölümünün içi: kaç makalenin dikkat istediği, izlenen aşamalar ve sınırları (grafiğin renk
+ * "Makale aşamaları" bölümünün içi: kaç makalenin dikkat istediği, izlenen aşamalar ve sınırları (grafiğin renk
  * anahtarı) ve uyarı grafiği (her makale: en son kimde, kaç gündür o aşamada). Kullanıcı isteğiyle kaldırılanlar:
  * projelere göre makale kartları, zaman çubukları, son hareket satırları, aşama başına sayı grafiği ve "En son
  * atamadan bu yana" tablosu (grafikle iki ayrı gün sayısı kafa karıştırıyordu).
@@ -690,47 +692,6 @@ export function waitGroups(s: BoardStats, cards: CardRef[]): { title: string; ca
   ]
     .filter((g) => watched.some((w) => isStart(w.name) === g.start))
     .map((g) => ({ title: g.title, cards: cards.filter((c) => isStart(c.listName) === g.start) }));
-}
-
-/**
- * Kişiler (kullanıcı kararı 2026-11-26: sadeleştir, "3. bölüm ile 4. bölüm tutarlı olsun"): kişi başına tek satırlık
- * tablo. Her makale bir kez, en son kimdeyse ona sayılır ("Makaleler nerede?" ile aynı kişi); kartta kimse yoksa
- * "Atanmamış". Sütunlar: Üzerinde (yayına girmemiş), Sınırı aşan ("Makaleler nerede?" bölümündeki makalelerin aynısı),
- * dönemde İlerleyen ve Yayınlanan; teslim tarihi kullanılıyorsa Geciken. En çok makalesi olan önce, "Atanmamış" sonda.
- * Kullanıcı isteğiyle kaldırılanlar: kişi başına kartlar, çubuklar ve renk anahtarı.
- */
-function peopleSection({ s, brand, limits, when, nums }: Ctx): string[] {
-  const rows = [sectionHead(nums.people, SECTIONS.people.id, SECTIONS.people.title, 'Kimin üzerinde kaç makale var; her makale en son kimdeyse ona sayılır', brand)];
-  if (!s.members.length) return [...rows, emptyLine('Kimseye atanmış makale yok.')];
-  type Member = BoardStats['members'][number];
-  const named = s.members.filter((m) => m.id !== UNASSIGNED);
-  const shown = [...named.slice(0, limits.tableRows), ...s.members.filter((m) => m.id === UNASSIGNED)];
-  const cols = [
-    { label: 'Üzerinde', value: (m: Member) => m.active },
-    { label: 'Sınırı aşan', value: (m: Member) => (m.id === UNASSIGNED ? undefined : m.stale), alert: true },
-    { label: 'İlerledi', value: (m: Member) => m.advanced },
-    { label: 'Yayına alındı', value: (m: Member) => m.completed },
-    ...(s.usesDue ? [{ label: 'Geciken', value: (m: Member) => m.overdue, alert: true }] : []),
-  ];
-  const head = `<tr><td valign="bottom" style="padding:0 8px 6px 0;font:600 11px/1.25 ${FONT};color:${C.muted}">Kişi</td>${cols
-    .map((c) => `<td width="52" align="right" valign="bottom" style="padding:0 0 6px 6px;font:600 11px/1.25 ${FONT};color:${C.muted}">${c.label}</td>`)
-    .join('')}</tr>`;
-  const row = (m: Member): string => {
-    const none = m.id === UNASSIGNED;
-    const cells = cols
-      .map((c) => {
-        const v = c.value(m);
-        const color = !v ? C.faint : c.alert ? C.amber : C.ink;
-        return `<td align="right" style="padding:8px 0 8px 6px;border-top:1px solid ${C.rule};font:700 15px/1.3 ${FONT};color:${color};white-space:nowrap">${v ? n(v) : '–'}</td>`;
-      })
-      .join('');
-    return `<tr><td style="padding:8px 8px 8px 0;border-top:1px solid ${C.rule};font:${none ? 400 : 600} 14px/1.35 ${FONT};color:${none ? C.muted : C.ink};overflow-wrap:break-word">${esc(m.name)}</td>${cells}</tr>`;
-  };
-  rows.push(
-    `<tr><td>${table(head + shown.map(row).join('') + moreLine(named.length - shown.filter((m) => m.id !== UNASSIGNED).length, s.board.url, brand, 'kişi', cols.length + 1))}</td></tr>`,
-    noteLine(`İlerledi ve Yayına alındı: ${when}. Sınırı aşan: "Makaleler nerede?" bölümündeki makaleler; kimsesiz kartın sayacı işlemez.`),
-  );
-  return rows;
 }
 
 /** Yayındaki oran (yuvarlanmamış): sıralama için */
@@ -800,7 +761,6 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
   rows.push(
     sectionCard(writersSection(ctx)),
     sectionCard(stagesSection(ctx)),
-    sectionCard(peopleSection(ctx)),
     sectionCard(seriesSection(ctx)),
   );
   return table(rows.join(''));
@@ -850,11 +810,6 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       }
     }
     lines.push(
-      '',
-      head('people', ' (üzerinde / sınırı aşan / ilerledi / yayına alındı; her makale en son kimdeyse ona)'),
-      ...(s.members.length
-        ? s.members.map((m) => `- ${m.name}: ${m.active} / ${m.id === UNASSIGNED ? '–' : m.stale} / ${m.advanced} / ${m.completed}`)
-        : ['Kimseye atanmış makale yok.']),
       '',
       head('series', ' (yayındaki oran, en düşük önce)'),
       ...s.series.filter((x) => x.key !== NO_LABEL).sort(byProgress).map((x) => `- ${x.name}: ${x.done} / ${x.done + x.active} yayında (%${x.progressPct})`),

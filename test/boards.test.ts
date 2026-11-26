@@ -156,9 +156,9 @@ describe('farklı pano türleri', () => {
     const r = renderWithinBudget([s], META);
     assert.ok(r.bytes <= MAX_EMAIL_BYTES, `rapor ${r.bytes} bayt`);
     assert.match(r.html, /makale daha/);
-    // 40 kişi ve 30 seri: tablolar da kısaltılır, kalanı için panoya bağlantı
-    assert.match(r.html, /\+ \d+ kişi daha — panoda görün/);
+    // 30 seri: tablo da kısaltılır, kalanı için panoya bağlantı (Kişiler bölümü kullanıcı isteğiyle kaldırıldı)
     assert.match(r.html, /\+ \d+ seri daha — panoda görün/);
+    assert.ok(!r.html.includes('kişi daha'));
   });
 
   it('çok pano seçildiğinde e-posta özet hâline geçer ve sınıra sığar', () => {

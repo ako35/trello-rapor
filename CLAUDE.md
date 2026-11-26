@@ -49,17 +49,19 @@ da güncelle.
 
 ## Rapor: kullanıcı kararları (2026-11)
 
-Bölümler: **Özet**, (yazar hedefi varsa) **Yazar hedefleri**, **Makaleler nerede?**, **Kişiler**, **Seriler**.
+Bölümler: **Özet**, (yazar hedefi varsa) **Yazar hedefleri**, **Makale aşamaları** (eski adı "Makaleler nerede?",
+kullanıcı isteğiyle 2026-11-26 değişti), **Seriler**.
 
-Kullanıcı isteğiyle kaldırılanlar (geri getirme): "Yayına alınanlar" listesi, "Bu raporda" içindekiler satırı,
+Kullanıcı isteğiyle kaldırılanlar (geri getirme): **"Kişiler" bölümü** (2026-11-26, "ona gerek yok"; önce sadeleştirilip
+"Yayına alındı" sütunu çıkarılmıştı), "Yayına alınanlar" listesi, "Bu raporda" içindekiler satırı,
 "Makale süreleri", "Dikkat gerekenler", Özet'teki "Öne çıkanlar" kutusu, Yazar hedefleri altındaki "Biten/Puan"
-açıklama notu, "Makaleler nerede?" bölümünün alt başlığı, üstteki kural notu, alttaki tanım notu ve "Nerede
-takılıyorlar?" / "Makale makale…" ara başlıkları. "Makaleler nerede?" bölümündeki projelere göre makale kartları
+açıklama notu, "Makale aşamaları" bölümünün alt başlığı, üstteki kural notu, alttaki tanım notu ve "Nerede
+takılıyorlar?" / "Makale makale…" ara başlıkları. "Makale aşamaları" bölümündeki projelere göre makale kartları
 (bekleme ve "geri gönderildi" etiketleri, "Son hareket" satırı, zaman çubuğu, toplam süre) ve aşama başına sayı
 grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altındaki "En son atamadan bu yana" tablosu
 2026-11-26'da kaldırıldı (grafikle iki ayrı gün sayısı kafa karıştırıyordu); bölümde başka bir gün sayısı gösterme.
 
-### Makaleler nerede?
+### Makale aşamaları (eski adı "Makaleler nerede?")
 
 - Yalnızca **yazar atanmış** ve **izlenen bir aşamada sınırı dolduran** makaleler gösterilir (kullanıcı kararı
   2026-11-25): Makaleye Başlananlar **7 gün**; İç Onay, İstanbul Onay, Yayın Öncesi SEO Ayarları **15 gün**.
@@ -92,18 +94,12 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
   sayıya bakar (6,5 gün = 7).
 - Bir aşamaya iki kez giren makalede sayaç son girişten başlar. Kullanıcı "böyle kalsın" dedi; **bir daha önerme**.
 
-### Özet ve Kişiler
+### Özet ve Seriler
 
 - Özet dört kutu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor) ve yayındaki pay çubuğudur.
 - "Uzun süredir bekliyor" de izlenen aşama kuralını kullanır.
 - Özet'teki sayı **bütün panoyu** (atanmamış makaleler dahil) sayar; bölüm yalnızca yazarlıları gösterir. Kullanıcı
   "böyle kalsın" dedi; **bir daha önerme**.
-- Kişiler (kullanıcı kararı 2026-11-26: "sadeleştir", "3. bölüm ile 4. bölüm tutarlı olsun"): kişi başına **tek
-  satırlık tablo**: Üzerinde · Sınırı aşan · İlerledi · Yayına alındı (teslim tarihi varsa Geciken). **Her makale bir
-  kez, en son kimdeyse ona** sayılır ("Makaleler nerede?" ile aynı kişi); kartta kimse yoksa "Atanmamış". "Sınırı
-  aşan" o kişide "Makaleler nerede?" bölümünde görünen makale sayısıdır; "Atanmamış"ta "–" (sayaç işlemez).
-  Yazar seçimi Kişiler'i daraltmaz: 3. bölümde görünen herkes (Kontrol Seo dahil) burada da görünür. Kaldırılanlar
-  (geri getirme): kişi kartları, çubuklar, renk anahtarı, "birden çok kişiye atanmış makale her birinde sayılır".
 - Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda.
 
 ### Yazar hedefleri ve puan

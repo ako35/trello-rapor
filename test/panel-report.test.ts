@@ -69,7 +69,7 @@ describe('Genel bakış raporu (önceki rapor korunur, yenisi hazır olunca yeri
     assert.equal(result, 'refreshed');
     const r = await repo.getPanelReport();
     assert.match(r?.html ?? '', /^<div class="tr-rapor"/);
-    assert.match(r?.html ?? '', /Makaleler nerede\?/);
+    assert.match(r?.html ?? '', /Makale aşamaları/);
     assert.equal(r?.generatedAt, NOW.toISOString());
 
     // Başka bir yenileme sürerken (kilit tutuluyor) hiçbir şey yapmaz

@@ -33,7 +33,7 @@ export interface AnalyzeOptions {
    * seçilir (örn. kartlara ortak atanan kontrol hesabı yazar sayılmaz). Boşsa yazım aşamasında atanmış herkes.
    */
   writerIds?: string[];
-  /** "Makaleler nerede?" bölümünde izlenen aşamalar (liste adı ya da parçası) ve gün sınırları */
+  /** "Makale aşamaları" bölümünde izlenen aşamalar (liste adı ya da parçası) ve gün sınırları */
   watchStages?: { name: string; days: number }[];
 }
 
@@ -219,7 +219,7 @@ export interface BoardStats {
   reviseListNames: string[];
   /** Yazım aşaması sayılan listeler (writerListNames ile eşleşen); boşsa yayın ve revize dışındaki tüm aşamalar */
   writerListNames: string[];
-  /** "Makaleler nerede?" bölümünde izlenen aşamalar (panodaki liste adıyla, hat sırasıyla) ve gün sınırları; eski kayıtlarda yok */
+  /** "Makale aşamaları" bölümünde izlenen aşamalar (panodaki liste adıyla, hat sırasıyla) ve gün sınırları; eski kayıtlarda yok */
   watchStages?: { name: string; days: number }[];
   /** Aşama başına ortalama süre, pano sırasıyla */
   stageTimes: StageTimeStat[];
@@ -233,15 +233,14 @@ export interface BoardStats {
   totals: Totals;
   stages: StageStat[];
   series: SeriesStat[];
+  /** Kişi bazlı sayılar (her makale bir kez, en son kimdeyse ona); raporda bölüm olarak gösterilmez, arşivde kalır */
   members: MemberStat[];
-  /** Kişiler tablosu panelde seçilen yazarlara indirildiyse true (bkz. membersOnlyWriters) */
-  writersOnly?: boolean;
   completed: CardRef[];
   /** Hattaki makaleler, sorumluda geçen süreye göre (en uzun önce); hiç kimseye atanmamış olanlar hariç */
   durations: CardRef[];
   /**
    * Hattaki (yayına girmemiş) tüm makaleler, adına göre: aşaması, yazarı, yazarda geçen süre ve geri gönderilme
-   * sayısıyla ("Makaleler nerede?" bölümündeki proje listesi). Eski arşiv kayıtlarında yoktur.
+   * sayısıyla ("Makale aşamaları" bölümündeki proje listesi). Eski arşiv kayıtlarında yoktur.
    */
   articles?: CardRef[];
   stale: CardRef[];
@@ -259,15 +258,6 @@ const MEMBER_ACTIONS = new Set(['addMemberToCard', 'removeMemberFromCard']);
 export const NO_LABEL = '__none__';
 export const UNASSIGNED = '__none__';
 
-/**
- * Eskiden Kişiler tablosunu panelde seçilen yazarlara indirirdi. Kullanıcı kararıyla (2026-11-26, "3. bölüm ile 4. bölüm
- * tutarlı olsun") artık indirmez: Kişiler her makaleyi "Makaleler nerede?" ile aynı kişiye (en son kimdeyse) sayar ve
- * orada görünen herkes (örn. Kontrol Seo) burada da görünür. Yazar seçimi yine hangi makalelerin yazarlı sayıldığını
- * ve Yazar hedeflerini belirler.
- */
-export function membersOnlyWriters(st: BoardStats, _writers: readonly string[] | undefined): BoardStats {
-  return st;
-}
 /** Kart oluşturan hareketler (data.list: oluşturulduğu liste) */
 export const CREATE_ACTIONS = new Set(['createCard', 'copyCard', 'moveCardToBoard', 'convertToCardFromCheckItem']);
 
@@ -720,7 +710,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   };
   const writersOf = (c: TrelloCard): string[] => writerIdsOf(c).map(memberName);
   /**
-   * Makale en son kimde (kişi kimliği; "Makaleler nerede?" ve Kişiler aynı kişiyi kullanır): karta en son eklenen ve
+   * Makale en son kimde (kişi kimliği; "Makale aşamaları" ve Kişiler aynı kişiyi kullanır): karta en son eklenen ve
    * bugün de kartta olan kişi (sayacı başlatan atama); ekleme okunan geçmişte yoksa karttaki yazarlardan en uzun yazan,
    * o da yoksa karttaki ilk kişi. Kartta kimse yoksa makale kimsede değildir (yok).
    */
@@ -742,7 +732,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     .filter(({ t }) => t.writerDays > 0 || t.atLeast === 'writer')
     .sort((a, b) => b.t.writerDays - a.t.writerDays || b.t.reviseDays - a.t.reviseDays || a.c.name.localeCompare(b.c.name, 'tr'));
   // --- Uzun süredir bekleyen: izlenen aşamada (WATCH_STAGES) o aşamanın sınırı kadar ya da daha uzun süredir hareketsiz ---
-  // (kullanıcı kararı: Özet, Kişiler ve "Makaleler nerede?" aynı kuralla). İzlenen aşama panoda yoksa her aşamada bekleme sınırı (staleDays).
+  // (kullanıcı kararı: Özet, Kişiler ve "Makale aşamaları" aynı kuralla). İzlenen aşama panoda yoksa her aşamada bekleme sınırı (staleDays).
   /** İzlenen aşamalar (panodaki adlarıyla, hat sırasıyla) ve gün sınırları */
   const watchLists = (o.watchStages ?? []).length
     ? stageLists
@@ -931,7 +921,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     return s;
   };
   // Kullanıcı kararı (2026-11-26, "3. bölüm ile 4. bölüm tutarlı olsun"): her makale bir kez, en son kimdeyse ona
-  // sayılır ("Makaleler nerede?" ile aynı kişi); kartta kimse yoksa "Atanmamış"
+  // sayılır ("Makale aşamaları" ile aynı kişi); kartta kimse yoksa "Atanmamış"
   const holderBucket = (c: TrelloCard): MemberStat => memberBucket(holderIdOf(c) ?? UNASSIGNED);
   for (const c of active) holderBucket(c).active++;
   for (const cardId of advancedIds) {
@@ -939,7 +929,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     if (c) holderBucket(c).advanced++;
   }
   for (const { card } of completed) memberBucket((card && holderIdOf(card)) ?? UNASSIGNED).completed++;
-  // Sınırı aşan: "Makaleler nerede?" bölümündeki makalelerin aynısı (kartta biri var, yazarlı, izlenen aşamada sınırı
+  // Sınırı aşan: "Makale aşamaları" bölümündeki makalelerin aynısı (kartta biri var, yazarlı, izlenen aşamada sınırı
   // dolduran); kimsesiz kartın sayacı işlemez, "Atanmamış"ta sınırı aşan olmaz
   for (const c of staleCards) if (c.idMembers.length && writerIdsOf(c).length) holderBucket(c).stale++;
   for (const c of overdueCards) holderBucket(c).overdue++;
@@ -985,7 +975,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     articles: [...active]
       .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }))
       .map((c) => {
-        // Aşama dökümü ve yazar süreleri "Makaleler nerede?" grafiklerinde gösterilir
+        // Aşama dökümü ve yazar süreleri "Makale aşamaları" grafiklerinde gösterilir
         const t = timesOf(c.id, c);
         const writers = writersOf(c);
         return ref(c, {

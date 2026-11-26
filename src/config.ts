@@ -48,7 +48,7 @@ export interface Config {
   /** Aynı aşamada bu kadar gün ya da daha uzun duran kartlar "bekleyen" sayılır. */
   staleDays: number;
   /**
-   * "Makaleler nerede?" bölümünde izlenen aşamalar ve sınırları (kullanıcı kararı): makale bu aşamalardan birinde
+   * "Makale aşamaları" bölümünde izlenen aşamalar ve sınırları (kullanıcı kararı): makale bu aşamalardan birinde
    * sınır kadar ya da daha uzun süre hareketsiz kalırsa rapora girer, diğer aşamalardakiler girmez. Ad, liste adının bir parçası.
    */
   watchStages: WatchStage[];
@@ -70,7 +70,7 @@ export const DEFAULT_REVISE_LIST_NAMES = 'Revize,Revizyon,Düzeltme';
 /** "Makaleye Başlananlar" gibi listeler: yazarın üzerinde çalıştığı aşama */
 export const DEFAULT_WRITER_LIST_NAMES = 'Başlanan,Yazım,Yazılan,Yazılıyor,Taslak';
 /**
- * "Makaleler nerede?" bölümünde izlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-25: Makaleye Başlananlar
+ * "Makale aşamaları" bölümünde izlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-25: Makaleye Başlananlar
  * 7 gün, diğer izlenen aşamalar 15 gün; Yayına Hazır 2026-11-24'te çıkarıldı, izlenmez)
  */
 export const DEFAULT_WATCH_STAGES = 'Başlanan=7,İç Onay=15,İstanbul Onay=15,Yayın Öncesi SEO=15';
