@@ -480,16 +480,15 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   /** Yazım listelerinin en soldaki sırası: bundan önceki listeler (örn. Transkript) yazım öncesi hazırlıktır */
   const firstWriterPos = Math.min(Number.MAX_SAFE_INTEGER, ...stageLists.filter((l) => kindOf(l) === 'writer').map((l) => order.get(l.id) ?? Number.MAX_SAFE_INTEGER));
 
-  // --- Bekleme sayacı: kartın bulunduğu listeye son girişi; teslimden önceki aşamalarda (hazırlık, yazım, revize)
-  // yazar karta sonradan atandıysa atandığı an (kullanıcı kararı). Her aşama değişikliğinde (geri gönderilip dönüşler
-  // dahil) ve yazar atandığında baştan başlar. Aşamada kalınan gerçek süre (ortanca bekleme) yalnızca aşamaya girişten sayılır.
+  // --- Bekleme sayacı (kullanıcı kararı 2026-11-26): makale en son kime atandıysa ve hangi aşamadaysa, o kişide ve o
+  // aşamada geçen süre. Şu anki aşamaya son giriş ile karta en son eklenen (bugün de kartta olan) kişinin eklenişinden
+  // hangisi daha yeniyse oradan başlar; öncesi sayılmaz. Kart birine atanmadan işlemez (kimsesiz geçen süre de öncesidir).
+  // Aşamada kalınan gerçek süre (ortanca bekleme) yalnızca aşamaya girişten sayılır.
   /** Panelde seçilen yazarlar; seçilmediyse karttaki herkes yazar sayılır */
   const writerKeep = o.writerIds?.length ? new Set(o.writerIds) : null;
   const entry = new Map<string, { t: number; listId: string; from?: string }>();
   /** Kart başına üye eklenmeleri, zaman sırasıyla */
   const additions = new Map<string, { t: number; member: string }[]>();
-  /** Kart başına üye eklenme ve çıkarılmaları, zaman sırasıyla (kartın kimsesiz kaldığı dönemleri bulmak için) */
-  const moves = new Map<string, { t: number; member: string; add: boolean }[]>();
   for (const a of actions) {
     const id = a.data.card?.id;
     if (!id) continue;
@@ -497,43 +496,17 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       const before = a.data.listBefore;
       entry.set(id, { t: time(a.date), listId: a.data.listAfter.id, from: before ? (listById.get(before.id)?.name ?? before.name) : undefined });
     } else if (CREATE_ACTIONS.has(a.type) && a.data.list) entry.set(id, { t: time(a.date), listId: a.data.list.id });
-    else if (a.type === 'addMemberToCard' || a.type === 'removeMemberFromCard') {
+    else if (a.type === 'addMemberToCard') {
       const m = memberOf(a);
       if (!m) continue;
-      const add = a.type === 'addMemberToCard';
-      let mv = moves.get(id);
-      if (!mv) moves.set(id, (mv = []));
-      mv.push({ t: time(a.date), member: m, add });
-      if (!add) continue;
       let list = additions.get(id);
       if (!list) additions.set(id, (list = []));
       list.push({ t: time(a.date), member: m });
     }
   }
-  /**
-   * Kartın şu anki atamasının başladığı an (kullanıcı kararı 2026-11-26: kart birine atanmadan sayaç işlemez): kartta
-   * bugün biri varsa, kartın en son kimsesizken birine atandığı an ve o kişi. Okunan geçmiş boyunca kartta hep biri
-   * vardıysa (ya da kart açılırken atandıysa) yok. Kartta bugün kimse yoksa da yok.
-   */
-  const assignedFrom = (c: TrelloCard): { t: number; member: string } | undefined => {
-    if (!c.idMembers.length) return undefined;
-    const on = new Set(c.idMembers);
-    const list = (moves.get(c.id) ?? []).filter((x) => Number.isFinite(x.t));
-    // Geriye doğru: her eklemeden önce o kişi kartta değildi, her çıkarmadan önce kartta idi. Aynı andaki hareketler birlikte.
-    for (let i = list.length - 1; i >= 0; ) {
-      const t = list[i]!.t;
-      let added: string | undefined;
-      for (; i >= 0 && list[i]!.t === t; i--) {
-        const x = list[i]!;
-        if (x.add) {
-          on.delete(x.member);
-          added ??= x.member;
-        } else on.add(x.member);
-      }
-      if (!on.size && added) return { t, member: added };
-    }
-    return undefined;
-  };
+  /** En son atama: karta en son eklenen ve bugün de kartta olan kişi ve eklendiği an (okunan geçmişte yoksa yok) */
+  const lastAssignment = (c: TrelloCard): { t: number; member: string } | undefined =>
+    (additions.get(c.id) ?? []).filter((x) => Number.isFinite(x.t) && c.idMembers.includes(x.member)).pop();
   type Age = { days: number; atLeast: boolean };
   /** Bekleme sayacı (uzun süredir bekleyen, 14+ gün) */
   const stageAge = new Map<string, Age>();
@@ -566,29 +539,13 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       }
     }
     dwellAge.set(c.id, { days: daysSince(since), atLeast });
-    // Kart birine atanmadan sayaç işlemez (kullanıcı kararı 2026-11-26): aşamaya girdiğinde kimsesizdiyse sayaç biri
-    // atandığında başlar; her aşamada. Kartta zaten biri varken kişi eklemek ise yalnızca aşağıdaki kuralla başlatır.
-    const from = assignedFrom(c);
-    if (from && from.t > since) {
-      since = from.t;
+    // En son atama aşamaya girişten yeniyse sayaç oradan başlar (her aşamada; öncesi sayılmaz)
+    const last = lastAssignment(c);
+    if (last && last.t > since) {
+      since = last.t;
       atLeast = false;
-      info.assignedAt = new Date(from.t).toISOString();
-      info.assignedTo = memberName(from.member);
-    }
-    // Teslimden önceki aşamalarda aşamaya girdikten sonra karta atanan (bugün de kartta olan) yazar sayacı yeniden
-    // başlatır; onay ve yayın hazırlığı aşamalarında, kartta zaten biri varken eklenen kişi başlatmaz
-    const k = kindOf({ id: c.idList });
-    const beforeDelivery = k === 'writer' || k === 'revise' || (k === 'other' && (order.get(c.idList) ?? Number.MAX_SAFE_INTEGER) < firstWriterPos);
-    if (beforeDelivery) {
-      const last = (additions.get(c.id) ?? [])
-        .filter((x) => Number.isFinite(x.t) && x.t > since && c.idMembers.includes(x.member) && (!writerKeep || writerKeep.has(x.member)))
-        .pop();
-      if (last) {
-        since = last.t;
-        atLeast = false;
-        info.assignedAt = new Date(last.t).toISOString();
-        info.assignedTo = memberName(last.member);
-      }
+      info.assignedAt = new Date(last.t).toISOString();
+      info.assignedTo = memberName(last.member);
     }
     stageAge.set(c.id, { days: daysSince(since), atLeast });
     if (Object.keys(info).length) stageEntry.set(c.id, info);
@@ -596,10 +553,10 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   const ageOf = (c: TrelloCard): Age => stageAge.get(c.id) ?? { days: 0, atLeast: false };
   /**
    * Makale en son kimde (kullanıcı kararı 2026-11-25: kim olursa olsun en son kimdeyse): karta en son eklenen ve hâlâ
-   * kartta olan kişi (hareketler zaman sırasıyla). Yazar seçimine bakılmaz; Kontrol Seo en son eklendiyse o görünür.
+   * kartta olan kişi; sayacın başladığı atamayla aynı. Yazar seçimine bakılmaz; Kontrol Seo en son eklendiyse o görünür.
    */
   const lastAddedOf = (c: TrelloCard): string | undefined => {
-    const last = (additions.get(c.id) ?? []).filter((x) => Number.isFinite(x.t) && c.idMembers.includes(x.member)).pop();
+    const last = lastAssignment(c);
     return last ? memberName(last.member) : undefined;
   };
   const dwellOf = (c: TrelloCard): Age => dwellAge.get(c.id) ?? { days: 0, atLeast: false };

@@ -79,13 +79,12 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
 
 ### Bekleme sayacı
 
-- Makalenin şu anki aşamaya **son girişinden** başlar; her aşama değişikliğinde sıfırlanır (revizeden geri dönüş dahil).
-- **Kart birine atanmadan sayaç işlemez** (kullanıcı kararı 2026-11-26), her aşamada: kart aşamadayken kimsesizdiyse
-  sayaç biri atandığında başlar ve 7/15 günlük sınırlar o andan sayılır. Kartta biri varken başkasına devredilmesi
-  (kart arada kimsesiz kalmadan) bu kuralla sıfırlamaz. Kartta bugün kimse yoksa makale bölüme girmez.
-- Teslimden önceki aşamalarda (Transkript, Makaleye Başlananlar, Revize) seçili bir yazar karta aşamaya girdikten
-  **sonra atandıysa** sayaç atandığı andan başlar; panelde çubuğun üzerine gelince "Eren Aksu atanalı N gün, hâlâ X
-  aşamasında" yazar. Onay aşamalarında, kartta zaten biri varken kişi eklemek sayacı sıfırlamaz.
+- Kullanıcı kararı (2026-11-26): makale **en son kime atandıysa ve hangi aşamadaysa**, o kişide ve o aşamada geçen
+  süre; **öncesi sayılmaz**. Sayaç, şu anki aşamaya **son giriş** ile karta **en son eklenen** (bugün de kartta olan)
+  kişinin eklenişinden hangisi daha yeniyse oradan başlar; her aşamada (onay aşamaları dahil). 7/15 günlük sınırlar
+  bu sayaca bakar. Grafikteki kişi ("en son kimde") ile sayacı başlatan atama aynıdır.
+- Kart birine atanmadan sayaç işlemez (kimsesiz geçen süre de öncesidir); kartta bugün kimse yoksa makale bölüme girmez.
+- Sayaç atamadan başladıysa panelde çubuğun üzerine gelince "Eren Aksu atanalı N gün, hâlâ X aşamasında" yazar.
 - Gün sayısı aşama süreleriyle **aynı yuvarlanır** (önce 0,1 güne, sonra en yakın tam güne); sınırlar gösterilen
   sayıya bakar (6,5 gün = 7).
 - Bir aşamaya iki kez giren makalede sayaç son girişten başlar. Kullanıcı "böyle kalsın" dedi; **bir daha önerme**.
