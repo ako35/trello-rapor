@@ -6,7 +6,7 @@ Proje Trello'ya yalnızca **okuma** yapar; hiçbir şeyi değiştirmez.
 
 | Parça | Ne yapar |
 |---|---|
-| **Yönetim paneli** (Next.js) | **Trello İş Raporu** sayfasında (menüdeki eski adı "Genel bakış") raporun gerçek veriyle güncel hâli (sayfa tarayıcıda uzaklaştırılmış gibi küçük ve dar: geniş ekranda %85 ve ortada yaklaşık 870 px, telefonda %90; kullanıcı isteği 2026-11-26, `app/globals.css` → `.rapor-olcek`); rapor ayarları (gönderim takvimi, alıcılar, liste adları); arşiv |
+| **Yönetim paneli** (Next.js) | **Trello İş Raporu** sayfasında (menüdeki eski adı "Genel bakış") raporun gerçek veriyle güncel hâli (sayfa tarayıcıda uzaklaştırılmış gibi küçük ve dar: geniş ekranda %85 ve ortada yaklaşık 870 px, telefonda %90; kullanıcı isteği 2026-11-26, `app/globals.css` → `.rapor-olcek`; rapor ayrıca dikeyde sıkıştırılmıştır: satır aralıkları ve kart, başlık, satır arası boşluklar dar, yazı boyutları aynı); rapor ayarları (gönderim takvimi, alıcılar, liste adları); arşiv |
 | **`/api/report`** | Vercel Cron her gün 09:00'da (İstanbul) çağırır. Gün paneldeki takvime uyuyorsa raporu gönderir. |
 | **Worker** (isteğe bağlı) | Vercel yerine kendi sunucunuzda: `npm run start:worker` |
 

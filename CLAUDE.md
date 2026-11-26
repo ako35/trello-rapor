@@ -38,6 +38,10 @@ da güncelle.
 - Rapor sayfası **uzaklaştırılmış gibi küçük ve dar** görünür (kullanıcı isteği 2026-11-26: "zoom ayarıyla oynamış
   gibi"): `app/globals.css` → `.rapor-olcek` (CSS zoom; geniş ekranda %85, en fazla 64rem ve ortada ≈ 870 px; telefonda
   %90). Yalnızca panelde; e-posta HTML'i değişmedi. Oranı değiştirmek için `--rapor-olcek`.
+- Rapor **dikeyde sıkıştırılmış** (kullanıcı isteği 2026-11-26: "satırlar arası boşlukları al, boydan sıkıştır";
+  panel ve e-posta, `src/report/html.ts`): satır yükseklikleri 1,25–1,35; kart içi 16/14 px, kartlar arası 10 px,
+  grafik satırları 4–5 px, yazar satırları 10/8 px, yazar halkası 48 px. Yazı boyutları ve yatay boşluklar aynı.
+  Boşlukları yeniden açma.
 - Mobil uygulama PWA olarak yapıldı (kullanıcı kararı; Expo/mağaza uygulaması yok). Oturum çerezi 7 gün.
 
 ## Kod ve doğrulama
@@ -49,7 +53,10 @@ da güncelle.
   (`MAX_EMAIL_BYTES`; aşılırsa `renderWithinBudget` kademeli kısaltır).
 - Renkler dataviz doğrulayıcısından geçmiş seri renkleri (`app/globals.css`: `--color-series-1..3`, `--color-series-other`).
 - Gerçek veriyle kontrol: yerel `.env` Trello anahtarlarını içerir; `npm run preview` göndermeden gerçek rapor üretir.
-  Panel görünümünü telefon genişliğinde (375 px) ve koyu temada kontrol et.
+  Panel görünümünü telefon genişliğinde (375 px) ve koyu temada kontrol et. Panel HTML'ini Next.js dışında (statik
+  sayfada) önizlerken `:root{--font-inter:…}` tanımla ve `-webkit-text-size-adjust:100%` ver: `--font-sans`
+  `var(--font-inter)`'a dayanır, tanımsızsa bütün `font:` kısaltmaları geçersiz olur ve yazılar 16 px serif görünür.
+  Taşmayı `innerWidth` ile değil `scrollWidth > clientWidth` ile ölç (telefon taklidinde innerWidth içerikle büyür).
 - Windows'ta dosyalar CRLF; düzenleme betikleri satır sonlarını korumalı.
 
 ## Rapor: kullanıcı kararları (2026-11)

@@ -245,11 +245,11 @@ const swatch = (color: string): string =>
  * Bölüm başlığı (kartın üst satırı): yumuşak zeminli numara, ad ve bölümün yanıtladığı soru.
  */
 function sectionHead(num: number, id: string, title: string, question: string, _brand: string): string {
-  return `<tr><td id="${id}" style="padding:0 0 16px">
+  return `<tr><td id="${id}" style="padding:0 0 10px">
     ${table(`<tr>
-      <td width="48" valign="top"><div style="width:36px;height:36px;border-radius:11px;background:${C.accentSoft};color:${C.accent};font:700 15px/36px ${FONT};text-align:center">${num}</div></td>
+      <td width="42" valign="top"><div style="width:30px;height:30px;border-radius:9px;background:${C.accentSoft};color:${C.accent};font:700 14px/30px ${FONT};text-align:center">${num}</div></td>
       <td valign="middle">
-        <div style="font:700 19px/1.3 ${FONT};color:${C.ink};letter-spacing:-.015em">${esc(title)}</div>
+        <div style="font:700 19px/1.2 ${FONT};color:${C.ink};letter-spacing:-.015em">${esc(title)}</div>
         ${question ? `<div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:2px">${question}</div>` : ''}
       </td>
     </tr>`)}
@@ -264,9 +264,9 @@ function sectionCard(rows: string[]): string {
   const inner = rows.filter(Boolean).join('');
   if (!inner) return '';
   const shadow = PANEL ? ';box-shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.05)' : '';
-  return `<tr><td style="padding-top:16px">
+  return `<tr><td style="padding-top:10px">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" style="border-collapse:separate;background:${C.card};border:1px solid ${C.rule};border-radius:18px${shadow}">
-      <tr><td class="card" style="padding:24px 24px 20px">${table(inner)}</td></tr>
+      <tr><td class="card" style="padding:16px 24px 14px">${table(inner)}</td></tr>
     </table>
   </td></tr>`;
 }
@@ -284,7 +284,7 @@ const scoreTone = (met: boolean, ratioPct: number): { fg: string; bg: string; fi
  * göstermediği için e-postada durum renginde tam çerçeve çizilir.
  */
 function ring(pct: number, color: string, size = 56): string {
-  const label = `<span style="font:700 ${size >= 56 ? 14 : 12}px/1 ${FONT};color:${C.ink};letter-spacing:-.02em">%${n(pct)}</span>`;
+  const label = `<span style="font:700 ${size >= 56 ? 14 : 11}px/1 ${FONT};color:${C.ink};letter-spacing:-.02em">%${n(pct)}</span>`;
   if (!PANEL) {
     const inner = size - 10;
     return `<div style="width:${inner}px;height:${inner}px;border-radius:50%;border:5px solid ${color};text-align:center;line-height:${inner}px">${label}</div>`;
@@ -311,13 +311,13 @@ function avatar(name: string, muted = false): string {
 
 /** Boş liste: yumuşak zeminli kısa bir not */
 const emptyLine = (text: string): string =>
-  `<tr><td style="padding:6px 0 2px"><div style="padding:14px 16px;border-radius:10px;background:${C.slateSoft};font:400 14px/1.5 ${FONT};color:${C.muted}">${text}</div></td></tr>`;
+  `<tr><td style="padding:4px 0 2px"><div style="padding:10px 16px;border-radius:10px;background:${C.slateSoft};font:400 14px/1.4 ${FONT};color:${C.muted}">${text}</div></td></tr>`;
 
 const noteLine = (html: string): string =>
-  `<tr><td style="padding:6px 0 10px;font:400 13px/1.55 ${FONT};color:${C.muted}">${html}</td></tr>`;
+  `<tr><td style="padding:4px 0 6px;font:400 13px/1.4 ${FONT};color:${C.muted}">${html}</td></tr>`;
 
 function chip(text: string, fg: string, bg: string): string {
-  return `<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${bg};color:${fg};font:600 13px/1.3 ${FONT};white-space:nowrap">${esc(text)}</span>`;
+  return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;background:${bg};color:${fg};font:600 13px/1.3 ${FONT};white-space:nowrap">${esc(text)}</span>`;
 }
 
 /** Listenin gösterilmeyen kısmı: "+ 6 makale daha — panoda görün" */
@@ -325,14 +325,14 @@ function moreLine(hidden: number, boardUrl: string, _brand: string, noun = 'maka
   if (hidden <= 0) return '';
   const url = safeUrl(boardUrl);
   const text = `+ ${n(hidden)} ${noun} daha`;
-  return `<tr><td colspan="${colspan}" style="padding:12px 0 0;border-top:1px solid ${C.rule};font:600 14px/1.4 ${FONT}">${
+  return `<tr><td colspan="${colspan}" style="padding:8px 0 0;border-top:1px solid ${C.rule};font:600 14px/1.3 ${FONT}">${
     url ? `<a href="${esc(url)}" style="color:${C.accent};text-decoration:none">${text} — panoda görün →</a>` : `<span style="color:${C.muted}">${text}</span>`
   }</td></tr>`;
 }
 
 /** Dar ekran kuralları (scope: e-postada boş, panelde ".tr-rapor "): kart iç boşluğu daralır, baş harf kareleri gizlenir */
 const mobileCss = (scope: string): string => `@media (max-width: 540px) {
-  ${scope}.card { padding:18px 14px 16px !important; }
+  ${scope}.card { padding:12px 14px 10px !important; }
   ${scope}.av { display:none !important; }
 }`;
 
@@ -392,12 +392,12 @@ function summarySection(t: Totals, brand: string): string {
     // Başlığın altındaki "Makalelerin ne kadarı canlı yayında" yazısı kullanıcı isteğiyle kaldırıldı (2026-11-26)
     sectionHead(1, SECTIONS.summary.id, SECTIONS.summary.title, '', brand),
     // Yayındaki pay: solda ne olduğu, sağda büyük yüzde; altında kalın çubuk
-    `<tr><td style="padding:4px 0 0">
+    `<tr><td style="padding:0">
       ${table(`<tr>
-        <td valign="bottom" style="font:600 15px/1.4 ${FONT};color:${C.ink}">Yayında<div style="font:400 13px/1.5 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">${n(t.done)}</strong> / ${n(total)} makale canlı yayında</div></td>
+        <td valign="bottom" style="font:600 15px/1.25 ${FONT};color:${C.ink}">Yayında<div style="font:400 13px/1.35 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">${n(t.done)}</strong> / ${n(total)} makale canlı yayında</div></td>
         <td align="right" valign="bottom" style="font:700 26px/1 ${FONT};color:${C.green};letter-spacing:-.02em;white-space:nowrap">%${t.progressPct}</td>
       </tr>`)}
-      <div style="padding-top:10px">${bar(t.done, total, C.greenFill, 12)}</div>
+      <div style="padding-top:6px">${bar(t.done, total, C.greenFill, 10)}</div>
     </td></tr>`,
   ];
   return rows.join('');
@@ -440,20 +440,20 @@ function writersSection({ s, brand, limits, nums }: Ctx): string[] {
         x.delivered ? `Biten: ${cardNames(x.deliveredCards, limits.completed || 3)}` : '',
         x.returned ? `<span style="color:${C.red}">Geri gönderilen: ${cardNames(x.returnedCards, 3)}</span>` : '',
       ].filter(Boolean);
-      rows.push(`<tr><td style="${i ? `padding:16px 0 14px;border-top:1px solid ${C.rule}` : 'padding:0 0 14px'}">
+      rows.push(`<tr><td style="${i ? `padding:10px 0 8px;border-top:1px solid ${C.rule}` : 'padding:0 0 8px'}">
         ${table(`<tr>
-          <td width="68" valign="middle">${ring(x.ratioPct, tone.fill)}</td>
+          <td width="60" valign="middle">${ring(x.ratioPct, tone.fill, 48)}</td>
           <td valign="middle" style="padding-right:12px">
-            <div style="font:600 16px/1.35 ${FONT};color:${C.ink}">${esc(x.name)} &nbsp;${chip(x.met ? 'Hedef tuttu' : `%${n(x.ratioPct)}`, tone.fg, tone.bg)}</div>
-            <div style="padding-top:8px">${bar(x.delivered, x.target, tone.fill, 8)}</div>
-            <div style="font:400 13px/1.5 ${FONT};color:${C.muted};padding-top:6px">${facts.join(' &nbsp;·&nbsp; ')}</div>
+            <div style="font:600 16px/1.25 ${FONT};color:${C.ink}">${esc(x.name)} &nbsp;${chip(x.met ? 'Hedef tuttu' : `%${n(x.ratioPct)}`, tone.fg, tone.bg)}</div>
+            <div style="padding-top:5px">${bar(x.delivered, x.target, tone.fill, 8)}</div>
+            <div style="font:400 13px/1.3 ${FONT};color:${C.muted};padding-top:3px">${facts.join(' &nbsp;·&nbsp; ')}</div>
           </td>
           <td width="64" align="right" valign="middle" style="white-space:nowrap">
             <div style="font:700 28px/1 ${FONT};color:${tone.fg};letter-spacing:-.03em;font-variant-numeric:tabular-nums">${n(x.score)}</div>
-            <div style="font:500 12px/1.4 ${FONT};color:${C.muted};padding-top:4px">puan</div>
+            <div style="font:500 12px/1.3 ${FONT};color:${C.muted};padding-top:2px">puan</div>
           </td>
         </tr>`)}
-        ${detail.length ? `<div style="font:400 13px/1.55 ${FONT};color:${C.muted};padding:10px 0 0 68px">${detail.join('<br>')}</div>` : ''}
+        ${detail.length ? `<div style="font:400 13px/1.35 ${FONT};color:${C.muted};padding:6px 0 0 60px">${detail.join('<br>')}</div>` : ''}
       </td></tr>`);
     }
   }
@@ -580,8 +580,8 @@ function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => S
       const when = daysText(days, c.daysInStageAtLeast);
       // Yazar aşamaya girdikten sonra atandıysa sayaç atandığı andan başlar (bekleme sayacı kuralı)
       const why = c.assignedAt && c.assignedTo ? `${esc(c.assignedTo)} atanalı ${when}, hâlâ ${esc(shortStage(c.listName))} aşamasında` : `${when}dür ${esc(shortStage(c.listName))} aşamasında`;
-      const fill = `<div${hint(`${esc(c.name)}: ${why}`)} style="width:${Math.max(Math.round((days / max) * 100), 2)}%;height:12px;border-radius:0 4px 4px 0;background:${phaseColor(phaseOf(c.listName))}"></div>`;
-      return `<tr><td width="46%" style="padding:7px 10px 7px 0;vertical-align:middle"><div style="font:600 14px/1.35 ${FONT};color:${C.ink};overflow-wrap:anywhere">${name}</div><div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:1px">${where}</div></td><td style="padding:7px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="64" align="right" style="padding:7px 0 7px 8px;font:700 14px/1.35 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${when}</td></tr>`;
+      const fill = `<div${hint(`${esc(c.name)}: ${why}`)} style="width:${Math.max(Math.round((days / max) * 100), 2)}%;height:10px;border-radius:0 4px 4px 0;background:${phaseColor(phaseOf(c.listName))}"></div>`;
+      return `<tr><td width="46%" style="padding:4px 10px 4px 0;vertical-align:middle"><div style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:anywhere">${name}</div><div style="font:400 12px/1.25 ${FONT};color:${C.muted}">${where}</div></td><td style="padding:4px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="64" align="right" style="padding:4px 0 4px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${when}</td></tr>`;
     })
     .join('');
   return table(rows + moreLine(cards.length - shown.length, s.board.url, brand, 'makale', 3));
@@ -605,17 +605,17 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   // Renk anahtarı: izlenen aşamalar ve sınırları ("Makaleye Başlananlar 7+ gün"); renk aşamanın türü. Öğeler
   // satır kırılmasına açık: uzun aşama adı ("Yayın Öncesi SEO Ayarları İbrahim Abi") telefonda kartları taşırmasın
   const legend = watchLimits(s)
-    .map((w) => `<span style="display:inline-block;margin:0 14px 4px 0">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
+    .map((w) => `<span style="display:inline-block;margin:0 14px 2px 0">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
     .join('');
   // Her izlenen aşama ayrı grup (kullanıcı isteği 2026-11-26): grubun başlığı aşama ve sayısı, kendi ölçeğinde grafiği;
   // yer kısıtlıysa (e-posta) her grupta en uzun bekleyenler kalır
   const groups = waitGroups(s, cards).flatMap((g) => [
-    `<tr><td style="padding:16px 0 6px;font:700 15px/1.35 ${FONT};color:${C.ink}">${esc(g.title)} <span style="font-weight:400;color:${C.muted}">· ${n(g.cards.length)} makale</span></td></tr>`,
+    `<tr><td style="padding:10px 0 2px;font:700 15px/1.25 ${FONT};color:${C.ink}">${esc(g.title)} <span style="font-weight:400;color:${C.muted}">· ${n(g.cards.length)} makale</span></td></tr>`,
     g.cards.length
-      ? `<tr><td style="padding:0 0 8px">${waitChart(s, g.cards, phaseOf, limits.articles, brand)}</td></tr>`
-      : `<tr><td style="padding:0 0 8px;font:400 13px/1.5 ${FONT};color:${C.muted}">Sınırı dolduran makale yok.</td></tr>`,
+      ? `<tr><td style="padding:0 0 2px">${waitChart(s, g.cards, phaseOf, limits.articles, brand)}</td></tr>`
+      : `<tr><td style="padding:0 0 2px;font:400 13px/1.35 ${FONT};color:${C.muted}">Sınırı dolduran makale yok.</td></tr>`,
   ]);
-  return [`<tr><td style="padding:0;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`, ...groups];
+  return [`<tr><td style="padding:0;font:400 12px/1.35 ${FONT};color:${C.muted}">${legend}</td></tr>`, ...groups];
 }
 
 /**
@@ -655,7 +655,7 @@ function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
       const sub = [`${n(x.done)} / ${n(total)} yayında`, x.completed ? `<span style="color:${C.green};font-weight:600;white-space:nowrap">${when} +${n(x.completed)}</span>` : '']
         .filter(Boolean)
         .join(' · ');
-      return `<tr><td width="46%" style="padding:8px 10px 8px 0;${cell}"><div style="font:600 14px/1.35 ${FONT};color:${C.ink};overflow-wrap:anywhere">${swatch(x.key === NO_LABEL ? C.faint : labelHex(x.color))}${esc(x.name)}</div><div style="font:400 12px/1.4 ${FONT};color:${C.muted};padding-top:2px">${sub}</div></td><td style="padding:8px 0;${cell}"${hint(`${esc(x.name)}: ${n(x.done)} / ${n(total)} yayında`)}>${bar(x.done, total, C.series3, 10, C.series3Track)}</td><td width="44" align="right" style="padding:8px 0 8px 8px;${cell};font:700 14px/1.3 ${FONT};color:${C.ink}">%${x.progressPct}</td></tr>`;
+      return `<tr><td width="46%" style="padding:5px 10px 5px 0;${cell}"><div style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:anywhere">${swatch(x.key === NO_LABEL ? C.faint : labelHex(x.color))}${esc(x.name)}</div><div style="font:400 12px/1.25 ${FONT};color:${C.muted};padding-top:1px">${sub}</div></td><td style="padding:5px 0;${cell}"${hint(`${esc(x.name)}: ${n(x.done)} / ${n(total)} yayında`)}>${bar(x.done, total, C.series3, 10, C.series3Track)}</td><td width="44" align="right" style="padding:5px 0 5px 8px;${cell};font:700 14px/1.25 ${FONT};color:${C.ink}">%${x.progressPct}</td></tr>`;
     })
     .join('');
   // Tablonun altındaki "Oran: …" açıklama notu kullanıcı isteğiyle kaldırıldı (2026-11-26)
@@ -859,7 +859,7 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
   try {
     // Panelde boyut sınırı yok: projelerin bütün makaleleri
     const p = reportParts(stats, meta, 0, 'var(--color-accent)', { articles: Number.POSITIVE_INFINITY });
-    const html = `<div class="tr-rapor" style="font:400 15px/1.55 ${FONT};color:${C.ink}">
+    const html = `<div class="tr-rapor" style="font:400 15px/1.35 ${FONT};color:${C.ink}">
   <style>${mobileCss('.tr-rapor ')}</style>
   ${p.body}
 </div>`;

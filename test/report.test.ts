@@ -19,7 +19,7 @@ const demoStats = (snap = demoSnapshot(NOW)) => [analyze(snap, analyzeOptions(lo
 const watchStats = () => [analyze(demoSnapshot(NOW), analyzeOptions(loadConfig({ WATCH_STAGES: 'Başlanan=14,Revize=4,İç Onay=3,Uzman=30' }), NOW, 7))];
 /** "Makale aşamaları" uyarı grafiğinin satırları: [makale, en son kimde · aşama, çubuk genişliği %, renk, gün] */
 const chartRows = (section: string): string[][] =>
-  [...section.matchAll(/<td width="46%" style="padding:7px[^>]*><div[^>]*>(?:<a [^>]*>)?([^<]+)(?:<\/a>)?<\/div><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div(?: title="[^"]*")? style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
+  [...section.matchAll(/<td width="46%" style="padding:4px[^>]*><div[^>]*>(?:<a [^>]*>)?([^<]+)(?:<\/a>)?<\/div><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div(?: title="[^"]*")? style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
 
 describe('ayarlar', () => {
   it('varsayılanları uygular', () => {
@@ -493,6 +493,26 @@ describe('HTML rapor', () => {
     for (const out of [section, panel.slice(panel.indexOf('>Seriler</div>')), r.text]) {
       assert.ok(!out.includes('Oran:') && !out.includes('+N') && !out.includes('Serisiz en sonda'), 'Seriler açıklama notu kaldırıldı');
     }
+  });
+
+  it('rapor dikeyde sıkıştırıldı: satır aralıkları ve dikey boşluklar dar (kullanıcı isteği 2026-11-26)', () => {
+    const snap = demoSnapshot(NOW);
+    const opts = analyzeOptions(loadConfig({}), NOW, 7);
+    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2 }) };
+    const panel = renderPanelHtml([s], meta);
+    for (const html of [renderReport([s], meta).html, panel]) {
+      assert.match(html, /class="card" style="padding:16px 24px 14px"/, 'kart içi dikey boşluk dar');
+      assert.match(html, /\.card\s*\{\s*padding:12px 14px 10px !important;/, 'telefonda da');
+      assert.match(html, /<td id="ozet" style="padding:0 0 10px">/, 'başlığın altı dar');
+      assert.ok(chartRows(html).length > 0, 'uyarı grafiğinin satırları 4 px boşluklu');
+      // Yazar halkası 56 → 48 px (panelde gerçek oranlı halka, e-postada 5 px çerçeve: iç 38 px)
+      assert.ok(html.includes('width:48px;height:48px;border-radius:50%;background:conic-gradient') || html.includes('width:38px;height:38px;border-radius:50%;border:5px solid'), 'yazar halkası küçük');
+      assert.ok(!html.includes('width:56px;height:56px') && !html.includes('width:46px;height:46px'), 'eski halka boyutu yok');
+      for (const old of ['padding:24px 24px 20px', 'padding:7px 10px 7px 0', 'padding:8px 10px 8px 0', 'padding:16px 0 14px', 'padding:16px 0 6px', 'font:700 15px/36px', 'height:12px;border-radius:0 4px 4px 0']) {
+        assert.ok(!html.includes(old), `eski boşluk kalmadı: ${old}`);
+      }
+    }
+    assert.match(panel, /^<div class="tr-rapor" style="font:400 15px\/1\.35 /, 'panelin genel satır yüksekliği dar');
   });
 
   it('eski arşiv kaydında (makale listesi yok) bölüm kısa bir notla kalır', () => {
