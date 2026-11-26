@@ -418,41 +418,29 @@ function cardNames(cards: { name: string }[], max: number): string {
   return cards.length > max ? `${shown} <span style="color:${C.faint}">+${n(cards.length - max)}</span>` : shown;
 }
 
-/** Bölüm: yazar hedefleri ve puanlar (yalnızca hedef tanımlıysa) */
-function writersSection({ s, brand, d, limits, nums }: Ctx): string[] {
+/**
+ * Bölüm: yazar hedefleri ve puanlar (yalnızca hedef tanımlıysa). Puan her zaman son 7 güne bakar. Kullanıcı isteğiyle
+ * kaldırılanlar (2026-11-26, geri getirme): başlığın altındaki "Son 7 günde … kim haftalık hedefini tutturdu" yazısı ve
+ * üstteki üç kutu (yazar sayısı, hedefini tutan, ortalama puan).
+ */
+function writersSection({ s, brand, limits, nums }: Ctx): string[] {
   const w = s.writers;
   if (!w || !nums.writers) return [];
-  // Puan rapor sıklığından bağımsız olarak her zaman son 7 güne bakar (eski arşiv kayıtlarında pencere yoktur)
-  const span = w.windowStart && w.windowEnd ? ` (${d.range(w.windowStart, w.windowEnd)})` : '';
-  const rows = [sectionHead(nums.writers, SECTIONS.writers.id, SECTIONS.writers.title, `Son 7 günde${span} kim haftalık hedefini tutturdu, kaç puan aldı`, brand)];
+  const rows = [sectionHead(nums.writers, SECTIONS.writers.id, SECTIONS.writers.title, '', brand)];
   if (!w.approvalStage) {
     rows.push(emptyLine('Panoda yazım aşaması bulunamadığı için biten makaleler sayılamadı. WRITER_LIST_NAMES ("Yazım aşamaları") ayarını kontrol edin.'));
   }
   if (w.writers.length) {
-    // Üst satır: kaç yazar, kaçı hedefini tuttu, ortalama puan
-    const met = w.writers.filter((x) => x.met).length;
-    const avgScore = Math.round(w.writers.reduce((a, x) => a + x.score, 0) / w.writers.length);
-    // Kutular arasındaki boşluk ayrı hücreyle: kenarlar kartın diğer içeriğiyle hizalı kalır (dar ekranda da üçü yan yana)
-    const stat = (value: string, label: string, color: string): string =>
-      `<td width="32%" valign="top" bgcolor="${C.slateSoft}" style="padding:12px 14px;border-radius:12px;background:${C.slateSoft}">
-        <div style="font:700 22px/1.1 ${FONT};color:${color};letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap">${value}</div>
-        <div style="font:500 12px/1.4 ${FONT};color:${C.muted};padding-top:4px">${label}</div>
-      </td>`;
-    const gap = '<td width="2%" style="font-size:0;line-height:0">&nbsp;</td>';
-    rows.push(`<tr><td style="padding:0 0 8px">${table(
-      `<tr>${stat(n(w.writers.length), 'yazar', C.ink)}${gap}${stat(`${n(met)} / ${n(w.writers.length)}`, 'hedefini tuttu', met ? C.green : C.ink)}${gap}${stat(n(avgScore), 'ortalama puan', C.accent)}</tr>`,
-      'border-collapse:separate',
-    )}</td></tr>`);
-
-    // Her yazar: solda hedef halkası, ortada ad, durum ve hedefe doğru çubuk, sağda puan; altında sayılan makaleler
-    for (const x of w.writers) {
+    // Her yazar: solda hedef halkası, ortada ad, durum ve hedefe doğru çubuk, sağda puan; altında sayılan makaleler.
+    // İlk yazarın üstünde çizgi yok (doğrudan bölüm başlığının altında)
+    for (const [i, x] of w.writers.entries()) {
       const tone = scoreTone(x.met, x.ratioPct);
       const facts = [`<strong style="color:${C.ink}">${n(x.delivered)} / ${n(x.target)}</strong> makale`, x.returned ? `<span style="color:${C.red}">${n(x.returned)} geri gönderildi (−${n(x.returned * w.returnPenalty)})</span>` : ''].filter(Boolean);
       const detail = [
         x.delivered ? `Biten: ${cardNames(x.deliveredCards, limits.completed || 3)}` : '',
         x.returned ? `<span style="color:${C.red}">Geri gönderilen: ${cardNames(x.returnedCards, 3)}</span>` : '',
       ].filter(Boolean);
-      rows.push(`<tr><td style="padding:16px 0 14px;border-top:1px solid ${C.rule}">
+      rows.push(`<tr><td style="${i ? `padding:16px 0 14px;border-top:1px solid ${C.rule}` : 'padding:0 0 14px'}">
         ${table(`<tr>
           <td width="68" valign="middle">${ring(x.ratioPct, tone.fill)}</td>
           <td valign="middle" style="padding-right:12px">
@@ -491,7 +479,7 @@ function stagesSection(ctx: Ctx): string[] {
 }
 
 /**
- * Yazar atanmış, henüz yayına girmemiş bütün makaleler (bölümün özetindeki "N makaleden" sayısı). Kartta şu an kimse
+ * Yazar atanmış, henüz yayına girmemiş bütün makaleler (bölümün boş durum notundaki sayı). Kartta şu an kimse
  * yoksa (yazar kendini çıkardıysa) makale kimsede değildir: sayacı işlemez, bölüme girmez; aksi halde yazarda sorun
  * varmış gibi görünür (kullanıcı kararı 2026-11-26). Özet'teki sayı bütün panoyu saymaya devam eder.
  */
@@ -600,10 +588,10 @@ function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => S
 }
 
 /**
- * "Makale aşamaları" bölümünün içi: kaç makalenin dikkat istediği, izlenen aşamalar ve sınırları (grafiğin renk
- * anahtarı) ve uyarı grafiği (her makale: en son kimde, kaç gündür o aşamada). Kullanıcı isteğiyle kaldırılanlar:
- * projelere göre makale kartları, zaman çubukları, son hareket satırları, aşama başına sayı grafiği ve "En son
- * atamadan bu yana" tablosu (grafikle iki ayrı gün sayısı kafa karıştırıyordu).
+ * "Makale aşamaları" bölümünün içi: izlenen aşamalar ve sınırları (grafiğin renk anahtarı) ve uyarı grafiği (her
+ * makale: en son kimde, kaç gündür o aşamada). Kullanıcı isteğiyle kaldırılanlar: projelere göre makale kartları,
+ * zaman çubukları, son hareket satırları, aşama başına sayı grafiği, "En son atamadan bu yana" tablosu (grafikle iki
+ * ayrı gün sayısı kafa karıştırıyordu) ve üstteki "Dikkat isteyen (yazar atanmış N makaleden)" kutusu (2026-11-26).
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
   if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
@@ -614,12 +602,10 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
     return [emptyLine(`Şu an takılan makale yok: yazar atanmış ${n(all.length)} makalenin hiçbiri izlenen aşamalarda sınırı doldurmadı (${esc(watchRules(s))}).`)];
   }
   const phaseOf = stagePhases(s);
-  const stats = table(
-    `<tr><td valign="top" bgcolor="${C.slateSoft}" style="padding:10px 12px;border-radius:12px;background:${C.slateSoft}"><div style="font:400 12px/1.35 ${FONT};color:${C.muted}">Dikkat isteyen (yazar atanmış ${n(all.length)} makaleden)</div><div style="font:700 24px/1.2 ${FONT};color:${C.ink};padding-top:4px">${n(cards.length)}</div></td></tr>`,
-  );
-  // Renk anahtarı: izlenen aşamalar ve sınırları ("Makaleye Başlananlar 7+ gün"); renk aşamanın türü
+  // Renk anahtarı: izlenen aşamalar ve sınırları ("Makaleye Başlananlar 7+ gün"); renk aşamanın türü. Öğeler
+  // satır kırılmasına açık: uzun aşama adı ("Yayın Öncesi SEO Ayarları İbrahim Abi") telefonda kartları taşırmasın
   const legend = watchLimits(s)
-    .map((w) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
+    .map((w) => `<span style="display:inline-block;margin:0 14px 4px 0">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
     .join('');
   // Her izlenen aşama ayrı grup (kullanıcı isteği 2026-11-26): grubun başlığı aşama ve sayısı, kendi ölçeğinde grafiği;
   // yer kısıtlıysa (e-posta) her grupta en uzun bekleyenler kalır
@@ -629,11 +615,7 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
       ? `<tr><td style="padding:0 0 8px">${waitChart(s, g.cards, phaseOf, limits.articles, brand)}</td></tr>`
       : `<tr><td style="padding:0 0 8px;font:400 13px/1.5 ${FONT};color:${C.muted}">Sınırı dolduran makale yok.</td></tr>`,
   ]);
-  return [
-    `<tr><td style="padding:0 0 6px">${stats}</td></tr>`,
-    `<tr><td style="padding:14px 0 0;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
-    ...groups,
-  ];
+  return [`<tr><td style="padding:0;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`, ...groups];
 }
 
 /**
@@ -659,7 +641,8 @@ export const byProgress = (a: SeriesStat, b: SeriesStat): number =>
  * yanındaki karede. Sınır aşılırsa en geride kalan seriler kalır; "Serisiz" her zaman sonda.
  */
 function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
-  const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, 'Her serinin (Trello etiketinin) makalelerinin yüzde kaçı yayında; en düşük oran önce', brand)];
+  // Başlığın altındaki "Her serinin … yüzde kaçı yayında; en düşük oran önce" yazısı kullanıcı isteğiyle kaldırıldı (2026-11-26)
+  const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, '', brand)];
   const named = s.series.filter((x) => x.key !== NO_LABEL);
   if (!named.length) {
     return [...rows, emptyLine(s.series.length ? 'Kartlarda etiket yok; seri dökümü için kartlara seri etiketi ekleyin.' : 'Makale yok.')];
@@ -730,9 +713,11 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
   for (const s of stats) {
     if (stats.length > 1) lines.push('', `== ${s.board.name} (${s.board.url}) ==`);
     if (s.writers && nums.writers) {
-      lines.push('', head('writers', ' — son 7 gün (hedef / biten / geri gönderilen → puan)'));
+      // Başlığın yanındaki açıklama kullanıcı isteğiyle kaldırıldı; satırlar paneldeki gibi kendini anlatır
+      lines.push('', head('writers'));
       for (const x of s.writers.writers) {
-        lines.push(`- ${x.name}: ${x.target} / ${x.delivered} / ${x.returned} → ${x.score} puan${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
+        const ret = x.returned ? `, ${x.returned} geri gönderildi` : '';
+        lines.push(`- ${x.name}: ${x.delivered} / ${x.target} makale${ret} → ${x.score} puan${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
       }
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
@@ -742,9 +727,8 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     if (!all.length) lines.push(s.articles ? 'Yazar atanmış, yayına girmemiş makale yok.' : 'Bu rapor kaydında makale listesi yok.');
     else if (!cards.length) lines.push(`Şu an takılan makale yok (izlenen aşamalar: ${watchRules(s)}).`);
     else {
-      // Grafikle aynı: izlenen aşamalar ve sınırları, sonra gruplar (Makaleye Başlananlar, diğer aşamalar) ve her makale
-      // (en son kimde, hangi aşamada, kaç gündür), en uzun bekleyen önce
-      lines.push(`Dikkat isteyen: ${cards.length} / ${all.length} yazarlı makale`);
+      // Grafikle aynı: izlenen aşamalar ve sınırları, sonra her izlenen aşama ayrı grup ve her makale (en son kimde, kaç
+      // gündür), en uzun bekleyen önce. "Dikkat isteyen" satırı kullanıcı isteğiyle kaldırıldı (2026-11-26)
       lines.push(watchLimits(s).map((w) => `${shortStage(w.name)} ${w.days}+ gün`).join(', '));
       for (const g of waitGroups(s, cards)) {
         lines.push('', `${g.title} (${g.cards.length} makale):`);
@@ -756,7 +740,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     }
     lines.push(
       '',
-      head('series', ' (yayındaki oran, en düşük önce)'),
+      head('series'),
       ...s.series.filter((x) => x.key !== NO_LABEL).sort(byProgress).map((x) => `- ${x.name}: ${x.done} / ${x.done + x.active} yayında (%${x.progressPct})`),
     );
   }

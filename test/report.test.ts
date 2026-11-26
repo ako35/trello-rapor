@@ -60,7 +60,7 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /^1\. ÖZET\nYayında: 12 \/ 42 makale \(%29\)\n/);
-    assert.match(r.text, /2\. MAKALE AŞAMALARI\nDikkat isteyen: 6 \/ 21 yazarlı makale\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n/);
+    assert.match(r.text, /2\. MAKALE AŞAMALARI\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n/);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
@@ -206,7 +206,7 @@ describe('HTML rapor', () => {
       problemArticles(s).map((c) => c.name),
       ['Fıkıh 21', 'Fıkıh 14', 'Siyer 17 - Miraç', 'Evliya Enbiya Asfiya Penceresi', 'Siyer 16 - Taif', 'Namaz (9. Söz) 1.4'],
     );
-    assert.match(section, /Dikkat isteyen \(yazar atanmış 21 makaleden\)<\/div><div[^>]*>6<\/div>/);
+    assert.equal(listedArticles(s).length, 21, 'yazar atanmış 21 makaleden 6\'sı sınırı doldurdu');
     // Her izlenen aşama ayrı grup (kullanıcı isteği), hat sırasıyla; grubun başlığında aşama ve sayısı. Her makale bir
     // satır, grup içinde en uzun bekleyen önce; adın altında yalnızca en son kimde (aşama grubun başlığında), sağda kaç
     // gündür. Çubuk grubun en uzun beklemesine göre ölçeklenir; renk aşamanın türü (yazım mavi, onay yeşil).
@@ -251,7 +251,7 @@ describe('HTML rapor', () => {
     // Düz metin: grafikle aynı satırlar
     assert.match(
       r.text,
-      /2\. MAKALE AŞAMALARI\nDikkat isteyen: 6 \/ 21 yazarlı makale\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n- Fıkıh 14 — Ayşe Yılmaz · 30 gün\n- Siyer 17 - Miraç — Zeynep Demir · 25 gün\n- Siyer 16 - Taif — Zeynep Demir · 12 gün\n- Namaz \(9\. Söz\) 1\.4 — Mehmet Kaya · 10 gün\n\nİç Onay \(1 makale\):\n- Evliya Enbiya Asfiya Penceresi — Ayşe Yılmaz · 22 gün\n\nYayın Öncesi SEO Ayarları \(0 makale\):\nSınırı dolduran makale yok\.\n\n3\. SERİLER /,
+      /2\. MAKALE AŞAMALARI\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n- Fıkıh 14 — Ayşe Yılmaz · 30 gün\n- Siyer 17 - Miraç — Zeynep Demir · 25 gün\n- Siyer 16 - Taif — Zeynep Demir · 12 gün\n- Namaz \(9\. Söz\) 1\.4 — Mehmet Kaya · 10 gün\n\nİç Onay \(1 makale\):\n- Evliya Enbiya Asfiya Penceresi — Ayşe Yılmaz · 22 gün\n\nYayın Öncesi SEO Ayarları \(0 makale\):\nSınırı dolduran makale yok\.\n\n3\. SERİLER\n/,
     );
     for (const gone of ['son hareket', 'toplam ', 'Fıkıh — ', 'geri gönderildi']) assert.ok(!r.text.slice(r.text.indexOf('2. MAKALE AŞAMALARI'), r.text.indexOf('3. SERİLER')).includes(gone), `düz metinde yok: ${gone}`);
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
@@ -323,9 +323,36 @@ describe('HTML rapor', () => {
     const r = renderReport([s], meta);
     assert.match(r.html, />Yazar hedefleri</);
     assert.match(r.html, />puan<\/div>/);
-    assert.match(r.text, /YAZAR HEDEFLERİ — son 7 gün \(hedef \/ biten \/ geri gönderilen → puan\)\n- /);
+    // Düz metin satırları paneldeki gibi: biten / hedef makale → puan (başlığın yanındaki açıklama kaldırıldı)
+    assert.match(r.text, /YAZAR HEDEFLERİ\n- [^\n]+: \d+ \/ 2 makale(, \d+ geri gönderildi)? → \d+ puan/);
     for (const gone of ['Biten: makalenin', 'Biten: revizeye', 'görevin tamamlandığı', 'yeniden teslimler sayılmaz', 'Hedef haftalıktır', 'Puan: hedefin tamamı']) {
       assert.ok(!r.html.includes(gone) && !r.text.includes(gone), gone);
+    }
+  });
+
+  it('başlık altı yazılar, yazar kutuları ve "Dikkat isteyen" kutusu yok (kullanıcı isteği 2026-11-26)', () => {
+    const snap = demoSnapshot(NOW);
+    const opts = analyzeOptions(loadConfig({}), NOW, 7);
+    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2 }) };
+    assert.ok(problemArticles(s).length > 0 && s.writers.writers.length > 0, 'bölümler dolu');
+    const r = renderReport([s], meta);
+    const panel = renderPanelHtml([s], meta);
+    for (const html of [r.html, panel]) {
+      // Bölüm başlıklarının altında yazı yok: Özet, Yazar hedefleri, Makale aşamaları, Seriler
+      for (const title of ['Özet', 'Yazar hedefleri', 'Makale aşamaları', 'Seriler']) {
+        assert.match(html, new RegExp(`>${title}</div>\\s*</td>`), `${title} başlığının altında yazı yok`);
+      }
+      const writers = html.slice(html.indexOf('>Yazar hedefleri</div>'), html.indexOf('>Makale aşamaları</div>'));
+      for (const gone of ['Son 7 günde', 'hedefini tutturdu', 'hedefini tuttu', 'ortalama puan', '>yazar</div>']) {
+        assert.ok(!writers.includes(gone), `Yazar hedefleri: kaldırıldı: ${gone}`);
+      }
+      assert.match(writers, />puan<\/div>/, 'yazar puan kartları kalır');
+      assert.ok(!html.includes('Dikkat isteyen') && !html.includes('makaleden)'), '"Dikkat isteyen" kutusu kaldırıldı');
+      const series = html.slice(html.indexOf('>Seriler</div>'));
+      assert.ok(!series.includes('yüzde kaçı') && !series.includes('en düşük oran önce'), 'Seriler alt yazısı kaldırıldı');
+    }
+    for (const gone of ['son 7 gün (', 'hedef / biten', 'Dikkat isteyen', 'yazarlı makale', '(yayındaki oran']) {
+      assert.ok(!r.text.includes(gone), `düz metinde de yok: ${gone}`);
     }
   });
 
@@ -368,7 +395,7 @@ describe('HTML rapor', () => {
     const r = renderReport([s!], meta);
     const section = r.html.slice(r.html.indexOf('>Makale aşamaları</div>'), r.html.indexOf('>Seriler</div>'));
     assert.ok(!section.includes('>Fıkıh 14<'), 'grafikte ve tabloda yok');
-    assert.match(section, /Dikkat isteyen \(yazar atanmış 20 makaleden\)<\/div><div[^>]*>5<\/div>/);
+    assert.deepEqual([listedArticles(s!).length, problemArticles(s!).length], [20, 5], 'yazarlı makale sayısından da düşer');
     assert.ok(!r.text.includes('- Fıkıh 14 '), 'düz metinde de yok');
     // Özet'teki "Uzun süredir bekliyor" bütün panoyu sayar (kullanıcı kararı: atanmamışlar dahil)
     assert.equal(s!.totals.stale, 8);
@@ -403,7 +430,7 @@ describe('HTML rapor', () => {
     assert.deepEqual(names(3), ['Fıkıh 21', 'Siyer 10 - Nadr bin Haris', 'Evliya Enbiya Asfiya Penceresi', 'Fıkıh 5']);
     assert.deepEqual(names(4), []);
     const last = renderReport(stats, meta, 4).html;
-    assert.match(last.slice(last.indexOf('>Makale aşamaları</div>'), last.indexOf('>Seriler</div>')), /Dikkat isteyen[\s\S]*>9<\/div>[\s\S]*\+ 3 makale daha[\s\S]*\+ 3 makale daha[\s\S]*\+ 2 makale daha[\s\S]*\+ 1 makale daha/);
+    assert.match(last.slice(last.indexOf('>Makale aşamaları</div>'), last.indexOf('>Seriler</div>')), /\+ 3 makale daha[\s\S]*\+ 3 makale daha[\s\S]*\+ 2 makale daha[\s\S]*\+ 1 makale daha/);
   });
 
   it('panelde grafik kısaltılmaz; renkler panelin tema değişkenleriyle, üzerine gelince makale ve bekleme', () => {
@@ -427,7 +454,7 @@ describe('HTML rapor', () => {
         assert.ok(!r.html.includes(gone) && !panel.includes(gone), `kaldırıldı: ${gone}`);
       }
       assert.ok(!r.text.includes('KİŞİLER'), 'düz metinde de yok');
-      assert.match(r.text, /\n2\. MAKALE AŞAMALARI\n[\s\S]*\n3\. SERİLER /);
+      assert.match(r.text, /\n2\. MAKALE AŞAMALARI\n[\s\S]*\n3\. SERİLER\n/);
     }
   });
 
@@ -458,7 +485,7 @@ describe('HTML rapor', () => {
     const sec2 = html.slice(html.indexOf('>Seriler</div>'));
     assert.ok(sec2.indexOf('Serisiz</div>') > sec2.indexOf('Hastalar Risalesi</div>'), 'oranı en düşük olsa da Serisiz sonda');
     // Düz metin de aynı sırada
-    assert.match(r.text, /3\. SERİLER \(yayındaki oran, en düşük önce\)\n- Sureler: 1 \/ 6 yayında \(%17\)\n- Pencereler: 1 \/ 5 yayında \(%20\)/);
+    assert.match(r.text, /3\. SERİLER\n- Sureler: 1 \/ 6 yayında \(%17\)\n- Pencereler: 1 \/ 5 yayında \(%20\)/);
     // Panelde tema rengi ve aynı rengin saydam izi
     const panel = renderPanelHtml(stats, meta);
     assert.match(panel.slice(panel.indexOf('>Seriler</div>')), /color-mix\(in srgb, var\(--color-series-3\) 22%, transparent\)/);

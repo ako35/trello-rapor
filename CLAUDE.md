@@ -59,7 +59,10 @@ rozeti; panel, e-posta ve düz metin; 2026-11-26), panel sayfasının **başlı�
 yenilenirken kısa durum satırı kalır), **"Kişiler" bölümü** (2026-11-26, "ona gerek yok"; önce sadeleştirilip
 "Yayına alındı" sütunu çıkarılmıştı), "Yayına alınanlar" listesi, "Bu raporda" içindekiler satırı,
 "Makale süreleri", "Dikkat gerekenler", Özet'teki "Öne çıkanlar" kutusu, Yazar hedefleri altındaki "Biten/Puan"
-açıklama notu, "Makale aşamaları" bölümünün alt başlığı, üstteki kural notu, alttaki tanım notu ve "Nerede
+açıklama notu, **bütün bölüm başlıklarının altındaki açıklama yazıları** (Özet, Yazar hedefleri "Son 7 günde … kim
+haftalık hedefini tutturdu", Seriler "Her serinin … yüzde kaçı yayında"; düz metindeki karşılıkları dahil; 2026-11-26),
+Yazar hedefleri üstündeki **üç kutu** (yazar sayısı, hedefini tutan, ortalama puan; 2026-11-26), "Makale aşamaları"
+üstündeki **"Dikkat isteyen (yazar atanmış N makaleden)" kutusu** (2026-11-26), üstteki kural notu, alttaki tanım notu ve "Nerede
 takılıyorlar?" / "Makale makale…" ara başlıkları. "Makale aşamaları" bölümündeki projelere göre makale kartları
 (bekleme ve "geri gönderildi" etiketleri, "Son hareket" satırı, zaman çubuğu, toplam süre) ve aşama başına sayı
 grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altındaki "En son atamadan bu yana" tablosu
@@ -72,11 +75,11 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
   Ayar: `WATCH_STAGES` (varsayılan `Başlanan=7,İç Onay=15,İstanbul Onay=15,Yayın Öncesi SEO=15`; Vercel'de tanımlı değil).
 - **Yayına Hazır izlenmez** (kullanıcı önce ekletti, sonra tamamen çıkarttı).
 - **Kartta şu an kimse yoksa** (yazar kendini çıkardıysa) makale kimsede değildir: sayacı işlemez, bölüme (grafik,
-  tablo, "N makaleden" sayısı) girmez; yoksa yazarda sorun varmış gibi görünür (kullanıcı kararı 2026-11-26).
+  düz metin) girmez; yoksa yazarda sorun varmış gibi görünür (kullanıcı kararı 2026-11-26).
   Biri yeniden atanırsa teslimden önceki
   aşamalarda sayaç atandığı andan başlar.
 - Diğer aşamalardakiler ve yalnızca geri gönderilmiş olanlar gösterilmez.
-- Bölüm: "Dikkat isteyen" kutusu, renk anahtarı ("Makaleye Başlananlar 7+ gün") ve uyarı grafiği; **her izlenen aşama
+- Bölüm: renk anahtarı ("Makaleye Başlananlar 7+ gün") ve uyarı grafiği ("Dikkat isteyen" kutusu kaldırıldı); **her izlenen aşama
   ayrı grup** (kullanıcı isteği 2026-11-26), hat sırasıyla: Makaleye Başlananlar, İç Onay, İstanbul Onay, Yayın Öncesi
   SEO. Grubun başlığında aşama ve makale sayısı, kendi ölçeğinde grafiği ("Sınırı dolduran makale yok." boşsa). Her
   makale bir satır, grup içinde en uzun bekleyen önce; adın altında **yalnızca en son kimde** (aşama grubun
@@ -106,8 +109,8 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
   döneme göre değişim okları, "Oklar … değişimi gösterir" notu ve başlığın altındaki "Makalelerin ne kadarı canlı
   yayında" alt yazısı. Sayılar yine hesaplanır; arşive ve e-postanın konu
   satırına ("4 makale yayına alındı, 13 makale ilerledi") yazılır.
-- Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda. Tablonun altındaki
-  "Oran: …" açıklama notu kullanıcı isteğiyle kaldırıldı (2026-11-26; geri getirme).
+- Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda. Başlığın altındaki
+  yazı ve tablonun altındaki "Oran: …" açıklama notu kullanıcı isteğiyle kaldırıldı (2026-11-26; geri getirme).
 
 ### Yazar hedefleri ve puan
 
