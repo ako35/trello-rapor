@@ -35,6 +35,9 @@ da güncelle.
 - Panoda iki ayrı etiket aynı adı taşıyor ("TESETTÜR RİSALESİ"), Seriler'de iki satır görünür; bu veri kaynaklı.
 - Paneldeki rapor sayfasının menüdeki adı **"Trello İş Raporu"** (telefonda "İş Raporu"; eski adı "Genel bakış",
   kullanıcı isteğiyle 2026-11-26).
+- Rapor sayfası **uzaklaştırılmış gibi küçük ve dar** görünür (kullanıcı isteği 2026-11-26: "zoom ayarıyla oynamış
+  gibi"): `app/globals.css` → `.rapor-olcek` (CSS zoom; geniş ekranda %85, en fazla 64rem ve ortada ≈ 870 px; telefonda
+  %90). Yalnızca panelde; e-posta HTML'i değişmedi. Oranı değiştirmek için `--rapor-olcek`.
 - Mobil uygulama PWA olarak yapıldı (kullanıcı kararı; Expo/mağaza uygulaması yok). Oturum çerezi 7 gün.
 
 ## Kod ve doğrulama

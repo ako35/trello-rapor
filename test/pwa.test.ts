@@ -80,3 +80,14 @@ test('rapor sayfası: başlık ve "Son güncelleme" satırı yok; menüde adı "
   assert.match(nav, /label: 'Trello İş Raporu'/);
   assert.ok(!/label: 'Genel bakış'/.test(nav));
 });
+
+test('rapor sayfası uzaklaştırılmış gibi küçük ve dar (kullanıcı isteği 2026-11-26)', () => {
+  const page = readFileSync(new URL('app/(panel)/page.tsx', root), 'utf8');
+  // Her iki yolda da (veritabanlı ve veritabanısız) sayfanın tamamı ölçek sarmalayıcısında
+  assert.equal(page.match(/<div className="rapor-olcek">/g)?.length, 2);
+  const css = readFileSync(new URL('app/globals.css', root), 'utf8');
+  const rule = /\.rapor-olcek \{\s*--rapor-olcek: ([\d.]+);\s*zoom: var\(--rapor-olcek\);\s*\}/.exec(css);
+  assert.ok(rule && Number(rule[1]) < 1, 'telefonda küçülür');
+  const wide = /@media \(min-width: 768px\) \{\s*\.rapor-olcek \{\s*--rapor-olcek: ([\d.]+);\s*max-width: 64rem;\s*margin-inline: auto;/.exec(css);
+  assert.ok(wide && Number(wide[1]) < Number(rule[1]), 'geniş ekranda daha çok küçülür, alan daralır ve ortalanır');
+});

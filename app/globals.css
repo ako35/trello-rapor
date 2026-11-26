@@ -90,6 +90,24 @@ html {
   padding-right: max(1rem, env(safe-area-inset-right));
 }
 
+/*
+ * Trello İş Raporu sayfası tarayıcıda uzaklaştırılmış gibi küçük ve dar görünür (kullanıcı isteği 2026-11-26).
+ * zoom yazıyı, boşlukları ve genişliği birlikte küçültür; en fazla genişlik raporun kendi ölçüsünde olduğu için
+ * geniş ekranda alan da daralır (64rem × 0,85 ≈ 870 px) ve ortalanır. Telefonda okunabilirlik için daha az küçülür.
+ * Oranı değiştirmek için yalnızca --rapor-olcek değerleri.
+ */
+.rapor-olcek {
+  --rapor-olcek: 0.9;
+  zoom: var(--rapor-olcek);
+}
+@media (min-width: 768px) {
+  .rapor-olcek {
+    --rapor-olcek: 0.85;
+    max-width: 64rem;
+    margin-inline: auto;
+  }
+}
+
 body {
   background: var(--color-page);
   color: var(--color-ink);
