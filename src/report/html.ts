@@ -659,11 +659,37 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
   const legend = watchLimits(s)
     .map((w) => `<span style="display:inline-block;margin:0 14px 4px 0;white-space:nowrap">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
     .join('');
+  // Makaleye Başlananlar ayrı, diğer aşamalar ayrı (kullanıcı isteği 2026-11-26): her grubun başlığı, sayısı ve kendi
+  // ölçeğinde grafiği; yer kısıtlıysa (e-posta) her grupta en uzun bekleyenler kalır
+  const groups = waitGroups(s, cards).flatMap((g) => [
+    `<tr><td style="padding:16px 0 6px;font:700 15px/1.35 ${FONT};color:${C.ink}">${esc(g.title)} <span style="font-weight:400;color:${C.muted}">· ${n(g.cards.length)} makale</span></td></tr>`,
+    g.cards.length
+      ? `<tr><td style="padding:0 0 8px">${waitChart(s, g.cards, phaseOf, limits.articles, brand)}</td></tr>`
+      : `<tr><td style="padding:0 0 8px;font:400 13px/1.5 ${FONT};color:${C.muted}">Sınırı dolduran makale yok.</td></tr>`,
+  ]);
   return [
     `<tr><td style="padding:0 0 6px">${stats}</td></tr>`,
-    `<tr><td style="padding:14px 0 4px;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
-    `<tr><td style="padding:0 0 8px">${waitChart(s, cards, phaseOf, limits.articles, brand)}</td></tr>`,
+    `<tr><td style="padding:14px 0 0;font:400 12px/1.5 ${FONT};color:${C.muted}">${legend}</td></tr>`,
+    ...groups,
   ];
+}
+
+/**
+ * Uyarı grafiğinin grupları (kullanıcı isteği 2026-11-26): Makaleye Başlananlar (yazım aşaması) ayrı, diğer izlenen
+ * aşamalar (İç Onay, İstanbul Onay, Yayın Öncesi SEO) ayrı. Yalnızca izlenen bir aşaması olan grup gösterilir; grup
+ * içinde en uzun bekleyen önce.
+ */
+export function waitGroups(s: BoardStats, cards: CardRef[]): { title: string; cards: CardRef[] }[] {
+  const phaseOf = stagePhases(s);
+  const isStart = (name: string): boolean => phaseOf(name) === 'writer';
+  const watched = watchLimits(s);
+  const startTitle = watched.filter((w) => isStart(w.name)).map((w) => shortStage(w.name)).join(', ');
+  return [
+    { title: startTitle || 'Makaleye Başlananlar', start: true },
+    { title: 'Diğer aşamalar', start: false },
+  ]
+    .filter((g) => watched.some((w) => isStart(w.name) === g.start))
+    .map((g) => ({ title: g.title, cards: cards.filter((c) => isStart(c.listName) === g.start) }));
 }
 
 /**
@@ -835,11 +861,16 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     if (!all.length) lines.push(s.articles ? 'Yazar atanmış, yayına girmemiş makale yok.' : 'Bu rapor kaydında makale listesi yok.');
     else if (!cards.length) lines.push(`Şu an takılan makale yok (izlenen aşamalar: ${watchRules(s)}).`);
     else {
-      // Grafikle aynı: izlenen aşamalar ve sınırları, sonra her makale (en son kimde, hangi aşamada, kaç gündür), en uzun bekleyen önce
+      // Grafikle aynı: izlenen aşamalar ve sınırları, sonra gruplar (Makaleye Başlananlar, diğer aşamalar) ve her makale
+      // (en son kimde, hangi aşamada, kaç gündür), en uzun bekleyen önce
       lines.push(`Dikkat isteyen: ${cards.length} / ${all.length} yazarlı makale`);
       lines.push(watchLimits(s).map((w) => `${shortStage(w.name)} ${w.days}+ gün`).join(', '));
-      for (const c of cards) {
-        lines.push(`- ${c.name} — ${holderOf(c)} · ${shortStage(c.listName)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);
+      for (const g of waitGroups(s, cards)) {
+        lines.push('', `${g.title} (${g.cards.length} makale):`);
+        if (!g.cards.length) lines.push('Sınırı dolduran makale yok.');
+        for (const c of g.cards) {
+          lines.push(`- ${c.name} — ${holderOf(c)} · ${shortStage(c.listName)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);
+        }
       }
     }
     lines.push(
