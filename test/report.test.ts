@@ -327,24 +327,53 @@ describe('HTML rapor', () => {
     const r = renderReport([withReturn], meta);
     const panel = renderPanelHtml([withReturn], meta);
     const sec = (html: string): string => html.slice(html.indexOf('>Yazar hedefleri</div>'), html.indexOf('>Makale aşamaları</div>'));
-    const order = [...ws].sort((a, b) => b.ratioPct - a.ratioPct || b.delivered - a.delivered || a.name.localeCompare(b.name, 'tr'));
-    for (const html of [r.html, panel]) {
+    const byDone = (list: typeof ws) => [...list].sort((a, b) => b.ratioPct - a.ratioPct || b.delivered - a.delivered || a.name.localeCompare(b.name, 'tr'));
+    const order = byDone(ws);
+    // Hedefini tutan bir yazarla da: "Hedef tuttu" yazmaz, oranı yeşil
+    const metWs = withReturn.writers.writers.map((x, i) => (i ? x : { ...x, delivered: 2, ratioPct: 100, met: true }));
+    const met = { ...withReturn, writers: { ...withReturn.writers, writers: metWs } };
+    const cases: [string, typeof ws][] = [
+      [r.html, withReturn.writers.writers],
+      [panel, withReturn.writers.writers],
+      [renderReport([met], meta).html, metWs],
+      [renderPanelHtml([met], meta), metWs],
+    ];
+    for (const [html, list] of cases) {
       const w = sec(html);
-      for (const gone of ['puan', '>77<', 'geri gönderildi', 'Geri gönderilen', '(−', 'Biten:']) assert.ok(!w.includes(gone), `kaldırıldı: ${gone}`);
-      // Kartlar tek satırda (tek <tr>), hedefin tamamlanma oranına göre sıralı; her kartta "biten / hedef makale"
-      const cardsRow = w.slice(w.indexOf('yz-cs'));
-      const row = cardsRow.slice(0, cardsRow.indexOf('</tr>'));
-      const names = [...row.matchAll(/overflow-wrap:anywhere">([^<]+)<\/div>/g)].map((m) => m[1]);
-      assert.deepEqual(names, order.map((x) => x.name), 'bütün yazarlar aynı satırda, oran sırasıyla');
-      for (const x of ws) assert.ok(row.includes(`>${x.delivered} / ${x.target}</strong> makale`), `${x.name}: biten / hedef`);
-      if (ws.some((x) => x.met)) assert.ok(row.includes('>Hedef tuttu</div>'));
+      // Puan, geri gönderilen, biten listesi, yüzde ve "Hedef tuttu" kartta yok (kullanıcı isteği 2026-11-29)
+      for (const gone of ['puan', '>77<', 'geri gönderildi', 'Geri gönderilen', '(−', 'Biten:', 'Hedef tuttu', '%']) {
+        assert.ok(!w.replace(/<style>[^<]*<\/style>|style="[^"]*"|width="\d+%"/g, '').includes(gone), `kaldırıldı: ${gone}`);
+      }
+      // Kartlar tek satırda (tek <tr>), hedefin tamamlanma oranına göre sıralı; her kartta büyük "yazılan / hedef"
+      // Kart satırı: kart kapsayıcısından açılan listelere (panel) ya da bölüm sonuna (e-posta) kadar; çubukların kendi tek
+      // satırlı tabloları var, dış tabloda ikinci satır yok
+      const row = w.slice(w.indexOf('class="yz-cs"'), w.includes('class="yz-ls"') ? w.indexOf('class="yz-ls"') : undefined);
+      const cardTds = [...row.matchAll(/<td width="\d+%" valign="top"/g)].map((m) => m.index!);
+      assert.equal(cardTds.length, list.length, 'her yazar bir kart');
+      assert.ok(!row.slice(cardTds[0], cardTds.at(-1)).includes('</tr><tr>'), 'kartlar tek satırda');
+      const names = [...new Set([...row.matchAll(/overflow-wrap:anywhere">([^<]+)<\/div>/g)].map((m) => m[1]))];
+      assert.deepEqual(names, byDone(list).map((x) => x.name), 'bütün yazarlar aynı satırda, oran sırasıyla');
+      const ratioColor = (x: (typeof ws)[number]): string => {
+        const m = new RegExp(`font:700 24px[^"]*color:([^;]+);[^"]*">${x.delivered}<span[^>]*> / </span>${x.target}</div>`).exec(row);
+        assert.ok(m, `${x.name}: yazılan / hedef öne çıkar`);
+        return m[1]!;
+      };
+      const colors = list.map(ratioColor);
+      assert.ok(row.includes('>yazılan / hedef</div>'));
+      // Hedefi tutanın oranı ayrı durum renginde (yeşil); hiç yazmayanınkiyle aynı değil
+      if (list === metWs) assert.notEqual(colors[0], colors[list.findIndex((x) => x.delivered === 0)]);
     }
-    // Panel: her kart bir etiket, gizli kutuyu açar; kutu işaretliyken kartların altında o yazarın bu hafta biten makaleleri
+    // Panel: her kart aynı gruptaki bir radyo düğmesinin etiketi; yalnızca seçili yazarın listesi açılır. Seçili kartın
+    // vurgulu kopyası "hiçbiri" düğmesinin etiketi: aynı karta yeniden tıklamak listeyi kapatır
     const w = sec(panel);
-    assert.equal(w.match(/<label for="yz-[^"]+-\d+" class="yz-c /g)?.length, ws.length);
-    assert.equal(w.match(/<input type="checkbox" id="yz-[^"]+-\d+"/g)?.length, ws.length);
-    assert.match(w, /\.yz-l\{display:none\}/);
-    assert.match(w, /\.yz-r-0:checked~\.yz-ls \.yz-l-0\{display:block\}/);
+    const key = /<input type="radio" name="(yz-[^"]+)"/.exec(w)![1];
+    assert.equal(w.match(new RegExp(`<input type="radio" name="${key}" id="${key}-\\d+"`, 'g'))?.length, ws.length);
+    assert.match(w, new RegExp(`<input type="radio" name="${key}" id="${key}-x" class="yz-r-x" checked`), 'başta hiçbiri seçili (liste kapalı)');
+    assert.ok(!w.includes('type="checkbox"'), 'birden çok liste açılamaz');
+    assert.equal(w.match(new RegExp(`<label for="${key}-\\d+" class="yz-c yz-a `, 'g'))?.length, ws.length);
+    assert.equal(w.match(new RegExp(`<label for="${key}-x" class="yz-c yz-b `, 'g'))?.length, ws.length);
+    assert.match(w, /\.yz-b\{display:none\}#yz-[^ ]+ \.yz-l\{display:none\}/);
+    assert.match(w, /\.yz-r-0:checked~\.yz-cs \.yz-a-0\{display:none\}#yz-[^ ]+ \.yz-r-0:checked~\.yz-cs \.yz-b-0\{display:block\}#yz-[^ ]+ \.yz-r-0:checked~\.yz-ls \.yz-l-0\{display:block\}/);
     const done = order.find((x) => x.delivered > 0)!;
     const from = w.slice(w.indexOf(`yz-l yz-l-${order.indexOf(done)}"`));
     const list = from.slice(0, from.indexOf('</ul>'));
@@ -357,13 +386,13 @@ describe('HTML rapor', () => {
     const e = sec(r.html);
     assert.ok(!e.includes('<input') && !e.includes('<label') && !e.includes('yz-l '), 'e-postada açılan liste yok');
     // Kartlar eşit yükseklikte (kullanıcı isteği 2026-11-29): panelde etiket hücrenin tam boyunda, e-postada kenar hücrede
-    assert.equal(w.match(/<td width="\d+%" valign="top" style="height:1px"><label [^>]*style="display:block;height:100%;box-sizing:border-box;border:1px solid /g)?.length, ws.length);
+    assert.equal(w.match(/<td width="\d+%" valign="top" style="height:1px"><label [^>]*style="height:100%;box-sizing:border-box;cursor:pointer;border:1px solid /g)?.length, ws.length);
     assert.equal(e.match(/<td width="\d+%" valign="top" style="border:1px solid [^"]*border-radius:12px/g)?.length, ws.length);
     assert.match(e, /<table [^>]*style="border-collapse:collapse;border-collapse:separate">[^]*?yz-|<div class="yz-cs"><table [^>]*border-collapse:separate/);
     // Düz metin: her yazar bir satır, yalnızca biten / hedef
     const text = r.text.slice(r.text.indexOf('YAZAR HEDEFLERİ'), r.text.indexOf('MAKALE AŞAMALARI'));
-    assert.match(text, /^YAZAR HEDEFLERİ\n- [^\n]+: \d+ \/ 2 makale \((hedef tuttu|%\d+)\)\n/);
-    assert.ok(!text.includes('puan') && !text.includes('geri gönderildi'), 'düz metinde puan ve geri gönderilen yok');
+    assert.match(text, /^YAZAR HEDEFLERİ\n- [^\n]+: \d+ \/ 2 makale\n/);
+    for (const gone of ['puan', 'geri gönderildi', '%', 'hedef tuttu']) assert.ok(!text.includes(gone), `düz metinde yok: ${gone}`);
     for (const gone of ['Biten: makalenin', 'Biten: revizeye', 'görevin tamamlandığı', 'yeniden teslimler sayılmaz', 'Hedef haftalıktır', 'Puan: hedefin tamamı']) {
       assert.ok(!r.html.includes(gone) && !r.text.includes(gone), gone);
     }
@@ -385,7 +414,7 @@ describe('HTML rapor', () => {
       for (const gone of ['Son 7 günde', 'hedefini tutturdu', 'hedefini tuttu', 'ortalama puan', '>yazar</div>']) {
         assert.ok(!writers.includes(gone), `Yazar hedefleri: kaldırıldı: ${gone}`);
       }
-      assert.match(writers, /<\/strong> makale<\/div>/, 'yazar kartları kalır');
+      assert.match(writers, />yazılan \/ hedef<\/div>/, 'yazar kartları kalır');
       assert.ok(!html.includes('Dikkat isteyen') && !html.includes('makaleden)'), '"Dikkat isteyen" kutusu kaldırıldı');
       assert.ok(!html.includes('yüzde kaçı') && !html.includes('en düşük oran önce'), 'Seriler alt yazısı (bölümle birlikte) yok');
     }
@@ -532,9 +561,8 @@ describe('HTML rapor', () => {
       assert.match(html, /\.card\s*\{\s*padding:12px 14px 10px !important;/, 'telefonda da');
       assert.match(html, /<td id="ozet" style="padding:0 0 10px">/, 'başlığın altı dar');
       assert.ok(chartRows(html).length > 0, 'uyarı grafiğinin satırları 4 px boşluklu');
-      // Yazar halkası 56 → 48 px (panelde gerçek oranlı halka, e-postada 5 px çerçeve: iç 38 px)
-      assert.ok(html.includes('width:48px;height:48px;border-radius:50%;background:conic-gradient') || html.includes('width:38px;height:38px;border-radius:50%;border:5px solid'), 'yazar halkası küçük');
-      assert.ok(!html.includes('width:56px;height:56px') && !html.includes('width:46px;height:46px'), 'eski halka boyutu yok');
+      // Yazar halkası (yüzdesiyle birlikte) 2026-11-29'da kaldırıldı: kartta oran ve ince çubuk var
+      assert.ok(!html.includes('conic-gradient') && !html.includes('border-radius:50%;border:5px solid'), 'yazar halkası yok');
       for (const old of ['padding:24px 24px 20px', 'padding:7px 10px 7px 0', 'padding:8px 10px 8px 0', 'padding:16px 0 14px', 'padding:16px 0 6px', 'font:700 15px/36px', 'height:12px;border-radius:0 4px 4px 0']) {
         assert.ok(!html.includes(old), `eski boşluk kalmadı: ${old}`);
       }

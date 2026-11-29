@@ -256,23 +256,6 @@ const scoreTone = (met: boolean, ratioPct: number): { fg: string; bg: string; fi
       ? { fg: C.amber, bg: C.amberSoft, fill: C.amberFill }
       : { fg: C.red, bg: C.redSoft, fill: C.redFill };
 
-/**
- * Hedef halkası: ortada oran. Panelde halka gerçek oranda dolar (conic-gradient); e-posta istemcileri bunu
- * göstermediği için e-postada durum renginde tam çerçeve çizilir.
- */
-function ring(pct: number, color: string, size = 56): string {
-  const label = `<span style="font:700 ${size >= 56 ? 14 : 11}px/1 ${FONT};color:${C.ink};letter-spacing:-.02em">%${n(pct)}</span>`;
-  if (!PANEL) {
-    const inner = size - 10;
-    return `<div style="width:${inner}px;height:${inner}px;border-radius:50%;border:5px solid ${color};text-align:center;line-height:${inner}px">${label}</div>`;
-  }
-  const fill = Math.max(0, Math.min(100, pct));
-  const hole = size - 12;
-  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:conic-gradient(${color} ${fill}%,${C.track} 0);position:relative">
-    <div style="position:absolute;top:6px;left:6px;width:${hole}px;height:${hole}px;border-radius:50%;background:${C.card};display:flex;align-items:center;justify-content:center">${label}</div>
-  </div>`;
-}
-
 /** Ad baş harfleri rozeti: "Onur Yılmaz" → "OY"; atanmamış satır için soluk tire */
 function avatar(name: string, muted = false): string {
   const initials = muted
@@ -390,28 +373,35 @@ interface Ctx {
 }
 
 /**
- * Yazar kartları tek satırda. Panelde her kart gizli bir onay kutusunun etiketi: işaretliyken kart vurgulanır ve
- * kartların altında o yazarın bu hafta biten makaleleri görünür (birden çok yazar açıksa alt alta). Kimlikler panoya
- * özgü (çok panolu raporda çakışmasın).
+ * Yazar kartları tek satırda. Kartta yalnızca ad, öne çıkan "yazılan / hedef" oranı ve ilerleme çubuğu (kullanıcı isteği
+ * 2026-11-29: yüzde ve "Hedef tuttu" yazısı yok; oran hedefi tutunca yeşil). Panelde karta tıklayınca kartların altında
+ * yalnızca o yazarın bu hafta biten makaleleri açılır: kartlar aynı gruptaki gizli radyo düğmelerinin etiketleri, bir
+ * başkasını seçmek öncekini kapatır (kullanıcı isteği: "hangi karta tıkladıysam sadece onun bilgileri açılsın"). Seçili
+ * kartın yerine vurgulu kopyası görünür; o kopya "hiçbiri" düğmesinin etiketi olduğu için aynı karta yeniden tıklamak
+ * listeyi kapatır. Kimlikler panoya özgü (çok panolu raporda çakışmasın).
  */
 function writerCards(boardId: string, writers: WriterScore[]): string {
   const key = `yz-${boardId.replace(/[^A-Za-z0-9_-]/g, '') || 'pano'}`;
   const gap = 2;
   const width = Math.floor((100 - gap * (writers.length - 1)) / writers.length);
-  const cardStyle = `border:1px solid ${C.rule};border-radius:12px;padding:10px 6px 9px;text-align:center`;
+  const cardStyle = (on = false): string =>
+    `border:1px solid ${on ? C.accent : C.rule};border-radius:12px;padding:10px 8px;text-align:center${on ? `;background:${C.accentSoft}` : ''}`;
+  const inner = (x: WriterScore): string => {
+    const tone = scoreTone(x.met, x.ratioPct);
+    return `<div style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:anywhere">${esc(x.name)}</div>
+      <div style="font:700 24px/1.1 ${FONT};color:${tone.fg};letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:6px">${n(x.delivered)}<span style="font-weight:500;color:${C.faint}"> / </span>${n(x.target)}</div>
+      <div style="font:400 11px/1.3 ${FONT};color:${C.muted};padding-top:1px">yazılan / hedef</div>
+      <div style="padding-top:7px">${bar(x.delivered, x.target, tone.fill, 6)}</div>`;
+  };
   // Kartlar eşit yükseklikte (kullanıcı isteği 2026-11-29): satırdaki hücreler zaten eşit boydadır. Panelde kart tıklanan
   // etiket olduğu için hücrenin tam boyuna uzatılır (hücrede height:1px, etikette height:100%: tarayıcı satır boyuna
   // açar); e-postada bu her istemcide çalışmadığından kenar doğrudan hücrededir.
+  const label = 'height:100%;box-sizing:border-box;cursor:pointer';
   const cards = writers
     .map((x, i) => {
-      const tone = scoreTone(x.met, x.ratioPct);
-      const inner = `<div style="display:inline-block">${ring(x.ratioPct, tone.fill, 48)}</div>
-        <div style="font:600 14px/1.25 ${FONT};color:${C.ink};padding-top:6px;overflow-wrap:anywhere">${esc(x.name)}</div>
-        <div style="font:400 13px/1.3 ${FONT};color:${C.muted};padding-top:2px"><strong style="color:${C.ink}">${n(x.delivered)} / ${n(x.target)}</strong> makale</div>
-        ${x.met ? `<div style="font:600 12px/1.3 ${FONT};color:${tone.fg};padding-top:2px">Hedef tuttu</div>` : ''}`;
       const cell = PANEL
-        ? `<td width="${width}%" valign="top" style="height:1px"><label for="${key}-${i}" class="yz-c yz-c-${i}" title="Bu hafta biten makaleleri görmek için tıklayın" style="display:block;height:100%;box-sizing:border-box;${cardStyle};cursor:pointer">${inner}</label></td>`
-        : `<td width="${width}%" valign="top" style="${cardStyle}">${inner}</td>`;
+        ? `<td width="${width}%" valign="top" style="height:1px"><label for="${key}-${i}" class="yz-c yz-a yz-a-${i}" title="Bu hafta biten makaleleri görmek için tıklayın" style="${label};${cardStyle()}">${inner(x)}</label><label for="${key}-x" class="yz-c yz-b yz-b-${i}" title="Kapatmak için tıklayın" style="${label};${cardStyle(true)}">${inner(x)}</label></td>`
+        : `<td width="${width}%" valign="top" style="${cardStyle()}">${inner(x)}</td>`;
       return `${i ? `<td width="${gap}%" style="font-size:0;line-height:0">&nbsp;</td>` : ''}${cell}`;
     })
     .join('');
@@ -433,12 +423,21 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
       return `<div class="yz-l yz-l-${i}" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:${C.slateSoft};font:400 13px/1.35 ${FONT};color:${C.ink}"><div style="font-weight:600">${esc(x.name)} <span style="font-weight:400;color:${C.muted}">· bu hafta biten ${n(x.delivered)} makale</span></div>${body}</div>`;
     })
     .join('');
-  const inputs = writers.map((_, i) => `<input type="checkbox" id="${key}-${i}" class="yz-r-${i}" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none">`).join('');
+  // Aynı gruptaki radyo düğmeleri: her yazar için bir tane ve başta işaretli "hiçbiri" (liste kapalı)
+  const hidden = 'position:absolute;opacity:0;width:1px;height:1px;pointer-events:none';
+  const inputs =
+    writers.map((_, i) => `<input type="radio" name="${key}" id="${key}-${i}" class="yz-r-${i}" style="${hidden}">`).join('') +
+    `<input type="radio" name="${key}" id="${key}-x" class="yz-r-x" checked style="${hidden}">`;
   const rules = writers
-    .map((_, i) => `#${key} .yz-r-${i}:checked~.yz-ls .yz-l-${i}{display:block}#${key} .yz-r-${i}:checked~.yz-cs .yz-c-${i}{border-color:${C.accent}!important;background:${C.accentSoft}}#${key} .yz-r-${i}:focus-visible~.yz-cs .yz-c-${i}{outline:2px solid ${C.accent};outline-offset:2px}`)
+    .map(
+      (_, i) =>
+        `#${key} .yz-r-${i}:checked~.yz-cs .yz-a-${i}{display:none}#${key} .yz-r-${i}:checked~.yz-cs .yz-b-${i}{display:block}` +
+        `#${key} .yz-r-${i}:checked~.yz-ls .yz-l-${i}{display:block}` +
+        `#${key} .yz-r-${i}:focus-visible~.yz-cs .yz-c{outline:2px solid ${C.accent};outline-offset:2px}`,
+    )
     .join('');
-  // Kartın kenarı satır içi stilde (e-postayla ortak); seçili ve üzerine gelinmiş kenar rengi onu ezmeli
-  const css = `#${key} .yz-l{display:none}#${key} .yz-c:hover{border-color:${C.accent}!important}${rules}`;
+  // Kartın kenarı satır içi stilde (e-postayla ortak); üzerine gelinmiş kenar rengi onu ezmeli
+  const css = `#${key} .yz-c{display:block}#${key} .yz-b{display:none}#${key} .yz-l{display:none}#${key} .yz-c:hover{border-color:${C.accent}!important}${rules}`;
   return `<tr><td><div id="${key}" style="position:relative"><style>${css}</style>${inputs}${row}<div class="yz-ls">${lists}</div></div></td></tr>`;
 }
 
@@ -691,7 +690,8 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       lines.push('', head('writers'));
       // Yalnızca atanan hedeften kaçı bitti (puan ve geri gönderilenler kullanıcı isteğiyle gösterilmez, 2026-11-29)
       for (const x of byTargetDone(s.writers.writers)) {
-        lines.push(`- ${x.name}: ${x.delivered} / ${x.target} makale${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
+        // Yüzde ve "hedef tuttu" kullanıcı isteğiyle yazılmaz (2026-11-29): yalnızca yazılan / hedef
+        lines.push(`- ${x.name}: ${x.delivered} / ${x.target} makale`);
       }
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
