@@ -356,6 +356,10 @@ describe('HTML rapor', () => {
     // E-posta: tıklama çalışmaz; yalnızca kartlar, liste ve kutu yok
     const e = sec(r.html);
     assert.ok(!e.includes('<input') && !e.includes('<label') && !e.includes('yz-l '), 'e-postada açılan liste yok');
+    // Kartlar eşit yükseklikte (kullanıcı isteği 2026-11-29): panelde etiket hücrenin tam boyunda, e-postada kenar hücrede
+    assert.equal(w.match(/<td width="\d+%" valign="top" style="height:1px"><label [^>]*style="display:block;height:100%;box-sizing:border-box;border:1px solid /g)?.length, ws.length);
+    assert.equal(e.match(/<td width="\d+%" valign="top" style="border:1px solid [^"]*border-radius:12px/g)?.length, ws.length);
+    assert.match(e, /<table [^>]*style="border-collapse:collapse;border-collapse:separate">[^]*?yz-|<div class="yz-cs"><table [^>]*border-collapse:separate/);
     // Düz metin: her yazar bir satır, yalnızca biten / hedef
     const text = r.text.slice(r.text.indexOf('YAZAR HEDEFLERİ'), r.text.indexOf('MAKALE AŞAMALARI'));
     assert.match(text, /^YAZAR HEDEFLERİ\n- [^\n]+: \d+ \/ 2 makale \((hedef tuttu|%\d+)\)\n/);

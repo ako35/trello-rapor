@@ -398,7 +398,10 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
   const key = `yz-${boardId.replace(/[^A-Za-z0-9_-]/g, '') || 'pano'}`;
   const gap = 2;
   const width = Math.floor((100 - gap * (writers.length - 1)) / writers.length);
-  const cardStyle = `display:block;border:1px solid ${C.rule};border-radius:12px;padding:10px 6px 9px;text-align:center`;
+  const cardStyle = `border:1px solid ${C.rule};border-radius:12px;padding:10px 6px 9px;text-align:center`;
+  // Kartlar eşit yükseklikte (kullanıcı isteği 2026-11-29): satırdaki hücreler zaten eşit boydadır. Panelde kart tıklanan
+  // etiket olduğu için hücrenin tam boyuna uzatılır (hücrede height:1px, etikette height:100%: tarayıcı satır boyuna
+  // açar); e-postada bu her istemcide çalışmadığından kenar doğrudan hücrededir.
   const cards = writers
     .map((x, i) => {
       const tone = scoreTone(x.met, x.ratioPct);
@@ -406,13 +409,14 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
         <div style="font:600 14px/1.25 ${FONT};color:${C.ink};padding-top:6px;overflow-wrap:anywhere">${esc(x.name)}</div>
         <div style="font:400 13px/1.3 ${FONT};color:${C.muted};padding-top:2px"><strong style="color:${C.ink}">${n(x.delivered)} / ${n(x.target)}</strong> makale</div>
         ${x.met ? `<div style="font:600 12px/1.3 ${FONT};color:${tone.fg};padding-top:2px">Hedef tuttu</div>` : ''}`;
-      const card = PANEL
-        ? `<label for="${key}-${i}" class="yz-c yz-c-${i}" title="Bu hafta biten makaleleri görmek için tıklayın" style="${cardStyle};cursor:pointer">${inner}</label>`
-        : `<div style="${cardStyle}">${inner}</div>`;
-      return `${i ? `<td width="${gap}%" style="font-size:0;line-height:0">&nbsp;</td>` : ''}<td width="${width}%" valign="top">${card}</td>`;
+      const cell = PANEL
+        ? `<td width="${width}%" valign="top" style="height:1px"><label for="${key}-${i}" class="yz-c yz-c-${i}" title="Bu hafta biten makaleleri görmek için tıklayın" style="display:block;height:100%;box-sizing:border-box;${cardStyle};cursor:pointer">${inner}</label></td>`
+        : `<td width="${width}%" valign="top" style="${cardStyle}">${inner}</td>`;
+      return `${i ? `<td width="${gap}%" style="font-size:0;line-height:0">&nbsp;</td>` : ''}${cell}`;
     })
     .join('');
-  const row = `<div class="yz-cs">${table(`<tr>${cards}</tr>`)}</div>`;
+  // E-postada hücre kenarlarının yuvarlak köşesi için tablo ayrık kenarlı
+  const row = `<div class="yz-cs">${table(`<tr>${cards}</tr>`, PANEL ? '' : 'border-collapse:separate')}</div>`;
   if (!PANEL) return `<tr><td>${row}</td></tr>`;
 
   // Panel: açılan listeler ve onları gösteren kurallar (yalnızca bu panonun kutularına bağlı)
