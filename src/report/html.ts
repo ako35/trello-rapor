@@ -1,4 +1,4 @@
-import { sumTotals, UNASSIGNED, type BoardStats, type CardRef, type StagePhase, type Totals } from './analyze.ts';
+import { sumTotals, UNASSIGNED, type BoardStats, type CardRef, type StageDwellStat, type StagePhase, type Totals } from './analyze.ts';
 import type { WriterScore } from './writers.ts';
 
 /**
@@ -612,12 +612,14 @@ function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => S
  * ayrı gün sayısı kafa karıştırıyordu) ve üstteki "Dikkat isteyen (yazar atanmış N makaleden)" kutusu (2026-11-26).
  */
 function projectArticles({ s, brand, limits }: Ctx): string[] {
-  if (!s.articles) return [emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
+  // Üstte aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29); takılan makale olmasa da gösterilir
+  const dwell = dwellRows(s);
+  if (!s.articles) return [...dwell, emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
   const all = listedArticles(s);
-  if (!all.length) return [emptyLine('Yazar atanmış, yayına girmemiş makale yok.')];
+  if (!all.length) return [...dwell, emptyLine('Yazar atanmış, yayına girmemiş makale yok.')];
   const cards = problemArticles(s);
   if (!cards.length) {
-    return [emptyLine(`Şu an takılan makale yok: yazar atanmış ${n(all.length)} makalenin hiçbiri izlenen aşamalarda sınırı doldurmadı (${esc(watchRules(s))}).`)];
+    return [...dwell, emptyLine(`Şu an takılan makale yok: yazar atanmış ${n(all.length)} makalenin hiçbiri izlenen aşamalarda sınırı doldurmadı (${esc(watchRules(s))}).`)];
   }
   const phaseOf = stagePhases(s);
   // Renk anahtarı: izlenen aşamalar ve sınırları ("Makaleye Başlananlar 7+ gün"); renk aşamanın türü. Öğeler
@@ -627,13 +629,17 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
     .join('');
   // Her izlenen aşama ayrı grup (kullanıcı isteği 2026-11-26): grubun başlığı aşama ve sayısı, kendi ölçeğinde grafiği;
   // yer kısıtlıysa (e-posta) her grupta en uzun bekleyenler kalır
-  const groups = waitGroups(s, cards).flatMap((g) => [
-    `<tr><td style="padding:10px 0 2px;font:700 15px/1.25 ${FONT};color:${C.ink}">${esc(g.title)} <span style="font-weight:400;color:${C.muted}">· ${n(g.cards.length)} makale</span></td></tr>`,
-    g.cards.length
-      ? `<tr><td style="padding:0 0 2px">${waitChart(s, g.cards, phaseOf, limits.articles, brand)}</td></tr>`
-      : `<tr><td style="padding:0 0 2px;font:400 13px/1.35 ${FONT};color:${C.muted}">Sınırı dolduran makale yok.</td></tr>`,
-  ]);
-  return [`<tr><td style="padding:0;font:400 12px/1.35 ${FONT};color:${C.muted}">${legend}</td></tr>`, ...groups];
+  const groups = waitGroups(s, cards).flatMap((g) => {
+    // Başlıkta sayı ve ortalama bekleme (kullanıcı isteği 2026-11-29); boş grupta ortalama yok
+    const avg = groupAverage(g.cards);
+    return [
+      `<tr><td style="padding:10px 0 2px;font:700 15px/1.25 ${FONT};color:${C.ink}">${esc(g.title)} <span style="font-weight:400;color:${C.muted}">· ${n(g.cards.length)} makale${avg ? ` · ${avgText(avg.days, avg.atLeast)}` : ''}</span></td></tr>`,
+      g.cards.length
+        ? `<tr><td style="padding:0 0 2px">${waitChart(s, g.cards, phaseOf, limits.articles, brand)}</td></tr>`
+        : `<tr><td style="padding:0 0 2px;font:400 13px/1.35 ${FONT};color:${C.muted}">Sınırı dolduran makale yok.</td></tr>`,
+    ];
+  });
+  return [...dwell, `<tr><td style="padding:${dwell.length ? '8px 0 0' : '0'};font:400 12px/1.35 ${FONT};color:${C.muted}">${legend}</td></tr>`, ...groups];
 }
 
 /**
@@ -643,6 +649,78 @@ function projectArticles({ s, brand, limits }: Ctx): string[] {
  */
 export function waitGroups(s: BoardStats, cards: CardRef[]): { title: string; cards: CardRef[] }[] {
   return watchLimits(s).map((w) => ({ title: shortStage(w.name), cards: cards.filter((c) => c.listName === w.name) }));
+}
+
+/**
+ * Grubun ortalama beklemesi (kullanıcı isteği 2026-11-29: "İç Onay · 9 makale · ort. 34,9 gün"): grupta listelenen
+ * makalelerin gün sayılarının ortalaması, 0,1 güne yuvarlı; çubuklarla aynı sayılardan. E-postada liste kısalsa da
+ * bütün grup. Grup boşsa yok (0'a bölme olmaz); bir makalenin süresi alt sınırsa ortalama da alt sınırdır ("90+").
+ */
+export function groupAverage(cards: CardRef[]): { days: number; atLeast: boolean } | null {
+  if (!cards.length) return null;
+  const sum = cards.reduce((acc, c) => acc + (c.daysInStage ?? 0), 0);
+  return { days: Math.round((sum / cards.length) * 10) / 10, atLeast: cards.some((c) => c.daysInStageAtLeast) };
+}
+
+/** "En uzun bekleme" için en az bu kadar geçiş gerekir: tek bir uzun kalış aşamayı darboğaz göstermesin */
+const MIN_BOTTLENECK_PASSES = 3;
+
+/**
+ * En uzun bekleme (darboğaz): ortalama kalma süresi en uzun aşama. Hazırlık aşaması (Transkript; yazar başlamadan
+ * önceki sıra) tabloda görünür ama seçilmez (kullanıcı kararı 2026-11-29). Eşitlikte hatta önce gelen.
+ */
+export function slowestStage(s: BoardStats): StageDwellStat | undefined {
+  let top: StageDwellStat | undefined;
+  for (const x of s.stageDwell?.stages ?? []) {
+    if (x.phase === 'prep' || x.passes < MIN_BOTTLENECK_PASSES) continue;
+    if (!top || x.avgDays > top.avgDays) top = x;
+  }
+  return top;
+}
+
+/** "ort. 34,9 gün" */
+const avgText = (days: number, atLeast = false): string => `ort. ${daysText(days, atLeast)}`;
+const dwellTitle = (s: BoardStats): string => `son ${n(s.stageDwell?.windowDays ?? 90)} günde aşamadan çıkanlar`;
+
+/**
+ * Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): "Makale aşamaları"nın üstünde, her aşama bir satır
+ * (hat sırasıyla; ad, kaç makale, aşamanın türünün renginde çubuk, ortalama gün) ve en uzun bekleme. Son satırı
+ * aşağıdaki uyarı grafiğinden ayıran çizgidir. Kayıtta yoksa (eski arşiv) ya da çıkış yoksa boş.
+ */
+function dwellRows(s: BoardStats): string[] {
+  const stages = s.stageDwell?.stages ?? [];
+  if (!stages.length) return [];
+  const max = Math.max(1, ...stages.map((x) => x.avgDays));
+  const top = slowestStage(s);
+  const rows = stages
+    .map((x) => {
+      const days = daysText(x.avgDays);
+      const why = `${esc(shortStage(x.name))}: son ${n(s.stageDwell!.windowDays)} günde ${n(x.cards)} makale, ${n(x.passes)} kez çıktı; ortalama ${days}`;
+      const fill = `<div${hint(why)} style="width:${Math.max(Math.round((x.avgDays / max) * 100), 2)}%;height:10px;border-radius:0 4px 4px 0;background:${phaseColor(x.phase)}"></div>`;
+      return `<tr><td width="46%" style="padding:3px 10px 3px 0;vertical-align:middle"><div style="font:600 13px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(shortStage(x.name))}</div><div style="font:400 12px/1.25 ${FONT};color:${C.muted}">${n(x.cards)} makale</div></td><td style="padding:3px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="72" align="right" style="padding:3px 0 3px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${days}</td></tr>`;
+    })
+    .join('');
+  return [
+    `<tr><td style="padding:0 0 2px;font:700 15px/1.25 ${FONT};color:${C.ink}">Ortalama kalma süresi <span style="font-weight:400;color:${C.muted}">· ${dwellTitle(s)}</span></td></tr>`,
+    top
+      ? `<tr><td style="padding:0 0 4px;font:400 13px/1.35 ${FONT};color:${C.muted}">En uzun bekleme: <strong style="color:${C.ink}">${esc(shortStage(top.name))}</strong> · ${avgText(top.avgDays)}</td></tr>`
+      : '',
+    `<tr><td style="padding:0">${table(rows)}</td></tr>`,
+    `<tr><td style="padding:10px 0 0;border-bottom:1px solid ${C.rule};font-size:0;line-height:0">&nbsp;</td></tr>`,
+  ].filter(Boolean);
+}
+
+/** Düz metin: karşılaştırma ve en uzun bekleme (panel ve e-postayla aynı sayılar) */
+function dwellText(s: BoardStats): string[] {
+  const stages = s.stageDwell?.stages ?? [];
+  if (!stages.length) return [];
+  const top = slowestStage(s);
+  return [
+    `Ortalama kalma süresi (${dwellTitle(s)}):`,
+    ...stages.map((x) => `- ${shortStage(x.name)}: ${daysText(x.avgDays)} (${x.cards} makale)`),
+    ...(top ? [`En uzun bekleme: ${shortStage(top.name)} (${avgText(top.avgDays)})`] : []),
+    '',
+  ];
 }
 
 /** Özet dışındaki bölümler (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
@@ -704,7 +782,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       }
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
-    lines.push('', head('stages'));
+    lines.push('', head('stages'), ...dwellText(s));
     const all = listedArticles(s);
     const cards = problemArticles(s);
     if (!all.length) lines.push(s.articles ? 'Yazar atanmış, yayına girmemiş makale yok.' : 'Bu rapor kaydında makale listesi yok.');
@@ -714,7 +792,8 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       // gündür), en uzun bekleyen önce. "Dikkat isteyen" satırı kullanıcı isteğiyle kaldırıldı (2026-11-26)
       lines.push(watchLimits(s).map((w) => `${shortStage(w.name)} ${w.days}+ gün`).join(', '));
       for (const g of waitGroups(s, cards)) {
-        lines.push('', `${g.title} (${g.cards.length} makale):`);
+        const avg = groupAverage(g.cards);
+        lines.push('', `${g.title} (${g.cards.length} makale${avg ? `, ${avgText(avg.days, avg.atLeast)}` : ''}):`);
         if (!g.cards.length) lines.push('Sınırı dolduran makale yok.');
         for (const c of g.cards) {
           lines.push(`- ${c.name} — ${holderOf(c)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);

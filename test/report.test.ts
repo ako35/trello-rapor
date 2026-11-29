@@ -6,8 +6,8 @@ import { after, before, describe, it } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
-import { analyze, analyzeOptions, NO_LABEL } from '../src/report/analyze.ts';
-import { listedArticles, problemArticles, shortStage, watchLimits, stagePhases, daysText, durationText, esc, MAX_EMAIL_BYTES, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
+import { analyze, analyzeOptions, NO_LABEL, type StageDwellStat } from '../src/report/analyze.ts';
+import { groupAverage, listedArticles, problemArticles, shortStage, slowestStage, watchLimits, stagePhases, daysText, durationText, esc, MAX_EMAIL_BYTES, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { scoreWriters } from '../src/report/writers.ts';
 import { fakeTrello } from './helpers.ts';
@@ -18,6 +18,9 @@ const demoStats = (snap = demoSnapshot(NOW)) => [analyze(snap, analyzeOptions(lo
 /** Daha çok aşamanın izlendiği ayarla (revize, iç onay ve uzman onayı da): kart çeşitleri ve kısaltma için */
 const watchStats = () => [analyze(demoSnapshot(NOW), analyzeOptions(loadConfig({ WATCH_STAGES: 'Başlanan=14,Revize=4,İç Onay=3,Uzman=30' }), NOW, 7))];
 /** "Makale aşamaları" uyarı grafiğinin satırları: [makale, en son kimde · aşama, çubuk genişliği %, renk, gün] */
+/** "Ortalama kalma süresi" karşılaştırmasının satırları (uyarı grafiğinden ayrımı: 3 px boşluk): [aşama, "N makale", çubuk genişliği %, renk, ortalama] */
+const dwellRows = (section: string): string[][] =>
+  [...section.matchAll(/<td width="46%" style="padding:3px[^>]*><div[^>]*>([^<]+)<\/div><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div(?: title="[^"]*")? style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
 const chartRows = (section: string): string[][] =>
   [...section.matchAll(/<td width="46%" style="padding:4px[^>]*><div[^>]*>(?:<a [^>]*>)?([^<]+)(?:<\/a>)?<\/div><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div(?: title="[^"]*")? style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
 
@@ -60,7 +63,7 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /^1\. ÖZET\nYayında: 12 \/ 42 makale \(%29\)\n/);
-    assert.match(r.text, /2\. MAKALE AŞAMALARI\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n/);
+    assert.match(r.text, /2\. MAKALE AŞAMALARI\nOrtalama kalma süresi \(son 90 günde aşamadan çıkanlar\):\n[\s\S]*\n\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale, ort\. 33,4\+ gün\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n/);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
@@ -85,9 +88,12 @@ describe('HTML rapor', () => {
       last = at;
     });
     // Kullanıcı isteğiyle kaldırıldı: Özet'teki "Öne çıkanlar" kutusu (en kalabalık ve en uzun bekleyen aşama, ortalama süreler, yeni ve atanmamış makaleler)
-    for (const gone of ['Öne çıkanlar', 'En çok makale', 'En uzun bekleme', 'henüz kimseye atanmamış', 'yeni makale</strong> eklendi']) {
+    for (const gone of ['Öne çıkanlar', 'En çok makale', 'henüz kimseye atanmamış', 'yeni makale</strong> eklendi']) {
       assert.ok(!html.includes(gone) && !r.text.includes(gone), gone);
     }
+    // "En uzun bekleme" Özet'te yok; 2026-11-29'dan beri yalnızca "Makale aşamaları"ndaki karşılaştırmada (kullanıcı isteği)
+    assert.ok(!html.slice(0, html.indexOf('>Makale aşamaları</div>')).includes('En uzun bekleme'));
+    assert.ok(!r.text.slice(0, r.text.indexOf('2. MAKALE AŞAMALARI')).includes('En uzun bekleme'));
     // "Makale aşamaları" bölümünde aşama çubukları yok (kullanıcı isteği)
     assert.ok(!html.includes('✓ Makale Canlı Yayında') && !html.includes('gündür burada'), 'aşama çubukları kaldırıldı');
     // "Bu rapor nasıl hazırlandı?" bölümü yok; e-postanın altında yalnızca oluşturulma satırı
@@ -214,8 +220,10 @@ describe('HTML rapor', () => {
     const review = section.indexOf('>İç Onay <span');
     const seo = section.indexOf('>Yayın Öncesi SEO Ayarları <span');
     assert.ok(start > 0 && review > start && seo > review, 'gruplar hat sırasıyla');
-    assert.match(section, />Makaleye Başlananlar <span[^>]*>· 5 makale<\/span>/);
-    assert.match(section, />İç Onay <span[^>]*>· 1 makale<\/span>/);
+    // Başlıkta ortalama bekleme (kullanıcı isteği 2026-11-29): Fıkıh 21'in süresi alt sınır (90+) olduğu için ortalama da
+    // alt sınır; boş grupta ortalama yok
+    assert.match(section, />Makaleye Başlananlar <span[^>]*>· 5 makale · ort\. 33,4\+ gün<\/span>/);
+    assert.match(section, />İç Onay <span[^>]*>· 1 makale · ort\. 22 gün<\/span>/);
     assert.match(section.slice(seo), /^>Yayın Öncesi SEO Ayarları <span[^>]*>· 0 makale<\/span><\/td><\/tr><tr><td[^>]*>Sınırı dolduran makale yok\.<\/td>/);
     assert.ok(!section.includes('Diğer aşamalar'), 'eski ikili gruplama yok');
     assert.deepEqual(chartRows(section.slice(start, review)), [
@@ -229,7 +237,8 @@ describe('HTML rapor', () => {
     assert.ok(!section.includes('makale daha') && !section.includes('E-postada yer sınırı') && !section.includes('<details'));
     // Renk anahtarı: izlenen aşamalar ve sınırları; Yayına Hazır yok
     assert.match(section, /●<\/span> Makaleye Başlananlar 7\+ gün<\/span>.*●<\/span> İç Onay 15\+ gün<\/span>.*●<\/span> Yayın Öncesi SEO Ayarları 15\+ gün<\/span>/s);
-    assert.ok(!section.includes('Yayına Hazır'), 'Yayına Hazır izlenmez');
+    // (Üstteki ortalama kalma süresi karşılaştırmasında bütün aşamalar var; izlenen aşamalar renk anahtarından itibaren)
+    assert.ok(!section.slice(section.indexOf('Makaleye Başlananlar 7+ gün')).includes('Yayına Hazır'), 'Yayına Hazır izlenmez');
     // İzlenmeyen aşamadakiler (Uzman Onayı 35 gün, Revize 16 ve 4 gün), sınırın altındakiler (İç Onay 3 gün) ve yalnızca geri
     // gönderilenler girmez
     for (const gone of ['Fıkıh 5', 'Siyer 10 - Nadr bin Haris', 'Fıkıh 18', 'Dua Penceresi', 'Fıkıh 10 / Rüya Çeşitleri']) {
@@ -251,7 +260,7 @@ describe('HTML rapor', () => {
     // Düz metin: grafikle aynı satırlar
     assert.match(
       r.text,
-      /2\. MAKALE AŞAMALARI\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n- Fıkıh 14 — Ayşe Yılmaz · 30 gün\n- Siyer 17 - Miraç — Zeynep Demir · 25 gün\n- Siyer 16 - Taif — Zeynep Demir · 12 gün\n- Namaz \(9\. Söz\) 1\.4 — Mehmet Kaya · 10 gün\n\nİç Onay \(1 makale\):\n- Evliya Enbiya Asfiya Penceresi — Ayşe Yılmaz · 22 gün\n\nYayın Öncesi SEO Ayarları \(0 makale\):\nSınırı dolduran makale yok\.\n\nOluşturulma: /,
+      /2\. MAKALE AŞAMALARI\nOrtalama kalma süresi \(son 90 günde aşamadan çıkanlar\):\n- Transkript ve İçerik Ekleme: 25 gün \(9 makale\)\n- Makaleye Başlananlar: 19,7 gün \(5 makale\)\n- Revize: 15,4 gün \(5 makale\)\n- İç Onay: 24,8 gün \(5 makale\)\n- Görsel Ekleme: 2 gün \(1 makale\)\n- SEO Onayı: 2 gün \(1 makale\)\n- Uzman Onayı: 24,5 gün \(4 makale\)\n- Yayına Hazır: 23 gün \(4 makale\)\n- Yayın Öncesi SEO Ayarları: 27,1 gün \(9 makale\)\nEn uzun bekleme: Yayın Öncesi SEO Ayarları \(ort\. 27,1 gün\)\n\nMakaleye Başlananlar 7\+ gün, İç Onay 15\+ gün, Yayın Öncesi SEO Ayarları 15\+ gün\n\nMakaleye Başlananlar \(5 makale, ort\. 33,4\+ gün\):\n- Fıkıh 21 — Ayşe Yılmaz · 90\+ gün\n- Fıkıh 14 — Ayşe Yılmaz · 30 gün\n- Siyer 17 - Miraç — Zeynep Demir · 25 gün\n- Siyer 16 - Taif — Zeynep Demir · 12 gün\n- Namaz \(9\. Söz\) 1\.4 — Mehmet Kaya · 10 gün\n\nİç Onay \(1 makale, ort\. 22 gün\):\n- Evliya Enbiya Asfiya Penceresi — Ayşe Yılmaz · 22 gün\n\nYayın Öncesi SEO Ayarları \(0 makale\):\nSınırı dolduran makale yok\.\n\nOluşturulma: /,
     );
     for (const gone of ['son hareket', 'toplam ', 'Fıkıh — ', 'geri gönderildi']) assert.ok(!r.text.slice(r.text.indexOf('2. MAKALE AŞAMALARI')).includes(gone), `düz metinde yok: ${gone}`);
     assert.ok(r.html.length < MAX_EMAIL_BYTES, 'e-posta boyut sınırının altında');
@@ -284,10 +293,10 @@ describe('HTML rapor', () => {
     // Ekleme okunan geçmişte yoksa yazar
     assert.deepEqual(rows.get('Evliya Enbiya Asfiya Penceresi'), ['Ayşe Yılmaz', '100', '#1BAF7A', '22 gün']);
     // Her izlenen aşama ayrı grup, hat sırasıyla (Revize de izlenirse kendi grubunda)
-    assert.match(section, />Makaleye Başlananlar <span[^>]*>· 3 makale<\/span>[\s\S]*>Revize <span[^>]*>· 3 makale<\/span>[\s\S]*>İç Onay <span[^>]*>· 2 makale<\/span>[\s\S]*>Uzman Onayı <span[^>]*>· 1 makale<\/span>/);
-    assert.match(r.text, /\nMakaleye Başlananlar \(3 makale\):\n- Fıkıh 21 — /);
-    assert.match(r.text, /\nRevize \(3 makale\):\n- Siyer 10 - Nadr bin Haris — Can Öztürk · 16 gün\n/);
-    assert.match(r.text, /\nUzman Onayı \(1 makale\):\n- Fıkıh 5 — Mehmet Kaya · 35 gün\n/);
+    assert.match(section, />Makaleye Başlananlar <span[^>]*>· 3 makale · ort\. 48,3\+ gün<\/span>[\s\S]*>Revize <span[^>]*>· 3 makale · ort\. 9,7 gün<\/span>[\s\S]*>İç Onay <span[^>]*>· 2 makale · ort\. 12,5 gün<\/span>[\s\S]*>Uzman Onayı <span[^>]*>· 1 makale · ort\. 35 gün<\/span>/);
+    assert.match(r.text, /\nMakaleye Başlananlar \(3 makale, ort\. 48,3\+ gün\):\n- Fıkıh 21 — /);
+    assert.match(r.text, /\nRevize \(3 makale, ort\. 9,7 gün\):\n- Siyer 10 - Nadr bin Haris — Can Öztürk · 16 gün\n/);
+    assert.match(r.text, /\nUzman Onayı \(1 makale, ort\. 35 gün\):\n- Fıkıh 5 — Mehmet Kaya · 35 gün\n/);
     // Panelde yazar seçimine bakılmaz: Can Öztürk seçilmese de Fıkıh 10 en son eklenen Can Öztürk'te
     const opts = analyzeOptions({ ...loadConfig({ WATCH_STAGES: 'İç Onay=3' }), writers: ['m-ayse', 'm-mehmet', 'm-zeynep'] }, NOW, 7);
     const picked = analyze(demoSnapshot(NOW), opts).articles!.find((c) => c.name === 'Fıkıh 10 / Rüya Çeşitleri')!;
@@ -444,7 +453,83 @@ describe('HTML rapor', () => {
     assert.match(section, /Şu an takılan makale yok: yazar atanmış 21 makalenin hiçbiri izlenen aşamalarda sınırı doldurmadı \(Makaleye Başlananlar 365 gün · İç Onay 365 gün · Yayın Öncesi SEO Ayarları 365 gün\)\./);
     assert.deepEqual(chartRows(section), []);
     assert.ok(!section.includes('Dikkat isteyen'));
-    assert.match(r.text, /2\. MAKALE AŞAMALARI\nŞu an takılan makale yok \(izlenen aşamalar: Makaleye Başlananlar 365 gün/);
+    // Takılan makale olmasa da aşama karşılaştırması gösterilir
+    assert.equal(dwellRows(section).length, 9);
+    assert.ok(section.indexOf('Ortalama kalma süresi') < section.indexOf('Şu an takılan makale yok'));
+    assert.match(r.text, /2\. MAKALE AŞAMALARI\nOrtalama kalma süresi \(son 90 günde aşamadan çıkanlar\):\n- Transkript ve İçerik Ekleme: 25 gün \(9 makale\)\n- Makaleye Başlananlar: 19,7 gün \(5 makale\)\n- Revize: 15,4 gün \(5 makale\)\n- İç Onay: 24,8 gün \(5 makale\)\n- Görsel Ekleme: 2 gün \(1 makale\)\n- SEO Onayı: 2 gün \(1 makale\)\n- Uzman Onayı: 24,5 gün \(4 makale\)\n- Yayına Hazır: 23 gün \(4 makale\)\n- Yayın Öncesi SEO Ayarları: 27,1 gün \(9 makale\)\nEn uzun bekleme: Yayın Öncesi SEO Ayarları \(ort\. 27,1 gün\)\n\nŞu an takılan makale yok \(izlenen aşamalar: Makaleye Başlananlar 365 gün/);
+  });
+
+  it('"Makale aşamaları": aşamalarda ortalama kalma süresi ve en uzun bekleme (kullanıcı isteği 2026-11-29)', () => {
+    const stats = demoStats();
+    const s = stats[0]!;
+    const r = renderReport(stats, meta);
+    const section = r.html.slice(r.html.indexOf('>Makale aşamaları</div>'));
+    // Bölümün üstünde, renk anahtarından ve gruplardan önce; başlıkta hangi makalelerden hesaplandığı
+    assert.match(section, /Ortalama kalma süresi <span[^>]*>· son 90 günde aşamadan çıkanlar<\/span>/);
+    assert.ok(section.indexOf('Ortalama kalma süresi') < section.indexOf('Makaleye Başlananlar 7+ gün'));
+    // Her aşama bir satır, hat sırasıyla (yayın listesi yok); çubuk en uzun ortalamaya göre, renk aşamanın türü
+    // (hazırlık gri, yazım mavi, revize turuncu, onay yeşil); sayı farklı makale sayısı
+    const rows = dwellRows(section);
+    assert.deepEqual(
+      rows.map(([name, cards, , , days]) => [name, cards, days]),
+      [
+        ['Transkript ve İçerik Ekleme', '9 makale', '25 gün'],
+        ['Makaleye Başlananlar', '5 makale', '19,7 gün'],
+        ['Revize', '5 makale', '15,4 gün'],
+        ['İç Onay', '5 makale', '24,8 gün'],
+        ['Görsel Ekleme', '1 makale', '2 gün'],
+        ['SEO Onayı', '1 makale', '2 gün'],
+        ['Uzman Onayı', '4 makale', '24,5 gün'],
+        ['Yayına Hazır', '4 makale', '23 gün'],
+        ['Yayın Öncesi SEO Ayarları', '9 makale', '27,1 gün'],
+      ],
+    );
+    assert.equal(rows[8]![2], '100');
+    assert.equal(rows[1]![2], '73');
+    assert.deepEqual([rows[1]![3], rows[2]![3], rows[3]![3]], ['#2A78D6', '#EB6834', '#1BAF7A']);
+    assert.ok(![rows[1]![3], rows[2]![3], rows[3]![3]].includes(rows[0]![3]!), 'hazırlık aşaması ayrı (nötr) renkte');
+    assert.ok(!rows.some(([name]) => /Yayında/.test(name!)), 'yayın listesi yok');
+    // En uzun bekleme: hazırlık dışındaki aşamalardan ortalaması en uzun olan
+    assert.equal(slowestStage(s)?.name, 'Yayın Öncesi SEO Ayarları');
+    assert.match(section, /En uzun bekleme: <strong[^>]*>Yayın Öncesi SEO Ayarları<\/strong> · ort\. 27,1 gün/);
+    // Uyarı grafiğiyle karışmaz: karşılaştırma satırları grafikte sayılmaz
+    assert.equal(chartRows(section).length, 6);
+    // Panelde çubuğun üzerine gelince açıklama
+    const panel = renderPanelHtml(stats, { ...meta, periodDays: 7 });
+    assert.match(panel, /title="İç Onay: son 90 günde 5 makale, 5 kez çıktı; ortalama 24,8 gün"/);
+    for (const html of [r.html, panel]) assert.ok(!/NaN|Infinity|undefined/.test(html), 'sayı hatası yok');
+    assert.ok(r.html.length < MAX_EMAIL_BYTES);
+  });
+
+  it('en uzun bekleme: hazırlık aşaması (Transkript) ve 3\'ten az geçişli aşama seçilmez; seçilecek aşama yoksa satır yok', () => {
+    const [s] = demoStats();
+    const with_ = (stages: StageDwellStat[]) => ({ ...s!, stageDwell: { windowDays: 90, stages } });
+    const st = (name: string, avgDays: number, passes: number, phase: 'prep' | 'writer' | 'revise' | 'review') => ({ name, avgDays, passes, cards: passes, phase });
+    const a = with_([st('Transkript ve İçerik Ekleme', 99, 40, 'prep'), st('Görsel Ekleme', 80, 2, 'review'), st('Makale İç Onay', 12, 3, 'review'), st('Makale Revize', 12, 9, 'revise')]);
+    // Eşitlikte hatta önce gelen
+    assert.equal(slowestStage(a)?.name, 'Makale İç Onay');
+    const html = renderReport([a], meta).html;
+    assert.match(html, /En uzun bekleme: <strong[^>]*>İç Onay<\/strong> · ort\. 12 gün/);
+    assert.equal(dwellRows(html).length, 4, 'tabloda hepsi görünür');
+    // Seçilebilecek aşama yok: tablo var, en uzun bekleme satırı yok
+    const b = with_([st('Transkript ve İçerik Ekleme', 30, 10, 'prep'), st('Görsel Ekleme', 5, 1, 'review')]);
+    assert.equal(slowestStage(b), undefined);
+    const rb = renderReport([b], meta);
+    assert.ok(rb.html.includes('Ortalama kalma süresi') && !rb.html.includes('En uzun bekleme') && !rb.text.includes('En uzun bekleme'));
+    // Çıkış yok ya da eski arşiv kaydı (alan yok): karşılaştırma hiç çizilmez, sayı hatası yok
+    for (const x of [with_([]), { ...s!, stageDwell: undefined }]) {
+      const rx = renderReport([x], meta);
+      assert.ok(!rx.html.includes('Ortalama kalma süresi') && !rx.text.includes('Ortalama kalma süresi'));
+      assert.ok(!/NaN|Infinity/.test(rx.html + rx.text));
+      assert.match(rx.text, /2\. MAKALE AŞAMALARI\nMakaleye Başlananlar 7\+ gün/);
+    }
+  });
+
+  it('grup ortalaması: boş grupta yok, 0,1 güne yuvarlı, alt sınırlı süre varsa alt sınır', () => {
+    const card = (days: number, atLeast = false) => ({ id: 'x', name: 'x', url: '', listName: '', members: [], labels: [], due: null, daysInStage: days, ...(atLeast ? { daysInStageAtLeast: true } : {}) });
+    assert.equal(groupAverage([]), null);
+    assert.deepEqual(groupAverage([card(46), card(46), card(46), card(45), card(39), card(35), card(24), card(17), card(16)]), { days: 34.9, atLeast: false });
+    assert.deepEqual(groupAverage([card(90, true), card(10)]), { days: 50, atLeast: true });
   });
 
   it('yazar sonradan atandıysa grafikte atandığından beri geçen gün; panelde üzerine gelince bunu söyler', () => {

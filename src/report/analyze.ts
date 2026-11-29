@@ -89,6 +89,24 @@ export interface StageTimeStat {
   cards: number;
 }
 
+/**
+ * Aşamada ortalama kalma süresi (kullanıcı isteği 2026-11-29, "Makale aşamaları" karşılaştırması): son
+ * DWELL_WINDOW_DAYS günde aşamadan çıkan makalelerin o aşamaya girişten çıkışa kadar kaldığı süre. Her geçiş ayrı
+ * sayılır (bekleme sayacı gibi son girişten); girişi okunan geçmişten eski ve bir dakikadan kısa (yanlış taşıma)
+ * kalışlar girmez.
+ */
+export interface StageDwellStat {
+  name: string;
+  /** Geçiş başına ortalama gün (0,1 güne yuvarlı) */
+  avgDays: number;
+  /** Ortalamaya giren geçiş (aşamadan çıkış) sayısı; her zaman en az 1 */
+  passes: number;
+  /** Bu geçişleri yapan farklı makale sayısı */
+  cards: number;
+  /** Aşamanın hattaki yeri (renk ve "en uzun bekleme" seçimi: hazırlık aşaması seçilmez) */
+  phase: StagePhase;
+}
+
 export interface CardRef {
   id: string;
   name: string;
@@ -223,6 +241,11 @@ export interface BoardStats {
   watchStages?: { name: string; days: number }[];
   /** Aşama başına ortalama süre, pano sırasıyla */
   stageTimes: StageTimeStat[];
+  /**
+   * Aşamalarda ortalama kalma süresi (son windowDays günde aşamadan çıkanlar), pano sırasıyla; çıkış olmayan aşama
+   * listede yoktur. Eski arşiv kayıtlarında yoktur.
+   */
+  stageDwell?: { windowDays: number; stages: StageDwellStat[] };
   /** Sayılmayan kartlar: şablonlar ve bölüm başlığı (tam kapaklı) kartlar */
   excluded: { templates: number; separators: number };
   /** Panoda teslim tarihi kullanılıyor mu; kullanılmıyorsa geciken/yaklaşan bölümleri gösterilmez */
@@ -254,6 +277,10 @@ export interface BoardStats {
 const DAY = 86_400_000;
 /** Süreler için hareket geçmişi en fazla bu kadar geriye uzatılır */
 export const MAX_HISTORY_DAYS = 730;
+/** Aşamalarda ortalama kalma süresi: son kaç günde aşamadan çıkan makalelere bakılır (kullanıcı kararı 2026-11-29) */
+export const DWELL_WINDOW_DAYS = 90;
+/** Bundan kısa kalış yanlış taşıma sayılır, ortalamaya girmez */
+const MIN_STAY_MS = 60_000;
 const MEMBER_ACTIONS = new Set(['addMemberToCard', 'removeMemberFromCard']);
 export const NO_LABEL = '__none__';
 export const UNASSIGNED = '__none__';
@@ -847,6 +874,48 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     .sort(([a], [b]) => stagePosition(a) - stagePosition(b))
     .map(([name, a]) => ({ name, avgDays: Math.round((a.sum / a.cards) * 10) / 10, atLeast: a.atLeast, cards: a.cards }));
 
+  // --- Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): son DWELL_WINDOW_DAYS günde aşamadan çıkan
+  // makalelerin (yayına alınan, arşivlenen dahil) o aşamaya girişten çıkışa kadar kaldığı süre. Her geçiş ayrı sayılır.
+  // Girişi bilinmeyen (okunan geçmişten eski) ve bir dakikadan kısa (yanlış taşıma) kalışlar girmez; yayın ve rapor dışı
+  // listeler sayılmaz.
+  const dwellFrom = now - DWELL_WINDOW_DAYS * DAY;
+  const dwellLists = new Map(stageLists.filter((l) => !doneListIds.has(l.id)).map((l) => [l.id, l]));
+  const dwellAcc = new Map<string, { ms: number; passes: number; cards: Set<string> }>();
+  for (const [cardId, evs] of historyOf) {
+    if (skipCardId(cardId)) continue;
+    // Başlangıç: ilk hareket oluşturma değilse kart, ilk taşınmanın kalktığı listededir; o listeye ne zaman girdiği
+    // ancak kart okunan geçmiş içinde oluşturulduysa bilinir
+    const first = evs.find((e) => CREATE_ACTIONS.has(e.type) || isMove(e));
+    if (!first) continue;
+    const created = createdAtFromId(cardId);
+    let list: string | undefined = isMove(first) ? first.data.listBefore?.id : undefined;
+    let since = Number.isFinite(created) && created >= historyStart ? created : Number.NaN;
+    for (const e of evs) {
+      const t = time(e.date);
+      if (!Number.isFinite(t)) continue;
+      if (CREATE_ACTIONS.has(e.type)) {
+        list = e.data.list?.id;
+        since = t;
+        continue;
+      }
+      if (!isMove(e)) continue;
+      if (list && dwellLists.has(list) && Number.isFinite(since) && t >= dwellFrom && t <= now && t - since >= MIN_STAY_MS) {
+        const a = dwellAcc.get(list) ?? { ms: 0, passes: 0, cards: new Set<string>() };
+        a.ms += t - since;
+        a.passes++;
+        a.cards.add(cardId);
+        dwellAcc.set(list, a);
+      }
+      list = e.data.listAfter?.id;
+      since = t;
+    }
+  }
+  const stageDwell: StageDwellStat[] = [...dwellLists.values()].flatMap((l) => {
+    const a = dwellAcc.get(l.id);
+    // Çıkış yoksa aşama listede yok (0'a bölme olmaz)
+    return a && a.passes > 0 ? [{ name: l.name, avgDays: roundDays(a.ms / a.passes), passes: a.passes, cards: a.cards.size, phase: phaseOf(l) }] : [];
+  });
+
   // --- Aşamalar ---
   const stages: StageStat[] = stageLists.map((l) => {
     const isDone = doneListIds.has(l.id);
@@ -950,6 +1019,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
     // İzlenen aşamalardan hiçbiri panoda yoksa (başka düzende pano) alan yazılmaz: raporda bekleme sınırıyla yazım aşamaları izlenir
     ...(watchStages.length ? { watchStages } : {}),
     stageTimes,
+    stageDwell: { windowDays: DWELL_WINDOW_DAYS, stages: stageDwell },
     excluded,
     usesDue,
     staleDays: o.staleDays,

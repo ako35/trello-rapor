@@ -80,7 +80,8 @@ Yazar hedefleri üstündeki **üç kutu** (yazar sayısı, hedefini tutan, ortal
 takılıyorlar?" / "Makale makale…" ara başlıkları. "Makale aşamaları" bölümündeki projelere göre makale kartları
 (bekleme ve "geri gönderildi" etiketleri, "Son hareket" satırı, zaman çubuğu, toplam süre) ve aşama başına sayı
 grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altındaki "En son atamadan bu yana" tablosu
-2026-11-26'da kaldırıldı (grafikle iki ayrı gün sayısı kafa karıştırıyordu); bölümde başka bir gün sayısı gösterme.
+2026-11-26'da kaldırıldı (grafikle iki ayrı gün sayısı kafa karıştırıyordu). 2026-11-29'da kullanıcı açıkça istediği için
+bölüme iki ortalama eklendi (aşağıda "Ortalama kalma süresi"); bunların dışında başka bir gün sayısı gösterme.
 
 ### Makale aşamaları (eski adı "Makaleler nerede?")
 
@@ -103,6 +104,19 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
   seçimine bakılmaz; Kontrol Seo en son eklendiyse Kontrol Seo görünür). Ekleme okunan geçmişte yoksa en uzun yazan,
   yazar yoksa karttaki ilk kişi. Kullanıcı kararı (2026-11-25): "en son hangi aşamada ve kimdeyse onu göstersin";
   yazarla sınırlamayı **bir daha önerme**.
+
+### Ortalama kalma süresi (kullanıcı isteği 2026-11-29)
+
+- Grup başlığı: `İç Onay · 9 makale · ort. 34,9 gün`. Ortalama yalnızca o grupta listelenen (sınırı dolduran) makalelerin
+  gün sayılarından hesaplanır; boş grupta yazılmaz; alt sınırlı süre varsa "ort. 33,4+ gün" (`groupAverage`).
+- Bölümün üstünde karşılaştırma: "Ortalama kalma süresi · son 90 günde aşamadan çıkanlar", en uzun bekleme satırı ve
+  her aşama bir satır (`stageDwell` in `analyze.ts`, `dwellRows`/`dwellText` in `html.ts`). Kullanıcı seçimi:
+  **son 90 günde çıkanlar** (`DWELL_WINDOW_DAYS`; bütün geçmiş ve 30 gün seçilmedi). Her geçiş ayrı; girişi geçmişten
+  eski ve bir dakikadan kısa (yanlış taşıma) kalışlar girmez; arşivlenen ve yayına alınanlar dahil.
+- **En uzun bekleme**: hazırlık aşaması (Transkript) tabloda görünür ama seçilmez (kullanıcı seçimi); en az 3 geçiş.
+- Özet'teki "Öne çıkanlar" kutusu yine kaldırılmış durumda; "En uzun bekleme" yalnızca bu bölümde.
+- Gerçek panoda (2026-11-29): Transkript 57,1; Makaleye Başlananlar 30,4 (en uzun bekleme); İstanbul Onay 26,1;
+  Yayına Hazır 23,9; İç Onay 18,4; Yayın Öncesi SEO 11,6; Revize 10,7 gün.
 
 ### Bekleme sayacı
 

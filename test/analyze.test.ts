@@ -4,6 +4,7 @@ import { demoSnapshot } from './fixture.ts';
 import {
   analyze,
   createdAtFromId,
+  DWELL_WINDOW_DAYS,
   fold,
   historyDaysFor,
   isSeparator,
@@ -353,6 +354,112 @@ describe('aşama süreleri ve yazarın gerçek süresi', () => {
     const r = analyze(snap, OPTS_REVISE);
     assert.equal(r.historyDays, 120);
     assert.deepEqual(times(r.durations, 'Fıkıh 21'), { writerDays: 120, reviseDays: 0, reviseCount: 0, otherDays: 0, waitDays: 0, atLeast: 'writer' });
+  });
+});
+
+describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', () => {
+  const at = (daysAgo: number, plusMs = 0): string => new Date(NOW.getTime() - daysAgo * DAY + plusMs).toISOString();
+  const idAt = (daysAgo: number, seq: number): string => Math.floor((NOW.getTime() - daysAgo * DAY) / 1000).toString(16) + seq.toString(16).padStart(16, '0');
+  const L = {
+    transkript: { id: 'l0', name: 'Transkript', closed: false, pos: 0 },
+    yazim: { id: 'l1', name: 'Makaleye Başlananlar', closed: false, pos: 1 },
+    revize: { id: 'l2', name: 'Makale Revize', closed: false, pos: 2 },
+    onay: { id: 'l3', name: 'Makale İç Onay', closed: false, pos: 3 },
+    seriler: { id: 'l8', name: 'Onaylanmış Seriler', closed: false, pos: 8 },
+    yayinda: { id: 'l9', name: 'Yayında', closed: false, pos: 9 },
+  };
+  type ListKey = keyof typeof L;
+  const cardOf = (seq: number, name: string, list: ListKey, createdDaysAgo: number, extra: Partial<TrelloCard> = {}): TrelloCard => ({
+    id: idAt(createdDaysAgo, seq),
+    name,
+    idList: L[list].id,
+    idLabels: [],
+    idMembers: [],
+    due: null,
+    dateLastActivity: at(0),
+    shortUrl: `https://trello.com/c/d${seq}`,
+    closed: false,
+    ...extra,
+  });
+  const move = (card: TrelloCard, daysAgo: number, from: ListKey, to: ListKey, plusMs = 0): TrelloAction => ({
+    id: `m-${card.id}-${daysAgo}-${plusMs}`,
+    type: 'updateCard',
+    date: at(daysAgo, plusMs),
+    data: { card: { id: card.id, name: card.name }, listBefore: L[from], listAfter: L[to] },
+  });
+  const create = (card: TrelloCard, daysAgo: number, list: ListKey): TrelloAction => ({
+    id: `c-${card.id}`,
+    type: 'createCard',
+    date: at(daysAgo),
+    data: { card: { id: card.id, name: card.name }, list: L[list] },
+  });
+  // A: her aşamadan geçti, İç Onay'a iki kez girdi (iki geçiş), yayına alındı
+  const a = cardOf(1, 'A', 'yayinda', 50);
+  // B: transkriptten 100 gün önce çıktı (pencere dışı), yazımdan 60 gün önce
+  const b = cardOf(2, 'B', 'onay', 200);
+  // C: okunan geçmişten eski; transkripte ne zaman girdiği bilinmez
+  const c = cardOf(3, 'C', 'onay', 800);
+  // D: revizeye yanlışlıkla taşındı, 30 saniye sonra geri alındı
+  const d = cardOf(4, 'D', 'yazim', 25);
+  // E: şablon kart sayılmaz
+  const e = cardOf(5, 'E', 'onay', 20, { isTemplate: true });
+  // F: arşivlenmiş makale de sayılır
+  const f = cardOf(6, 'F', 'yayinda', 20, { closed: true });
+  // G: seri kataloğunda (rapor dışı) geçen süre sayılmaz
+  const g = cardOf(7, 'G', 'transkript', 30);
+  // H: yayından geri çekildi; yayında geçen süre sayılmaz
+  const h = cardOf(8, 'H', 'onay', 18);
+  const snap = {
+    board: { id: 'b', name: 'Pano', url: 'https://trello.com/b/x' },
+    lists: Object.values(L),
+    labels: [],
+    members: [],
+    cards: [a, b, c, d, e, f, g, h],
+    actions: [
+      create(a, 50, 'transkript'),
+      move(a, 40, 'transkript', 'yazim'), // transkript 10
+      move(a, 30, 'yazim', 'onay'), // yazım 10
+      move(a, 20, 'onay', 'revize'), // onay 10
+      move(a, 15, 'revize', 'onay'), // revize 5
+      move(a, 5, 'onay', 'yayinda'), // onay 10
+      create(b, 200, 'transkript'),
+      move(b, 100, 'transkript', 'yazim'), // pencere dışı
+      move(b, 60, 'yazim', 'onay'), // yazım 40
+      move(c, 30, 'transkript', 'yazim'), // giriş bilinmiyor
+      move(c, 10, 'yazim', 'onay'), // yazım 20
+      create(d, 25, 'yazim'),
+      move(d, 12, 'yazim', 'revize'), // yazım 13
+      move(d, 12, 'revize', 'yazim', 30_000), // 30 saniye: yanlış taşıma
+      create(e, 20, 'yazim'),
+      move(e, 10, 'yazim', 'onay'),
+      create(f, 20, 'onay'),
+      move(f, 10, 'onay', 'yayinda'), // onay 10
+      create(g, 30, 'seriler'),
+      move(g, 20, 'seriler', 'transkript'),
+      create(h, 18, 'yayinda'),
+      move(h, 8, 'yayinda', 'onay'),
+    ].reverse(), // Trello en yeniden eskiye verir
+    fetchedAt: at(0),
+    actionsSince: at(400),
+  };
+  const s = analyze(snap, { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'], writerListNames: ['Başlanan'] });
+
+  it('son 90 günde aşamadan çıkışları ortalar: her geçiş ayrı; girişi bilinmeyen, yanlış taşıma, şablon, yayın ve rapor dışı liste sayılmaz', () => {
+    assert.equal(DWELL_WINDOW_DAYS, 90);
+    assert.equal(s.stageDwell?.windowDays, 90);
+    assert.deepEqual(s.stageDwell?.stages, [
+      { name: 'Transkript', avgDays: 10, passes: 1, cards: 1, phase: 'prep' },
+      // A 10, B 40, C 20, D 13 gün
+      { name: 'Makaleye Başlananlar', avgDays: 20.8, passes: 4, cards: 4, phase: 'writer' },
+      { name: 'Makale Revize', avgDays: 5, passes: 1, cards: 1, phase: 'revise' },
+      // A iki kez (10 + 10), F 10
+      { name: 'Makale İç Onay', avgDays: 10, passes: 3, cards: 2, phase: 'review' },
+    ]);
+  });
+
+  it('hiç çıkış yoksa aşama listesi boştur (0\'a bölme yok)', () => {
+    const quiet = analyze({ ...snap, actions: [] }, OPTS);
+    assert.deepEqual(quiet.stageDwell, { windowDays: 90, stages: [] });
   });
 });
 
