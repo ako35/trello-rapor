@@ -34,9 +34,11 @@ Uzun listeler ve tablolar e-posta boyut sınırına (Gmail 102 KB'ı aşan ileti
 
 **Dönem:** Haftalık raporda son 7 gün, aylık raporda geçen ayın aynı gününden bugüne kadar (28–31 gün).
 
-### Yazar hedefleri ve puan
+### Yazar hedefleri
 
-Panelde **Rapor ayarları → Yazar hedefleri** bölümünde önce **Yazarları seç** listesinden yazarlar işaretlenir; hedef satırları yalnızca yazarlar için görünür ve yalnızca onların hedefi kaydedilir (Kontrol, SEO ya da kurum hesapları gibi yazar olmayan pano üyeleri listede çıkmaz). Her yazara haftalık hedef girilir; hedefi boş bırakılan yazar puanlanmaz. Yazar seçimi hiç kaydedilmemişse hedefi olan kişiler yazar sayılır. Yerel denemede `WRITER_TARGETS` ortam değişkeni de kullanılabilir.
+Raporda her yazar **bir kart**; bütün kartlar **yan yana tek satırda** (kullanıcı isteği 2026-11-29). Kartta yalnızca atanan hedeften kaçının bittiği görünür: hedefin yüzdesini gösteren halka, yazarın adı, "2 / 3 makale" ve hedefi tuttuysa "Hedef tuttu". Kartlar hedefin tamamlanma oranına göre sıralanır. **Panelde bir karta tıklayınca** kartların altında o yazarın bu hafta biten makaleleri (Trello bağlantılarıyla) açılır, yeniden tıklayınca kapanır; birden çok yazar açılabilir. Panel HTML'i betiksiz gömüldüğü için bu, gizli onay kutusu ve etiketle yalnızca CSS ile yapılır. E-postada tıklama çalışmadığı için yalnızca kartlar görünür; düz metinde her yazar bir satırdır: "Ayşe Yılmaz: 1 / 2 makale (%50)". **Puan raporda gösterilmez** (kullanıcı isteği 2026-11-29: "atanan hedeften kaç tanesini gerçekleştirdiğini görmemiz yeterli"); geri gönderilen makale sayısı, puan cezası ve kartlardaki "Biten: …" listesi de kaldırıldı. Puan aşağıdaki kurallarla hesaplanmaya devam eder ve arşive yazılır.
+
+Panelde **Rapor ayarları → Yazar hedefleri** bölümünde önce **Yazarları seç** listesinden yazarlar işaretlenir; hedef satırları yalnızca yazarlar için görünür ve yalnızca onların hedefi kaydedilir (Kontrol, SEO ya da kurum hesapları gibi yazar olmayan pano üyeleri listede çıkmaz). Her yazara haftalık hedef girilir; hedefi boş bırakılan yazar raporda yer almaz. Yazar seçimi hiç kaydedilmemişse hedefi olan kişiler yazar sayılır. Yerel denemede `WRITER_TARGETS` ortam değişkeni de kullanılabilir.
 
 | Kural | Açıklama |
 |---|---|
@@ -46,7 +48,7 @@ Panelde **Rapor ayarları → Yazar hedefleri** bölümünde önce **Yazarları 
 | Puan | Hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla 150. |
 | Ceza | Son 7 günde teslimden sonra (revizeden ya da onaydan) **yazım listesine** geri gönderilen her makale için −5 (makale başına bir kez). Onaydan revizeye gitmek ceza değildir. Puan sıfırın altına inmez. |
 
-Puanlar raporla birlikte Neon arşivine (`board_stats.stats`) yazılır. Raporda bu kurallar ayrıca açıklanmaz (kullanıcı isteğiyle bölümün altındaki açıklama notu kaldırıldı); yalnızca puan kartları görünür. Üstteki üç kutu (yazar sayısı, hedefini tutan, ortalama puan) da kullanıcı isteğiyle kaldırıldı (2026-11-26). Düz metinde her yazar bir satır: "Ayşe Yılmaz: 1 / 2 makale → 50 puan (%50)".
+Puanlar (raporda gösterilmez) raporla birlikte Neon arşivine (`board_stats.stats`) yazılır. Raporda bu kurallar ayrıca açıklanmaz (kullanıcı isteğiyle bölümün altındaki açıklama notu kaldırıldı). Üstteki üç kutu (yazar sayısı, hedefini tutan, ortalama puan) da kullanıcı isteğiyle kaldırıldı (2026-11-26).
 
 ## Kurulum
 

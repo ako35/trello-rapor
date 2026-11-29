@@ -1,4 +1,5 @@
 import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type SeriesStat, type StagePhase, type Totals } from './analyze.ts';
+import type { WriterScore } from './writers.ts';
 
 /**
  * E-posta şablonu. E-posta istemcileri (Gmail, Outlook, iOS Mail) dış CSS, web fontu ve SVG'yi
@@ -412,51 +413,80 @@ interface Ctx {
   nums: SectionNums;
 }
 
-/** Biten / geri gönderilen makale adları: en fazla `max` tanesi, kalanı "+N" */
-function cardNames(cards: { name: string }[], max: number): string {
-  const shown = cards.slice(0, max).map((c) => esc(c.name)).join(', ');
-  return cards.length > max ? `${shown} <span style="color:${C.faint}">+${n(cards.length - max)}</span>` : shown;
+/**
+ * Yazar kartları tek satırda. Panelde her kart gizli bir onay kutusunun etiketi: işaretliyken kart vurgulanır ve
+ * kartların altında o yazarın bu hafta biten makaleleri görünür (birden çok yazar açıksa alt alta). Kimlikler panoya
+ * özgü (çok panolu raporda çakışmasın).
+ */
+function writerCards(boardId: string, writers: WriterScore[]): string {
+  const key = `yz-${boardId.replace(/[^A-Za-z0-9_-]/g, '') || 'pano'}`;
+  const gap = 2;
+  const width = Math.floor((100 - gap * (writers.length - 1)) / writers.length);
+  const cardStyle = `display:block;border:1px solid ${C.rule};border-radius:12px;padding:10px 6px 9px;text-align:center`;
+  const cards = writers
+    .map((x, i) => {
+      const tone = scoreTone(x.met, x.ratioPct);
+      const inner = `<div style="display:inline-block">${ring(x.ratioPct, tone.fill, 48)}</div>
+        <div style="font:600 14px/1.25 ${FONT};color:${C.ink};padding-top:6px;overflow-wrap:anywhere">${esc(x.name)}</div>
+        <div style="font:400 13px/1.3 ${FONT};color:${C.muted};padding-top:2px"><strong style="color:${C.ink}">${n(x.delivered)} / ${n(x.target)}</strong> makale</div>
+        ${x.met ? `<div style="font:600 12px/1.3 ${FONT};color:${tone.fg};padding-top:2px">Hedef tuttu</div>` : ''}`;
+      const card = PANEL
+        ? `<label for="${key}-${i}" class="yz-c yz-c-${i}" title="Bu hafta biten makaleleri görmek için tıklayın" style="${cardStyle};cursor:pointer">${inner}</label>`
+        : `<div style="${cardStyle}">${inner}</div>`;
+      return `${i ? `<td width="${gap}%" style="font-size:0;line-height:0">&nbsp;</td>` : ''}<td width="${width}%" valign="top">${card}</td>`;
+    })
+    .join('');
+  const row = `<div class="yz-cs">${table(`<tr>${cards}</tr>`)}</div>`;
+  if (!PANEL) return `<tr><td>${row}</td></tr>`;
+
+  // Panel: açılan listeler ve onları gösteren kurallar (yalnızca bu panonun kutularına bağlı)
+  const lists = writers
+    .map((x, i) => {
+      const items = x.deliveredCards
+        .map((c) => {
+          const url = safeUrl(c.url);
+          const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
+          return `<li style="padding:2px 0">${name}</li>`;
+        })
+        .join('');
+      const body = items ? `<ul style="margin:4px 0 0;padding-left:18px">${items}</ul>` : `<div style="color:${C.muted};padding-top:2px">Bu hafta biten makale yok.</div>`;
+      return `<div class="yz-l yz-l-${i}" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:${C.slateSoft};font:400 13px/1.35 ${FONT};color:${C.ink}"><div style="font-weight:600">${esc(x.name)} <span style="font-weight:400;color:${C.muted}">· bu hafta biten ${n(x.delivered)} makale</span></div>${body}</div>`;
+    })
+    .join('');
+  const inputs = writers.map((_, i) => `<input type="checkbox" id="${key}-${i}" class="yz-r-${i}" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none">`).join('');
+  const rules = writers
+    .map((_, i) => `#${key} .yz-r-${i}:checked~.yz-ls .yz-l-${i}{display:block}#${key} .yz-r-${i}:checked~.yz-cs .yz-c-${i}{border-color:${C.accent}!important;background:${C.accentSoft}}#${key} .yz-r-${i}:focus-visible~.yz-cs .yz-c-${i}{outline:2px solid ${C.accent};outline-offset:2px}`)
+    .join('');
+  // Kartın kenarı satır içi stilde (e-postayla ortak); seçili ve üzerine gelinmiş kenar rengi onu ezmeli
+  const css = `#${key} .yz-l{display:none}#${key} .yz-c:hover{border-color:${C.accent}!important}${rules}`;
+  return `<tr><td><div id="${key}" style="position:relative"><style>${css}</style>${inputs}${row}<div class="yz-ls">${lists}</div></div></td></tr>`;
 }
 
+/** Yazarlar hedefin tamamlanma oranına göre (puana göre değil: puan gösterilmez), eşitse çok biten önce */
+const byTargetDone = <T extends { ratioPct: number; delivered: number; name: string }>(writers: T[]): T[] =>
+  [...writers].sort((a, b) => b.ratioPct - a.ratioPct || b.delivered - a.delivered || a.name.localeCompare(b.name, 'tr'));
+
 /**
- * Bölüm: yazar hedefleri ve puanlar (yalnızca hedef tanımlıysa). Puan her zaman son 7 güne bakar. Kullanıcı isteğiyle
- * kaldırılanlar (2026-11-26, geri getirme): başlığın altındaki "Son 7 günde … kim haftalık hedefini tutturdu" yazısı ve
- * üstteki üç kutu (yazar sayısı, hedefini tutan, ortalama puan).
+ * Bölüm: yazar hedefleri (yalnızca hedef tanımlıysa), son 7 gün. Her yazar için yalnızca atanan hedeften kaçını
+ * bitirdiği görünür (kullanıcı isteği 2026-11-29: "atanan hedeften kaç tanesini gerçekleştirdiğini görmemiz yeterli");
+ * sıra hedefin tamamlanma oranına göre. Kullanıcı isteğiyle kaldırılanlar (geri getirme): puan ve "puan" yazısı, geri
+ * gönderilen makale sayısı ve puan cezası "(−5)", "Geri gönderilen: …" satırı (2026-11-29; puan yine hesaplanır ve
+ * arşive yazılır); başlığın altındaki "Son 7 günde … kim haftalık hedefini tutturdu" yazısı ve üstteki üç kutu (yazar
+ * sayısı, hedefini tutan, ortalama puan; 2026-11-26).
+ *
+ * Her yazar bir kart, bütün kartlar yan yana tek satırda (kullanıcı isteği 2026-11-29): halka (hedefin yüzdesi), ad,
+ * "biten / hedef makale" ve hedefi tuttuysa "Hedef tuttu". Biten makaleler kartta yazmaz; panelde karta tıklayınca
+ * kartların altında o yazarın bu hafta biten makaleleri açılır, yeniden tıklayınca kapanır (kullanıcı isteği). Panel
+ * HTML'i betiksiz gömüldüğü için açma kapama gizli onay kutusu ve etiketle, yalnızca CSS ile; e-postada yalnızca kartlar.
  */
-function writersSection({ s, brand, limits, nums }: Ctx): string[] {
+function writersSection({ s, brand, nums }: Ctx): string[] {
   const w = s.writers;
   if (!w || !nums.writers) return [];
   const rows = [sectionHead(nums.writers, SECTIONS.writers.id, SECTIONS.writers.title, '', brand)];
   if (!w.approvalStage) {
     rows.push(emptyLine('Panoda yazım aşaması bulunamadığı için biten makaleler sayılamadı. WRITER_LIST_NAMES ("Yazım aşamaları") ayarını kontrol edin.'));
   }
-  if (w.writers.length) {
-    // Her yazar: solda hedef halkası, ortada ad, durum ve hedefe doğru çubuk, sağda puan; altında sayılan makaleler.
-    // İlk yazarın üstünde çizgi yok (doğrudan bölüm başlığının altında)
-    for (const [i, x] of w.writers.entries()) {
-      const tone = scoreTone(x.met, x.ratioPct);
-      const facts = [`<strong style="color:${C.ink}">${n(x.delivered)} / ${n(x.target)}</strong> makale`, x.returned ? `<span style="color:${C.red}">${n(x.returned)} geri gönderildi (−${n(x.returned * w.returnPenalty)})</span>` : ''].filter(Boolean);
-      const detail = [
-        x.delivered ? `Biten: ${cardNames(x.deliveredCards, limits.completed || 3)}` : '',
-        x.returned ? `<span style="color:${C.red}">Geri gönderilen: ${cardNames(x.returnedCards, 3)}</span>` : '',
-      ].filter(Boolean);
-      rows.push(`<tr><td style="${i ? `padding:10px 0 8px;border-top:1px solid ${C.rule}` : 'padding:0 0 8px'}">
-        ${table(`<tr>
-          <td width="60" valign="middle">${ring(x.ratioPct, tone.fill, 48)}</td>
-          <td valign="middle" style="padding-right:12px">
-            <div style="font:600 16px/1.25 ${FONT};color:${C.ink}">${esc(x.name)} &nbsp;${chip(x.met ? 'Hedef tuttu' : `%${n(x.ratioPct)}`, tone.fg, tone.bg)}</div>
-            <div style="padding-top:5px">${bar(x.delivered, x.target, tone.fill, 8)}</div>
-            <div style="font:400 13px/1.3 ${FONT};color:${C.muted};padding-top:3px">${facts.join(' &nbsp;·&nbsp; ')}</div>
-          </td>
-          <td width="64" align="right" valign="middle" style="white-space:nowrap">
-            <div style="font:700 28px/1 ${FONT};color:${tone.fg};letter-spacing:-.03em;font-variant-numeric:tabular-nums">${n(x.score)}</div>
-            <div style="font:500 12px/1.3 ${FONT};color:${C.muted};padding-top:2px">puan</div>
-          </td>
-        </tr>`)}
-        ${detail.length ? `<div style="font:400 13px/1.35 ${FONT};color:${C.muted};padding:6px 0 0 60px">${detail.join('<br>')}</div>` : ''}
-      </td></tr>`);
-    }
-  }
+  if (w.writers.length) rows.push(writerCards(s.board.id, byTargetDone(w.writers)));
   // "Biten" ve puan tanımını anlatan açıklama notu kullanıcı isteğiyle kaldırıldı (tanım README'de)
   if (w.unknownTargets.length) {
     rows.push(noteLine(`<span style="color:${C.amber}">Hedefi girilmiş ama panoda bulunamayan: ${w.unknownTargets.map(esc).join(', ')}.</span>`));
@@ -715,9 +745,9 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     if (s.writers && nums.writers) {
       // Başlığın yanındaki açıklama kullanıcı isteğiyle kaldırıldı; satırlar paneldeki gibi kendini anlatır
       lines.push('', head('writers'));
-      for (const x of s.writers.writers) {
-        const ret = x.returned ? `, ${x.returned} geri gönderildi` : '';
-        lines.push(`- ${x.name}: ${x.delivered} / ${x.target} makale${ret} → ${x.score} puan${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
+      // Yalnızca atanan hedeften kaçı bitti (puan ve geri gönderilenler kullanıcı isteğiyle gösterilmez, 2026-11-29)
+      for (const x of byTargetDone(s.writers.writers)) {
+        lines.push(`- ${x.name}: ${x.delivered} / ${x.target} makale${x.met ? ' (hedef tuttu)' : ` (%${x.ratioPct})`}`);
       }
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }

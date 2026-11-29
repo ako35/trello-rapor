@@ -315,16 +315,51 @@ describe('HTML rapor', () => {
     }
   });
 
-  it('Yazar hedefleri: puan kartları var; "Biten" ve puan tanımını anlatan açıklama notu yok (kullanıcı isteği)', () => {
+  it('Yazar hedefleri: yan yana yazar kartları, yalnızca "biten / hedef"; puan yok; panelde karta tıklayınca biten makaleler (kullanıcı isteği 2026-11-29)', () => {
     const snap = demoSnapshot(NOW);
     const opts = analyzeOptions(loadConfig({}), NOW, 7);
-    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2 }) };
-    assert.ok(s.writers.writers.length > 0, 'hedefi olan yazar var');
-    const r = renderReport([s], meta);
-    assert.match(r.html, />Yazar hedefleri</);
-    assert.match(r.html, />puan<\/div>/);
-    // Düz metin satırları paneldeki gibi: biten / hedef makale → puan (başlığın yanındaki açıklama kaldırıldı)
-    assert.match(r.text, /YAZAR HEDEFLERİ\n- [^\n]+: \d+ \/ 2 makale(, \d+ geri gönderildi)? → \d+ puan/);
+    // Örnek veride son 7 günde Mehmet Kaya 1 makale bitirdi, diğerleri bitirmedi
+    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2, 'Mehmet Kaya': 2 }) };
+    const ws = s.writers.writers;
+    assert.ok(ws.length === 3 && ws.some((x) => x.delivered > 0), 'hedefi olan ve makale bitiren yazar var');
+    // Puan hesaplanmaya devam eder (arşiv), ama raporda görünmez; geri gönderilen de ceza da görünmez
+    const withReturn = { ...s, writers: { ...s.writers, writers: ws.map((x, i) => (i ? x : { ...x, returned: 1, score: 77 })) } };
+    const r = renderReport([withReturn], meta);
+    const panel = renderPanelHtml([withReturn], meta);
+    const sec = (html: string): string => html.slice(html.indexOf('>Yazar hedefleri</div>'), html.indexOf('>Makale aşamaları</div>'));
+    const order = [...ws].sort((a, b) => b.ratioPct - a.ratioPct || b.delivered - a.delivered || a.name.localeCompare(b.name, 'tr'));
+    for (const html of [r.html, panel]) {
+      const w = sec(html);
+      for (const gone of ['puan', '>77<', 'geri gönderildi', 'Geri gönderilen', '(−', 'Biten:']) assert.ok(!w.includes(gone), `kaldırıldı: ${gone}`);
+      // Kartlar tek satırda (tek <tr>), hedefin tamamlanma oranına göre sıralı; her kartta "biten / hedef makale"
+      const cardsRow = w.slice(w.indexOf('yz-cs'));
+      const row = cardsRow.slice(0, cardsRow.indexOf('</tr>'));
+      const names = [...row.matchAll(/overflow-wrap:anywhere">([^<]+)<\/div>/g)].map((m) => m[1]);
+      assert.deepEqual(names, order.map((x) => x.name), 'bütün yazarlar aynı satırda, oran sırasıyla');
+      for (const x of ws) assert.ok(row.includes(`>${x.delivered} / ${x.target}</strong> makale`), `${x.name}: biten / hedef`);
+      if (ws.some((x) => x.met)) assert.ok(row.includes('>Hedef tuttu</div>'));
+    }
+    // Panel: her kart bir etiket, gizli kutuyu açar; kutu işaretliyken kartların altında o yazarın bu hafta biten makaleleri
+    const w = sec(panel);
+    assert.equal(w.match(/<label for="yz-[^"]+-\d+" class="yz-c /g)?.length, ws.length);
+    assert.equal(w.match(/<input type="checkbox" id="yz-[^"]+-\d+"/g)?.length, ws.length);
+    assert.match(w, /\.yz-l\{display:none\}/);
+    assert.match(w, /\.yz-r-0:checked~\.yz-ls \.yz-l-0\{display:block\}/);
+    const done = order.find((x) => x.delivered > 0)!;
+    const from = w.slice(w.indexOf(`yz-l yz-l-${order.indexOf(done)}"`));
+    const list = from.slice(0, from.indexOf('</ul>'));
+    assert.match(list, new RegExp(`· bu hafta biten ${done.delivered} makale`));
+    for (const c of done.deliveredCards) assert.match(list, new RegExp(`<li[^>]*>(<a [^>]*>)?${esc(c.name)}(</a>)?</li>`), `listede: ${c.name}`);
+    // Makale bitirmeyen yazarın listesi bunu söyler
+    const idle = order.findIndex((x) => x.delivered === 0);
+    assert.match(w.slice(w.indexOf(`yz-l yz-l-${idle}"`)), /^[^]*?Bu hafta biten makale yok\./);
+    // E-posta: tıklama çalışmaz; yalnızca kartlar, liste ve kutu yok
+    const e = sec(r.html);
+    assert.ok(!e.includes('<input') && !e.includes('<label') && !e.includes('yz-l '), 'e-postada açılan liste yok');
+    // Düz metin: her yazar bir satır, yalnızca biten / hedef
+    const text = r.text.slice(r.text.indexOf('YAZAR HEDEFLERİ'), r.text.indexOf('MAKALE AŞAMALARI'));
+    assert.match(text, /^YAZAR HEDEFLERİ\n- [^\n]+: \d+ \/ 2 makale \((hedef tuttu|%\d+)\)\n/);
+    assert.ok(!text.includes('puan') && !text.includes('geri gönderildi'), 'düz metinde puan ve geri gönderilen yok');
     for (const gone of ['Biten: makalenin', 'Biten: revizeye', 'görevin tamamlandığı', 'yeniden teslimler sayılmaz', 'Hedef haftalıktır', 'Puan: hedefin tamamı']) {
       assert.ok(!r.html.includes(gone) && !r.text.includes(gone), gone);
     }
@@ -346,7 +381,7 @@ describe('HTML rapor', () => {
       for (const gone of ['Son 7 günde', 'hedefini tutturdu', 'hedefini tuttu', 'ortalama puan', '>yazar</div>']) {
         assert.ok(!writers.includes(gone), `Yazar hedefleri: kaldırıldı: ${gone}`);
       }
-      assert.match(writers, />puan<\/div>/, 'yazar puan kartları kalır');
+      assert.match(writers, /<\/strong> makale<\/div>/, 'yazar kartları kalır');
       assert.ok(!html.includes('Dikkat isteyen') && !html.includes('makaleden)'), '"Dikkat isteyen" kutusu kaldırıldı');
       const series = html.slice(html.indexOf('>Seriler</div>'));
       assert.ok(!series.includes('yüzde kaçı') && !series.includes('en düşük oran önce'), 'Seriler alt yazısı kaldırıldı');

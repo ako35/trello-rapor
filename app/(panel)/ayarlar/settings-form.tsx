@@ -55,8 +55,8 @@ export function SettingsForm({
   targets: Record<string, number>;
   /** Yazar olarak işaretli kişiler (kimlik); yalnızca bunların hedef satırı görünür */
   writers: string[];
-  /** Puan kuralları (sunucudaki hesapla aynı sayılar) */
-  rules: { maxTarget: number; scoreCap: number; returnPenalty: number };
+  /** Hedef sınırı (sunucudaki doğrulamayla aynı sayı); puan raporda gösterilmediği için puan kuralları burada yok */
+  rules: { maxTarget: number };
 }) {
   const [state, action] = useActionState<SettingsState, FormData>(saveSettingsAction, { version: 0 });
   const raw = state.raw;
@@ -169,7 +169,7 @@ export function SettingsForm({
 
       <Card
         title="Yazar hedefleri"
-        description={`Haftalık hedef: yazarın bir haftada bitirmesi beklenen makale sayısı; makalenin revizeye ya da onaya gitmesi bitmiş sayılır. Hedefi boş bırakılan yazar puanlanmaz. Puan: hedefin tamamı 100, fazlası en fazla ${rules.scoreCap}; teslimden sonra yazım listesine geri gönderilen her makale −${rules.returnPenalty}.`}
+        description="Haftalık hedef: yazarın bir haftada bitirmesi beklenen makale sayısı; makalenin revizeye ya da onaya gitmesi bitmiş sayılır. Raporda her yazarın son 7 günde hedefinden kaçını bitirdiği görünür; hedefi boş bırakılan yazar raporda yer almaz."
       >
         {membersError ? (
           <Notice tone="warn" title="Kişiler Trello'dan alınamadı">
@@ -189,7 +189,7 @@ export function SettingsForm({
                 Yazarları seç <span className="font-normal text-muted">({writerIds.length} / {members.length} kişi yazar)</span>
               </summary>
               <div className="border-t border-line px-3 py-3">
-                <p className="mb-3 text-xs text-muted">Yalnızca işaretli kişiler hedef alır ve raporda puanlanır. Değişiklik &quot;Kaydet&quot; ile geçerli olur.</p>
+                <p className="mb-3 text-xs text-muted">Yalnızca işaretli kişiler hedef alır ve raporda görünür. Değişiklik &quot;Kaydet&quot; ile geçerli olur.</p>
                 <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
                   {members.map((m) => (
                     <label key={m.id} className="flex min-w-0 items-center gap-2 text-sm">

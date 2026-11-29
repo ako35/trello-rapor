@@ -124,6 +124,13 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
 
 ### Yazar hedefleri ve puan
 
+- **Puan raporda gösterilmez** (kullanıcı isteği 2026-11-29: "atanan hedeften kaç tanesini gerçekleştirdiğini görmemiz
+  yeterli"; panel, e-posta, düz metin; Ayarlar'daki puan açıklaması da çıktı). Geri gönderilen sayısı, puan cezası ve
+  "Biten: …" / "Geri gönderilen: …" satırları da kaldırıldı (geri getirme). Puan yine hesaplanır ve arşive yazılır.
+- Her yazar **bir kart, kartlar yan yana tek satırda** (kullanıcı isteği 2026-11-29): halka (hedefin yüzdesi), ad,
+  "biten / hedef makale", hedefi tuttuysa "Hedef tuttu"; sıra hedefin tamamlanma oranı. **Panelde karta tıklayınca**
+  kartların altında o yazarın bu hafta biten makaleleri açılır, yeniden tıklayınca kapanır (betiksiz: gizli onay kutusu
+  ve etiket, CSS; `writerCards` in `src/report/html.ts`). E-postada yalnızca kartlar.
 - Yazarlar panelde "Yazarları seç" ile işaretlenir (Trello verisi yazarı ayırt edemez; Kontrol Seo çoğu karta ortak atanır).
 - "Biten" = makalenin yazım/transkript listesinden Makale Revize'ye ya da onay aşamalarına **ilk** girişi; revizeye
   gitmek görevin tamamlanması sayılır. Yeniden teslimler sayılmaz. O anda karta atanmış kişiye sayılır.

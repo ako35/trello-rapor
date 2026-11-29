@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Notice, PageHeader, SetupError } from '../../_components/ui.tsx';
 import { MAX_WRITER_TARGET } from '../../../src/config.ts';
-import { resolveTargets, RETURN_PENALTY, SCORE_CAP } from '../../../src/report/writers.ts';
+import { resolveTargets } from '../../../src/report/writers.ts';
 import { boardMembers } from '../../_lib/members.ts';
 import { panel } from '../../_lib/panel.ts';
 import { SettingsForm } from './settings-form.tsx';
@@ -36,7 +36,7 @@ export default async function SettingsPage() {
           membersError={membersError}
           targets={targets}
           writers={writers}
-          rules={{ maxTarget: MAX_WRITER_TARGET, scoreCap: SCORE_CAP, returnPenalty: RETURN_PENALTY }}
+          rules={{ maxTarget: MAX_WRITER_TARGET }}
         />
       </div>
     </>
