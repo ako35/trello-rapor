@@ -57,6 +57,9 @@ da güncelle.
   sayfada) önizlerken `:root{--font-inter:…}` tanımla ve `-webkit-text-size-adjust:100%` ver: `--font-sans`
   `var(--font-inter)`'a dayanır, tanımsızsa bütün `font:` kısaltmaları geçersiz olur ve yazılar 16 px serif görünür.
   Taşmayı `innerWidth` ile değil `scrollWidth > clientWidth` ile ölç (telefon taklidinde innerWidth içerikle büyür).
+- Bu bilgisayarda bellek az: testleri dosya dosya çalıştır. `archive` ve `panel-report` gömülü WASM veritabanı (pglite)
+  açar; boş bellek düşükse "WebAssembly.Memory(): could not allocate memory" ile düşer ya da takılır (kod hatası değil).
+  Önizleme sunucusunu ve tarayıcı sekmesini kapatıp yeniden çalıştır; bunlara `--max-old-space-size` verme.
 - Windows'ta dosyalar CRLF; düzenleme betikleri satır sonlarını korumalı.
 
 ## Rapor: kullanıcı kararları (2026-11)
@@ -132,6 +135,8 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
   tıklayınca** kartların altında **yalnızca o yazarın** bu hafta biten makaleleri açılır; başka karta tıklamak öncekini,
   aynı karta yeniden tıklamak listeyi kapatır (betiksiz: aynı gruptaki gizli radyo düğmeleri ve etiketler, CSS; seçili
   kartın vurgulu kopyası "hiçbiri" düğmesinin etiketi; `writerCards` in `src/report/html.ts`). E-postada yalnızca kartlar.
+  Dar ekran (2026-11-29 düzeltmesi): ad `overflow-wrap:break-word` (anywhere değil; "Muhamme|d" diye bölüyordu), panelde
+  kart dikey esnek kutu ve oran/çubuk `margin-top:auto` ile altta; mobileCss `.yz-p/.yz-n/.yz-k`. 320–1440 px arası ölçüldü.
 - Yazarlar panelde "Yazarları seç" ile işaretlenir (Trello verisi yazarı ayırt edemez; Kontrol Seo çoğu karta ortak atanır).
 - "Biten" = makalenin yazım/transkript listesinden Makale Revize'ye ya da onay aşamalarına **ilk** girişi; revizeye
   gitmek görevin tamamlanması sayılır. Yeniden teslimler sayılmaz. O anda karta atanmış kişiye sayılır.

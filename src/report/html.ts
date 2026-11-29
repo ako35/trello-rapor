@@ -294,6 +294,9 @@ function moreLine(hidden: number, boardUrl: string, _brand: string, noun = 'maka
 const mobileCss = (scope: string): string => `@media (max-width: 540px) {
   ${scope}.card { padding:12px 14px 10px !important; }
   ${scope}.av { display:none !important; }
+  ${scope}.yz-p { padding-left:3px !important; padding-right:3px !important; }
+  ${scope}.yz-n { font-size:13px !important; min-height:2.5em; }
+  ${scope}.yz-k { font-size:10px !important; min-height:2.6em; }
 }`;
 
 /** Cümle içinde dönem: "bu hafta", "bu ay", "son 10 günde" */
@@ -386,22 +389,28 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
   const width = Math.floor((100 - gap * (writers.length - 1)) / writers.length);
   const cardStyle = (on = false): string =>
     `border:1px solid ${on ? C.accent : C.rule};border-radius:12px;padding:10px 8px;text-align:center${on ? `;background:${C.accentSoft}` : ''}`;
+  // Dar ekran (mobileCss): ad 13 px ve en az iki satır yer kaplar, kartın yan boşluğu daralır, "yazılan / hedef" 10 px ve
+  // her kartta iki satırlık yer (kartın genişliğine göre bir ya da iki satıra düşse de oranlar kaymaz).
+  // Ad yalnızca kelime aralarından kırılır (overflow-wrap:anywhere "Muhamme|d" diye bölüyordu). Panelde oran, açıklama
+  // ve çubuk kartın altına yaslanır (margin-top:auto): ad kaç satır olursa olsun oranlar ve çubuklar aynı hizada.
   const inner = (x: WriterScore): string => {
     const tone = scoreTone(x.met, x.ratioPct);
-    return `<div style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:anywhere">${esc(x.name)}</div>
-      <div style="font:700 24px/1.1 ${FONT};color:${tone.fg};letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:6px">${n(x.delivered)}<span style="font-weight:500;color:${C.faint}"> / </span>${n(x.target)}</div>
-      <div style="font:400 11px/1.3 ${FONT};color:${C.muted};padding-top:1px">yazılan / hedef</div>
-      <div style="padding-top:7px">${bar(x.delivered, x.target, tone.fill, 6)}</div>`;
+    return `<div class="yz-n" style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(x.name)}</div>
+      <div class="yz-s" style="margin-top:auto">
+        <div style="font:700 24px/1.1 ${FONT};color:${tone.fg};letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:6px">${n(x.delivered)}<span style="font-weight:500;color:${C.faint}"> / </span>${n(x.target)}</div>
+        <div class="yz-k" style="font:400 11px/1.3 ${FONT};color:${C.muted};padding-top:1px">yazılan / hedef</div>
+        <div style="padding-top:7px">${bar(x.delivered, x.target, tone.fill, 6)}</div>
+      </div>`;
   };
   // Kartlar eşit yükseklikte (kullanıcı isteği 2026-11-29): satırdaki hücreler zaten eşit boydadır. Panelde kart tıklanan
   // etiket olduğu için hücrenin tam boyuna uzatılır (hücrede height:1px, etikette height:100%: tarayıcı satır boyuna
   // açar); e-postada bu her istemcide çalışmadığından kenar doğrudan hücrededir.
-  const label = 'height:100%;box-sizing:border-box;cursor:pointer';
+  const label = 'height:100%;box-sizing:border-box;cursor:pointer;flex-direction:column';
   const cards = writers
     .map((x, i) => {
       const cell = PANEL
-        ? `<td width="${width}%" valign="top" style="height:1px"><label for="${key}-${i}" class="yz-c yz-a yz-a-${i}" title="Bu hafta biten makaleleri görmek için tıklayın" style="${label};${cardStyle()}">${inner(x)}</label><label for="${key}-x" class="yz-c yz-b yz-b-${i}" title="Kapatmak için tıklayın" style="${label};${cardStyle(true)}">${inner(x)}</label></td>`
-        : `<td width="${width}%" valign="top" style="${cardStyle()}">${inner(x)}</td>`;
+        ? `<td width="${width}%" valign="top" style="height:1px"><label for="${key}-${i}" class="yz-c yz-a yz-a-${i} yz-p" title="Bu hafta biten makaleleri görmek için tıklayın" style="${label};${cardStyle()}">${inner(x)}</label><label for="${key}-x" class="yz-c yz-b yz-b-${i} yz-p" title="Kapatmak için tıklayın" style="${label};${cardStyle(true)}">${inner(x)}</label></td>`
+        : `<td width="${width}%" valign="top" class="yz-p" style="${cardStyle()}">${inner(x)}</td>`;
       return `${i ? `<td width="${gap}%" style="font-size:0;line-height:0">&nbsp;</td>` : ''}${cell}`;
     })
     .join('');
@@ -431,13 +440,13 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
   const rules = writers
     .map(
       (_, i) =>
-        `#${key} .yz-r-${i}:checked~.yz-cs .yz-a-${i}{display:none}#${key} .yz-r-${i}:checked~.yz-cs .yz-b-${i}{display:block}` +
+        `#${key} .yz-r-${i}:checked~.yz-cs .yz-a-${i}{display:none}#${key} .yz-r-${i}:checked~.yz-cs .yz-b-${i}{display:flex}` +
         `#${key} .yz-r-${i}:checked~.yz-ls .yz-l-${i}{display:block}` +
         `#${key} .yz-r-${i}:focus-visible~.yz-cs .yz-c{outline:2px solid ${C.accent};outline-offset:2px}`,
     )
     .join('');
   // Kartın kenarı satır içi stilde (e-postayla ortak); üzerine gelinmiş kenar rengi onu ezmeli
-  const css = `#${key} .yz-c{display:block}#${key} .yz-b{display:none}#${key} .yz-l{display:none}#${key} .yz-c:hover{border-color:${C.accent}!important}${rules}`;
+  const css = `#${key} .yz-c{display:flex}#${key} .yz-b{display:none}#${key} .yz-l{display:none}#${key} .yz-c:hover{border-color:${C.accent}!important}${rules}`;
   return `<tr><td><div id="${key}" style="position:relative"><style>${css}</style>${inputs}${row}<div class="yz-ls">${lists}</div></div></td></tr>`;
 }
 

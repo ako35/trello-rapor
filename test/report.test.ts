@@ -351,7 +351,7 @@ describe('HTML rapor', () => {
       const cardTds = [...row.matchAll(/<td width="\d+%" valign="top"/g)].map((m) => m.index!);
       assert.equal(cardTds.length, list.length, 'her yazar bir kart');
       assert.ok(!row.slice(cardTds[0], cardTds.at(-1)).includes('</tr><tr>'), 'kartlar tek satırda');
-      const names = [...new Set([...row.matchAll(/overflow-wrap:anywhere">([^<]+)<\/div>/g)].map((m) => m[1]))];
+      const names = [...new Set([...row.matchAll(/class="yz-n" style="[^"]*">([^<]+)<\/div>/g)].map((m) => m[1]))];
       assert.deepEqual(names, byDone(list).map((x) => x.name), 'bütün yazarlar aynı satırda, oran sırasıyla');
       const ratioColor = (x: (typeof ws)[number]): string => {
         const m = new RegExp(`font:700 24px[^"]*color:([^;]+);[^"]*">${x.delivered}<span[^>]*> / </span>${x.target}</div>`).exec(row);
@@ -373,7 +373,7 @@ describe('HTML rapor', () => {
     assert.equal(w.match(new RegExp(`<label for="${key}-\\d+" class="yz-c yz-a `, 'g'))?.length, ws.length);
     assert.equal(w.match(new RegExp(`<label for="${key}-x" class="yz-c yz-b `, 'g'))?.length, ws.length);
     assert.match(w, /\.yz-b\{display:none\}#yz-[^ ]+ \.yz-l\{display:none\}/);
-    assert.match(w, /\.yz-r-0:checked~\.yz-cs \.yz-a-0\{display:none\}#yz-[^ ]+ \.yz-r-0:checked~\.yz-cs \.yz-b-0\{display:block\}#yz-[^ ]+ \.yz-r-0:checked~\.yz-ls \.yz-l-0\{display:block\}/);
+    assert.match(w, /\.yz-r-0:checked~\.yz-cs \.yz-a-0\{display:none\}#yz-[^ ]+ \.yz-r-0:checked~\.yz-cs \.yz-b-0\{display:flex\}#yz-[^ ]+ \.yz-r-0:checked~\.yz-ls \.yz-l-0\{display:block\}/);
     const done = order.find((x) => x.delivered > 0)!;
     const from = w.slice(w.indexOf(`yz-l yz-l-${order.indexOf(done)}"`));
     const list = from.slice(0, from.indexOf('</ul>'));
@@ -386,8 +386,21 @@ describe('HTML rapor', () => {
     const e = sec(r.html);
     assert.ok(!e.includes('<input') && !e.includes('<label') && !e.includes('yz-l '), 'e-postada açılan liste yok');
     // Kartlar eşit yükseklikte (kullanıcı isteği 2026-11-29): panelde etiket hücrenin tam boyunda, e-postada kenar hücrede
-    assert.equal(w.match(/<td width="\d+%" valign="top" style="height:1px"><label [^>]*style="height:100%;box-sizing:border-box;cursor:pointer;border:1px solid /g)?.length, ws.length);
-    assert.equal(e.match(/<td width="\d+%" valign="top" style="border:1px solid [^"]*border-radius:12px/g)?.length, ws.length);
+    assert.equal(w.match(/<td width="\d+%" valign="top" style="height:1px"><label [^>]*style="height:100%;box-sizing:border-box;cursor:pointer;flex-direction:column;border:1px solid /g)?.length, ws.length);
+    // Dar ekranda bozulmalar giderildi (kullanıcı ekran görüntüsü 2026-11-29): ad kelime ortasından bölünmez ("Muhamme|d"),
+    // oran/açıklama/çubuk kartın altına yaslanır (ad kaç satır olursa olsun hizalı), dar ekranda yazılar küçülür
+    for (const html of [panel, r.html]) {
+      const sw = sec(html);
+      assert.ok(!sw.includes('overflow-wrap:anywhere'), 'ad kelime ortasından bölünmez');
+      assert.equal(sw.match(/<div class="yz-n" style="[^"]*overflow-wrap:break-word">/g)?.length, ws.length * (html === panel ? 2 : 1));
+      assert.equal(sw.match(/<div class="yz-s" style="margin-top:auto">/g)?.length, ws.length * (html === panel ? 2 : 1));
+      assert.match(html, /\.yz-p \{ padding-left:3px !important; padding-right:3px !important; \}/);
+      assert.match(html, /\.yz-n \{ font-size:13px !important; min-height:2\.5em; \}/);
+      assert.match(html, /\.yz-k \{ font-size:10px !important; min-height:2\.6em; \}/);
+    }
+    assert.match(w, /\.yz-c\{display:flex\}#yz-[^ ]+ \.yz-b\{display:none\}/, 'panelde kart dikey esnek kutu');
+    assert.match(w, /\.yz-r-0:checked~\.yz-cs \.yz-b-0\{display:flex\}/);
+    assert.equal(e.match(/<td width="\d+%" valign="top" class="yz-p" style="border:1px solid [^"]*border-radius:12px/g)?.length, ws.length);
     assert.match(e, /<table [^>]*style="border-collapse:collapse;border-collapse:separate">[^]*?yz-|<div class="yz-cs"><table [^>]*border-collapse:separate/);
     // Düz metin: her yazar bir satır, yalnızca biten / hedef
     const text = r.text.slice(r.text.indexOf('YAZAR HEDEFLERİ'), r.text.indexOf('MAKALE AŞAMALARI'));
