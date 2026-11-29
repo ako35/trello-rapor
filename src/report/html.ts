@@ -1,4 +1,4 @@
-import { NO_LABEL, sumTotals, UNASSIGNED, type BoardStats, type CardRef, type SeriesStat, type StagePhase, type Totals } from './analyze.ts';
+import { sumTotals, UNASSIGNED, type BoardStats, type CardRef, type StagePhase, type Totals } from './analyze.ts';
 import type { WriterScore } from './writers.ts';
 
 /**
@@ -11,7 +11,7 @@ import type { WriterScore } from './writers.ts';
  * çubuğuyla gösterilir. Panel sürümünde halkalar gerçek orandadır (conic-gradient); e-postada renkli çerçeve.
  *
  * Rapor bir makale üretim hattını numaralı bölümlerle, sade bir dille anlatır:
- *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makale aşamaları · Seriler
+ *   Özet · (Yazar hedefleri, yalnızca hedef tanımlıysa) · Makale aşamaları
  *   — numaralar sırayla, boşluksuz verilir.
  * Her bölümün başında hangi soruyu yanıtladığı yazar; teknik terimler (ortanca, giriş/çıkış) kullanılmaz.
  * Kullanıcı isteğiyle kaldırılanlar: ayrı "Yayına alınanlar" listesi (sayısı Özet'te kalır), başlık bandının
@@ -128,25 +128,21 @@ function mixHex(a: string, b: string, amount: number): string {
 
 /** Listelerde ve tablolarda gösterilecek en fazla satır; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
 export interface ListLimits {
-  /** Yazar hedeflerinde "Biten" satırındaki en fazla makale adı */
-  completed: number;
   /** "Makale aşamaları" listesinde proje başına en fazla makale: ilk kademede hepsi, e-posta sınırı aşılırsa daha az (panelde her zaman hepsi) */
   articles: number;
-  /** Kişi ve seri tablolarında en fazla satır (atanmamışlar satırı hariç) */
-  tableRows: number;
   /** full: pano başına tüm bölümler · summary: yalnızca ilerleme ve temel sayılar (çok pano) */
   sections: 'full' | 'summary';
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { completed: 8, articles: Number.POSITIVE_INFINITY, tableRows: 25, sections: 'full' },
-  { completed: 6, articles: 5, tableRows: 20, sections: 'full' },
-  { completed: 4, articles: 2, tableRows: 15, sections: 'full' },
-  { completed: 3, articles: 1, tableRows: 12, sections: 'full' },
+  { articles: Number.POSITIVE_INFINITY, sections: 'full' },
+  { articles: 5, sections: 'full' },
+  { articles: 2, sections: 'full' },
+  { articles: 1, sections: 'full' },
   // Makale adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
-  { completed: 0, articles: 0, tableRows: 10, sections: 'full' },
+  { articles: 0, sections: 'full' },
   // Son kademe (çok pano): pano başına özet; ayrıntı panelde ve Trello'da
-  { completed: 0, articles: 0, tableRows: 0, sections: 'summary' },
+  { articles: 0, sections: 'summary' },
 ];
 
 /** Gmail 102 KB'ı aşan iletileri "kırpılmış" gösterir; pay bırakılarak bu sınırın altında kalınır. */
@@ -156,23 +152,6 @@ export const MAX_EMAIL_BYTES = 95_000;
 export function minifyHtml(html: string): string {
   return html.replace(/\s{2,}/g, ' ').replace(/>\s+</g, '><').trim();
 }
-
-const LABEL_HEX: Record<string, string> = {
-  green: '#4BCE97',
-  yellow: '#F5CD47',
-  orange: '#FEA362',
-  red: '#F87168',
-  purple: '#9F8FEF',
-  blue: '#579DFF',
-  sky: '#6CC3E0',
-  lime: '#94C748',
-  pink: '#E774BB',
-  black: '#8590A2',
-};
-const NO_COLOR = '#C1C7D0';
-
-export const labelHex = (color: string | null): string =>
-  color ? (LABEL_HEX[color.replace(/_(dark|light)$/, '')] ?? NO_COLOR) : NO_COLOR;
 
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
@@ -238,9 +217,6 @@ function bar(value: number, max: number, color: string, height = 8, track = C.tr
     `background:${track};border-radius:${height / 2}px`,
   );
 }
-
-const swatch = (color: string): string =>
-  `<span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${color};margin-right:8px;vertical-align:middle"></span>`;
 
 /**
  * Bölüm başlığı (kartın üst satırı): yumuşak zeminli numara, ad ve bölümün yanıtladığı soru.
@@ -358,14 +334,14 @@ const asText = (s: string): string => s.replace(/[«»]/g, '');
 
 /**
  * Raporun bölümleri, rapordaki sırasıyla: numaralar ve düz metin başlıkları buradan gelir. Kullanıcı isteğiyle
- * kaldırılanlar (geri getirme): "Yayına alınanlar", "Makale süreleri", "Dikkat gerekenler", "Kişiler" bölümleri ve en
- * üstteki başlık bandı (dönem, rapor adı, pano, yayındaki pay rozeti; 2026-11-26). Dönem ve rapor adı konu satırında kalır.
+ * kaldırılanlar (geri getirme): "Yayına alınanlar", "Makale süreleri", "Dikkat gerekenler", "Kişiler" bölümleri, en
+ * üstteki başlık bandı (dönem, rapor adı, pano, yayındaki pay rozeti; 2026-11-26) ve "Seriler" bölümü (2026-11-29; seri
+ * sayıları analizde hesaplanır ve arşive yazılır). Dönem ve rapor adı konu satırında kalır.
  */
 const SECTIONS = {
   summary: { id: 'ozet', title: 'Özet' },
   writers: { id: 'hedefler', title: 'Yazar hedefleri' },
   stages: { id: 'asamalar', title: 'Makale aşamaları' }, // eski adı "Makale aşamaları" (kullanıcı isteğiyle 2026-11-26 değişti)
-  series: { id: 'seriler', title: 'Seriler' },
 } as const;
 type SectionKey = keyof typeof SECTIONS;
 type SectionNums = Record<SectionKey, number>;
@@ -657,42 +633,6 @@ export function waitGroups(s: BoardStats, cards: CardRef[]): { title: string; ca
   return watchLimits(s).map((w) => ({ title: shortStage(w.name), cards: cards.filter((c) => c.listName === w.name) }));
 }
 
-/** Yayındaki oran (yuvarlanmamış): sıralama için */
-const doneRatio = (x: SeriesStat): number => x.done / Math.max(1, x.done + x.active);
-
-/** Seriler yayındaki orana göre, en düşük oran önce (kullanıcı isteği); eşitse büyük seri önce, sonra ada göre */
-export const byProgress = (a: SeriesStat, b: SeriesStat): number =>
-  doneRatio(a) - doneRatio(b) || b.done + b.active - (a.done + a.active) || a.name.localeCompare(b.name, 'tr');
-
-/**
- * Seriler (etiketler): her serinin yayındaki oranı yatay çubuklarla, en düşük oran önce (kullanıcı isteği).
- * Çubuk serinin bütün makaleleridir (yayında + hatta), dolu kısım yayındaki pay; bütün çubuklar aynı 0–100 ölçeğinde.
- * Tek ölçü olduğu için tek renk (yeşil seri rengi, iz aynı rengin açık tonu); serinin Trello etiket rengi adın
- * yanındaki karede. Sınır aşılırsa en geride kalan seriler kalır; "Serisiz" her zaman sonda.
- */
-function seriesSection({ s, brand, limits, when, nums }: Ctx): string[] {
-  // Başlığın altındaki "Her serinin … yüzde kaçı yayında; en düşük oran önce" yazısı kullanıcı isteğiyle kaldırıldı (2026-11-26)
-  const rows = [sectionHead(nums.series, SECTIONS.series.id, SECTIONS.series.title, '', brand)];
-  const named = s.series.filter((x) => x.key !== NO_LABEL);
-  if (!named.length) {
-    return [...rows, emptyLine(s.series.length ? 'Kartlarda etiket yok; seri dökümü için kartlara seri etiketi ekleyin.' : 'Makale yok.')];
-  }
-  const shown = [...[...named].sort(byProgress).slice(0, limits.tableRows), ...s.series.filter((x) => x.key === NO_LABEL)];
-  const cell = `vertical-align:middle;border-top:1px solid ${C.rule}`;
-  const body = shown
-    .map((x) => {
-      const total = x.done + x.active;
-      const sub = [`${n(x.done)} / ${n(total)} yayında`, x.completed ? `<span style="color:${C.green};font-weight:600;white-space:nowrap">${when} +${n(x.completed)}</span>` : '']
-        .filter(Boolean)
-        .join(' · ');
-      return `<tr><td width="46%" style="padding:5px 10px 5px 0;${cell}"><div style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:anywhere">${swatch(x.key === NO_LABEL ? C.faint : labelHex(x.color))}${esc(x.name)}</div><div style="font:400 12px/1.25 ${FONT};color:${C.muted};padding-top:1px">${sub}</div></td><td style="padding:5px 0;${cell}"${hint(`${esc(x.name)}: ${n(x.done)} / ${n(total)} yayında`)}>${bar(x.done, total, C.series3, 10, C.series3Track)}</td><td width="44" align="right" style="padding:5px 0 5px 8px;${cell};font:700 14px/1.25 ${FONT};color:${C.ink}">%${x.progressPct}</td></tr>`;
-    })
-    .join('');
-  // Tablonun altındaki "Oran: …" açıklama notu kullanıcı isteğiyle kaldırıldı (2026-11-26)
-  rows.push(`<tr><td>${table(body + moreLine(named.length - Math.min(named.length, limits.tableRows), s.board.url, brand, 'seri', 3))}</td></tr>`);
-  return rows;
-}
-
 /** Özet dışındaki bölümler (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
 function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits, when: string, nums: SectionNums): string {
   const rows: string[] = [];
@@ -723,7 +663,7 @@ function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>,
   rows.push(
     sectionCard(writersSection(ctx)),
     sectionCard(stagesSection(ctx)),
-    sectionCard(seriesSection(ctx)),
+    // "Seriler" bölümü kullanıcı isteğiyle kaldırıldı (2026-11-29)
   );
   return table(rows.join(''));
 }
@@ -768,11 +708,6 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
         }
       }
     }
-    lines.push(
-      '',
-      head('series'),
-      ...s.series.filter((x) => x.key !== NO_LABEL).sort(byProgress).map((x) => `- ${x.name}: ${x.done} / ${x.done + x.active} yayında (%${x.progressPct})`),
-    );
   }
   lines.push('', `Oluşturulma: ${dates(meta.timezone).stamp(meta.generatedAt)}`);
   return lines.join('\n');

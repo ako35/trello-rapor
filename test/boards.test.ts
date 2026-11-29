@@ -156,14 +156,14 @@ describe('farklı pano türleri', () => {
     const r = renderWithinBudget([s], META);
     assert.ok(r.bytes <= MAX_EMAIL_BYTES, `rapor ${r.bytes} bayt`);
     assert.match(r.html, /makale daha/);
-    // 30 seri: tablo da kısaltılır, kalanı için panoya bağlantı (Kişiler bölümü kullanıcı isteğiyle kaldırıldı)
-    assert.match(r.html, /\+ \d+ seri daha — panoda görün/);
-    assert.ok(!r.html.includes('kişi daha'));
+    // Kişiler ve Seriler bölümleri kullanıcı isteğiyle kaldırıldı: 40 kişi ve 30 etiket raporda tablo olarak görünmez
+    assert.ok(!r.html.includes('kişi daha') && !r.html.includes('seri daha') && !r.html.includes('Etiket 1</div>'));
   });
 
   it('çok pano seçildiğinde e-posta özet hâline geçer ve sınıra sığar', () => {
     const l = [list('l1', 'Yapılacak', 1), list('l2', 'Bitti', 2)];
-    const boards = Array.from({ length: 25 }, (_, i) =>
+    // Seriler bölümü kaldırıldıktan sonra pano başına bölümler küçüldü: özet kademesine geçmek için daha çok pano gerekir
+    const boards = Array.from({ length: 45 }, (_, i) =>
       analyze(
         board({
           board: { id: `b${i}`, name: `Departman ${i}`, url: `https://trello.com/b/b${i}/d` },
@@ -176,7 +176,7 @@ describe('farklı pano türleri', () => {
     const r = renderWithinBudget(boards, META);
     assert.ok(r.bytes <= MAX_EMAIL_BYTES, `rapor ${r.bytes} bayt`);
     assert.match(r.html, /Ayrıntılar panoda/);
-    assert.match(r.html, /Departman 24/);
+    assert.match(r.html, /Departman 44/);
     assert.match(r.html, /kısaltıldı/);
   });
 });

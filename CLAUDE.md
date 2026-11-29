@@ -32,7 +32,7 @@ da güncelle.
 - Pano: "Hayalhanem Makale Fabrikası". Hat: Transkript ve İçerik Ekleme → Makaleye Başlananlar → Makale Revize →
   Makale İç Onay → Görsel Ekleme → SEO Çalışması Onay → Makale İstanbul Onay → Makale Yayına Hazır → Yayın Öncesi SEO
   Ayarları → Makale Canlı Yayında. "Onaylanmış Seriler" katalog listesidir, rapora girmez.
-- Panoda iki ayrı etiket aynı adı taşıyor ("TESETTÜR RİSALESİ"), Seriler'de iki satır görünür; bu veri kaynaklı.
+- Panoda iki ayrı etiket aynı adı taşıyor ("TESETTÜR RİSALESİ"); Seriler bölümü kaldırıldığı için raporda görünmez.
 - Paneldeki rapor sayfasının menüdeki adı **"Trello İş Raporu"** (telefonda "İş Raporu"; eski adı "Genel bakış",
   kullanıcı isteğiyle 2026-11-26).
 - Rapor sayfası **uzaklaştırılmış gibi küçük ve dar** görünür (kullanıcı isteği 2026-11-26: "zoom ayarıyla oynamış
@@ -62,7 +62,8 @@ da güncelle.
 ## Rapor: kullanıcı kararları (2026-11)
 
 Bölümler: **Özet**, (yazar hedefi varsa) **Yazar hedefleri**, **Makale aşamaları** (eski adı "Makaleler nerede?",
-kullanıcı isteğiyle 2026-11-26 değişti), **Seriler**.
+kullanıcı isteğiyle 2026-11-26 değişti). **Seriler** bölümü kullanıcı isteğiyle kaldırıldı (2026-11-29, "buna gerek
+yok"; geri getirme; seri sayıları analizde ve arşivde kalır).
 
 Kullanıcı isteğiyle kaldırılanlar (geri getirme): **en üstteki başlık bandı** (dönem, rapor adı, pano, "Yayında %…"
 rozeti; panel, e-posta ve düz metin; 2026-11-26), panel sayfasının **başlığı ve "Son güncelleme" satırı** (yalnızca
@@ -112,15 +113,13 @@ grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altında
   sayıya bakar (6,5 gün = 7).
 - Bir aşamaya iki kez giren makalede sayaç son girişten başlar. Kullanıcı "böyle kalsın" dedi; **bir daha önerme**.
 
-### Özet ve Seriler
+### Özet
 
 - Özet **yalnızca yayındaki pay grafiğidir** ("Yayında: 82 / 213 makale", yüzde ve çubuk; kullanıcı isteği 2026-11-26).
   Kaldırılanlar (geri getirme): dört kutu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor), önceki
   döneme göre değişim okları, "Oklar … değişimi gösterir" notu ve başlığın altındaki "Makalelerin ne kadarı canlı
   yayında" alt yazısı. Sayılar yine hesaplanır; arşive ve e-postanın konu
   satırına ("4 makale yayına alındı, 13 makale ilerledi") yazılır.
-- Seriler: yayındaki oran çubukları, **en düşük oran önce**; eşitse büyük seri önce; "Serisiz" sonda. Başlığın altındaki
-  yazı ve tablonun altındaki "Oran: …" açıklama notu kullanıcı isteğiyle kaldırıldı (2026-11-26; geri getirme).
 
 ### Yazar hedefleri ve puan
 
