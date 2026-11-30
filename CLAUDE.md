@@ -129,8 +129,8 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   panel, e-posta, düz metin; geri getirme). Satırdaki amber **"En uzun" rozeti de kaldırıldı** (kullanıcı isteği
   2026-12-01; `slowestStage` silindi; geri getirme): en uzun aşama yalnızca çubuğun boyundan anlaşılır.
 - **Gün sayıları küsuratsız** (kullanıcı isteği 2026-12-01: "ondalıksız sayı olsun"): `durationText` ile en yakın tam
-  güne (60,5 → 61), bir günden kısaysa "1 günden az"; analiz ve arşiv `avgDays`'i 0,1 güne yuvarlı tutar. Önceden
-  Transkript ve 3'ten az geçişli aşamalar seçilmiyordu; Transkript en uzun çubukken satır Makaleye Başlananlar'ı
+  güne (60,5 → 61), bir günden kısaysa "1 günden az"; analiz ve arşiv `avgDays`'i 0,1 güne yuvarlı tutar.
+- (Geçmiş) "En uzun" seçiminde önceden Transkript ve 3'ten az geçişli aşamalar seçilmiyordu; Transkript en uzun çubukken satır Makaleye Başlananlar'ı
   gösterdi ve kullanıcının kafası karıştı. Transkript'i ya da az geçişli aşamaları dışlamayı **bir daha önerme**.
 - Kullanıcı kararı (2026-11-30): **geri dönüş yeni iş gibi sıfırdan sayılır**, her aşamada (revizeden dönen makalenin
   İç Onay'a ikinci girişi ayrı iş; önceki kalışın üstüne eklenmez). **Atama süreye eklenmez**, sayacı bölmez: süre
