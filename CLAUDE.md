@@ -120,13 +120,14 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
 ### Ortalama kalma süresi (kullanıcı isteği 2026-11-29)
 
 - Grup başlığındaki ortalama (`İç Onay · 9 makale · ort. 34,9 gün`) uyarı grafiğiyle birlikte kaldırıldı (2026-11-30).
-- Bölümün tek içeriği karşılaştırma: "Ortalama kalma süresi · son 30 günde aşamadan çıkanlar", en uzun bekleme satırı ve
+- Bölümün tek içeriği karşılaştırma: "Ortalama kalma süresi · son 30 günde aşamadan çıkanlar" ve
   her aşama bir satır: ad, çubuk, ortalama gün (`stageDwell` in `analyze.ts`, `dwellRows`/`dwellText` in `html.ts`).
   Kullanıcı kararı 2026-11-30: **son bir ay (30 gün)** (`DWELL_WINDOW_DAYS`; önce 90 gündü). Eski arşiv kaydı kendi
   dönemini yazar ("son 90 günde"). Her geçiş ayrı; girişi geçmişten eski ve bir dakikadan kısa (yanlış taşıma) kalışlar
   girmez; arşivlenen ve yayına alınanlar dahil.
-- **En uzun bekleme = tablodaki en uzun çubuk**; hiçbir aşama hariç değil (kullanıcı kararı 2026-11-30). O satırda amber
-  "En uzun" rozeti de var (2026-11-30). Önceden
+- **"En uzun bekleme: … · ort. … gün" satırı kaldırıldı** (kullanıcı isteği 2026-12-01, "bunu yazmana gerek yok";
+  panel, e-posta, düz metin; geri getirme). En uzun aşama yalnızca satırındaki amber **"En uzun" rozetiyle** belli
+  (2026-11-30): en uzun çubuk, hiçbir aşama hariç değil (`slowestStage`). Önceden
   Transkript ve 3'ten az geçişli aşamalar seçilmiyordu; Transkript en uzun çubukken satır Makaleye Başlananlar'ı
   gösterdi ve kullanıcının kafası karıştı. Transkript'i ya da az geçişli aşamaları dışlamayı **bir daha önerme**.
 - Kullanıcı kararı (2026-11-30): **geri dönüş yeni iş gibi sıfırdan sayılır**, her aşamada (revizeden dönen makalenin
@@ -135,7 +136,7 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   Gerçek veride bağımsız hesapla birebir aynı çıktı (90 ve 30 günle, 2026-11-30).
 - Satırın altındaki iş sayısı ve panelde üzerine gelince açılan açıklama **kaldırıldı** (kullanıcı isteği 2026-11-30,
   "iş sayısını yazdırmana gerek yok"; panel, e-posta, düz metin; geri getirme). Sayılar analizde ve arşivde kalır.
-- Özet'teki "Öne çıkanlar" kutusu yine kaldırılmış durumda; "En uzun bekleme" yalnızca bu bölümde.
+- Özet'teki "Öne çıkanlar" kutusu yine kaldırılmış durumda; raporda "En uzun bekleme" yazısı hiçbir yerde yok.
 - Gerçek panoda son 30 gün (2026-11-30): Transkript 60,5 (en uzun bekleme); Yayına Hazır 24,2; İstanbul Onay 22,7;
   Yayın Öncesi SEO 17,4; Makaleye Başlananlar 10,9; İç Onay 10; Revize 9,2 gün.
 
