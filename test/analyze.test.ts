@@ -461,6 +461,43 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
     const quiet = analyze({ ...snap, actions: [] }, OPTS);
     assert.deepEqual(quiet.stageDwell, { windowDays: 90, stages: [] });
   });
+
+  it('geri dönüş yeni iş gibi sıfırdan sayılır (her aşamada), eski sürenin üstüne eklenmez; atama süreye eklenmez (kullanıcı kararı 2026-11-30)', () => {
+    const r = cardOf(9, 'R', 'yayinda', 60, { idMembers: ['yazar', 'kontrol', 'editor'] });
+    const assign = (daysAgo: number, who: string): TrelloAction => ({
+      id: `u-${daysAgo}-${who}`,
+      type: 'addMemberToCard',
+      date: at(daysAgo),
+      data: { card: { id: r.id, name: r.name }, idMember: who },
+    });
+    const only = {
+      ...snap,
+      cards: [r],
+      actions: [
+        create(r, 60, 'yazim'),
+        assign(58, 'yazar'), // yazım sırasında atama: süreye bir şey eklemez, sayacı bölmez
+        move(r, 50, 'yazim', 'revize'), // yazım 1. iş: 10 gün
+        move(r, 46, 'revize', 'yazim'), // revize 1. iş: 4 gün
+        assign(45, 'kontrol'),
+        move(r, 40, 'yazim', 'revize'), // yazım 2. iş: 6 gün (46 gün önceki dönüşten; 10 + 6 değil)
+        move(r, 38, 'revize', 'onay'), // revize 2. iş: 2 gün
+        assign(30, 'editor'),
+        move(r, 28, 'onay', 'revize'), // onay 1. iş: 10 gün
+        move(r, 27, 'revize', 'onay'), // revize 3. iş: 1 gün
+        move(r, 20, 'onay', 'yayinda'), // onay 2. iş: 7 gün (dönüşten; 10 + 7 değil)
+      ].reverse(),
+    };
+    const x = analyze(only, { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'], writerListNames: ['Başlanan'] });
+    // Ortalama işlerin ortalaması: toplanmış süre (yazım 16, revize 7, onay 17 gün) değil
+    assert.deepEqual(
+      x.stageDwell?.stages.map((st) => [st.name, st.avgDays, st.passes, st.cards]),
+      [
+        ['Makaleye Başlananlar', 8, 2, 1],
+        ['Makale Revize', 2.3, 3, 1],
+        ['Makale İç Onay', 8.5, 2, 1],
+      ],
+    );
+  });
 });
 
 describe('teslim tarihleri (kullanılıyorsa)', () => {

@@ -118,6 +118,10 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   **son 90 günde çıkanlar** (`DWELL_WINDOW_DAYS`; bütün geçmiş ve 30 gün seçilmedi). Her geçiş ayrı; girişi geçmişten
   eski ve bir dakikadan kısa (yanlış taşıma) kalışlar girmez; arşivlenen ve yayına alınanlar dahil.
 - **En uzun bekleme**: hazırlık aşaması (Transkript) tabloda görünür ama seçilmez (kullanıcı seçimi); en az 3 geçiş.
+- Kullanıcı kararı (2026-11-30): **geri dönüş yeni iş gibi sıfırdan sayılır**, her aşamada (revizeden dönen makalenin
+  İç Onay'a ikinci girişi ayrı iş; önceki kalışın üstüne eklenmez). **Atama süreye eklenmez**, sayacı bölmez: süre
+  aşamaya girişten çıkışa kadar. Ortalama işlerin ortalaması. Test: "geri dönüş yeni iş gibi sıfırdan sayılır".
+  Gerçek veride bağımsız hesapla birebir aynı çıktı (İç Onay 68 iş / 62 makale; 6 geri dönüş ayrı iş).
 - Özet'teki "Öne çıkanlar" kutusu yine kaldırılmış durumda; "En uzun bekleme" yalnızca bu bölümde.
 - Gerçek panoda (2026-11-29): Transkript 57,1; Makaleye Başlananlar 30,4 (en uzun bekleme); İstanbul Onay 26,1;
   Yayına Hazır 23,9; İç Onay 18,4; Yayın Öncesi SEO 11,6; Revize 10,7 gün.
