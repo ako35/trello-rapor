@@ -18,9 +18,12 @@ const demoStats = (snap = demoSnapshot(NOW)) => [analyze(snap, analyzeOptions(lo
 /** Daha çok aşamanın izlendiği ayarla (revize, iç onay ve uzman onayı da): kart çeşitleri ve kısaltma için */
 const watchStats = () => [analyze(demoSnapshot(NOW), analyzeOptions(loadConfig({ WATCH_STAGES: 'Başlanan=14,Revize=4,İç Onay=3,Uzman=30' }), NOW, 7))];
 /** Kaldırılan uyarı grafiğinin satırları (2026-11-30'dan beri hiç olmamalı): [makale, en son kimde, çubuk %, renk, gün] */
-/** "Ortalama kalma süresi" karşılaştırmasının satırları (uyarı grafiğinden ayrımı: 3 px boşluk): [aşama, çubuk %, renk, ortalama]: [aşama, "N makale", çubuk genişliği %, renk, ortalama] */
+/**
+ * "Ortalama kalma süresi" karşılaştırmasının satırları (uyarı grafiğinden ayrımı: 3 px boşluk):
+ * [aşama, çubuk %, renk, ortalama, rozet ("En uzun" ya da boş)]
+ */
 const dwellRows = (section: string): string[][] =>
-  [...section.matchAll(/<td width="46%" style="padding:3px[^>]*><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
+  [...section.matchAll(/<td width="46%" style="padding:3px[^>]*><div[^>]*>([^<]+)(?:<span[^>]*>([^<]*)<\/span>)?<\/div><\/td><td[^>]*><div style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => [m[1]!, m[3]!, m[4]!, m[5]!, m[2] ?? '']);
 const chartRows = (section: string): string[][] =>
   [...section.matchAll(/<td width="46%" style="padding:4px[^>]*><div[^>]*>(?:<a [^>]*>)?([^<]+)(?:<\/a>)?<\/div><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div(?: title="[^"]*")? style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
 
@@ -147,12 +150,14 @@ describe('HTML rapor', () => {
         }
         // Başlığın altındaki alt yazı da kaldırıldı (kullanıcı isteği 2026-11-26)
         assert.ok(!html.includes('Makalelerin ne kadarı'), 'Özet alt yazısı kaldırıldı');
-        // Kalan: yayındaki pay, yüzde ve çubuk
-        assert.match(summary, /Yayında<div[^>]*><strong[^>]*>12<\/strong> \/ 42 makale canlı yayında<\/div>/);
-        assert.match(summary, />%29<\/td>/);
+        // Kalan: yayındaki pay, yüzde ve çubuk; sayılar eşit genişlikte (tabular-nums)
+        assert.match(summary, /Yayında<div[^>]*tabular-nums"><strong[^>]*>12<\/strong> \/ 42 makale canlı yayında<\/div>/);
+        assert.match(summary, /tabular-nums">%29<\/td>/);
+        // Çubuğun altında hatta kalan makale sayısı (kullanıcı kararı 2026-11-30); kaldırılan dört kutu geri gelmez
+        assert.match(summary, /<strong[^>]*>30<\/strong> makale yayına hazırlanıyor<\/div>/);
       }
       const text = r.text.slice(0, r.text.indexOf('2. MAKALE AŞAMALARI'));
-      assert.equal(text, '1. ÖZET\nYayında: 12 / 42 makale (%29)\n\n');
+      assert.equal(text, '1. ÖZET\nYayında: 12 / 42 makale (%29)\n30 makale yayına hazırlanıyor\n\n');
       assert.ok(!r.text.includes('önceki dönem:'), 'düz metinde önceki dönem karşılaştırması da yok');
     }
     // Sayılar konu satırında kalır
@@ -177,6 +182,32 @@ describe('HTML rapor', () => {
     assert.ok(!html.includes('Bu raporda') && !html.includes('href="#'), 'panelde de içindekiler satırı yok');
     // Panel sürümünden sonra e-posta yine sabit renklerle üretilir
     assert.match(renderReport(demoStats(), meta).html, /background:#F2F4F7/);
+  });
+
+  it('panel ızgarası (kullanıcı isteği 2026-11-30): Özet ve Yazar hedefleri yan yana, Makale aşamaları altta; e-posta tablo düzeninde', () => {
+    const snap = demoSnapshot(NOW);
+    const opts = analyzeOptions(loadConfig({}), NOW, 7);
+    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2 }) };
+    const panel = renderPanelHtml([s], meta);
+    const cards = (html: string): string[] => [...html.matchAll(/class="(tr-card [^"]+)"/g)].map((m) => m[1]!);
+    assert.deepEqual(cards(panel), ['tr-card tr-g-yan', 'tr-card tr-g-yan', 'tr-card tr-g-tam']);
+    const at = (title: string): number => panel.indexOf(`>${title}</div>`);
+    assert.ok(at('Özet') > 0 && at('Özet') < at('Yazar hedefleri') && at('Yazar hedefleri') < at('Makale aşamaları'), 'sıra korunur');
+    // Dar alanda (telefon) tek sütun; raporun alanı 760 px ve üstündeyse 1 : 2, Makale aşamaları tam genişlik
+    assert.match(panel, /\.tr-rapor\{container-type:inline-size\}\.tr-rapor \.tr-grid\{display:grid;gap:12px;grid-template-columns:minmax\(0,1fr\)\}/);
+    assert.match(panel, /@container \(min-width: 760px\)\{\.tr-rapor \.tr-grid\{grid-template-columns:minmax\(0,1fr\) minmax\(0,2fr\)\}\.tr-rapor \.tr-g-tam\{grid-column:1\/-1\}\}/);
+    // Kart içi dikey boşluk eskisi gibi dar (kullanıcı kararı: genişlesin, sıkı kalsın)
+    assert.equal(panel.match(/<div class="card" style="padding:16px 24px 14px">/g)?.length, 3);
+    // Yazar hedefi yoksa Özet de tam genişlikte
+    assert.deepEqual(cards(renderPanelHtml(demoStats(), meta)), ['tr-card tr-g-tam', 'tr-card tr-g-tam']);
+    // E-posta ve çok panolu panel tablo düzeninde kalır
+    assert.ok(panel.includes('<div class="tr-grid">'));
+    assert.ok(!renderReport([s], meta).html.includes('tr-grid'));
+    assert.ok(!renderPanelHtml([s, s], meta).includes('class="tr-grid"'));
+    // Yazar kartında durum rengi üst kenarda; durum yazısı yok (kullanıcı kararı 2026-11-30: yalnızca renk)
+    assert.match(panel, /border-top:3px solid var\(--color-(good|warn|bad)-fill\)/);
+    assert.match(renderReport([s], meta).html, /border-top:3px solid #(17B26A|F79009|F04438)/);
+    for (const gone of ['Hedef tuttu', 'Tamamlandı', 'İlerliyor', 'Başlamadı']) assert.ok(!panel.includes(gone), gone);
   });
 
   it('bekleme süresini "90+ gün" biçiminde yazar', () => {
@@ -366,6 +397,9 @@ describe('HTML rapor', () => {
     assert.ok(!rows.some(([name]) => /Yayında/.test(name!)), 'yayın listesi yok');
     // En uzun bekleme = tablodaki en uzun çubuk (kullanıcı kararı 2026-11-30: Transkript de dahil, hiçbir aşama hariç değil)
     assert.equal(slowestStage(s)?.name, 'Transkript ve İçerik Ekleme');
+    // Tabloda yalnızca o aşamanın satırında amber "En uzun" rozeti (kullanıcı isteği 2026-11-30)
+    assert.deepEqual(rows.map((x) => x[4]), ['En uzun', '', '', '', '', '', '', '', '']);
+    assert.match(section, /<span style="[^"]*background:#FEF0C7;color:#8A4B08[^"]*">En uzun<\/span>/);
     // "ort. 30 gün" bölünmez (telefonda "gün" alt satıra düşmesin)
     assert.match(section, /En uzun bekleme: <strong[^>]*>Transkript ve İçerik Ekleme<\/strong> · <span style="white-space:nowrap">ort\. 30 gün<\/span>/);
     assert.match(r.text, /\nEn uzun bekleme: Transkript ve İçerik Ekleme \(ort\. 30 gün\)\n/);
@@ -391,6 +425,7 @@ describe('HTML rapor', () => {
     assert.match(ra, /En uzun bekleme: <strong[^>]*>Görsel Ekleme<\/strong> · <span[^>]*>ort\. 80 gün<\/span>/);
     const longest = dwellRows(ra).find(([, pct]) => pct === '100')!;
     assert.equal(longest[0], 'Görsel Ekleme', 'en uzun bekleme = en uzun çubuk');
+    assert.equal(longest[4], 'En uzun', 'rozet en uzun çubuğun satırında');
     // Eşitlikte hatta önce gelen
     assert.equal(slowestStage(with_([st('Makale İç Onay', 12, 3, 'review'), st('Makale Revize', 12, 9, 'revise')]))?.name, 'Makale İç Onay');
     // Eski arşiv kaydı (90 günle hesaplanmış) kendi dönemini yazar

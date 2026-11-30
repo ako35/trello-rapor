@@ -45,13 +45,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-page: #0e121a;
-    --color-surface: #161c26;
-    --color-sunken: #121721;
+    --color-page: #0b0f17;
+    --color-surface: #131a26;
+    --color-sunken: #0f141e;
     --color-ink: #e6eaf1;
     --color-muted: #a3adbd;
     --color-faint: #7c8798;
-    --color-line: #2a3341;
+    --color-line: #263040;
     --color-accent: #8ea6ff;
     --color-accent-ink: #0d1430;
     --color-accent-soft: #1d2850;
@@ -91,22 +91,11 @@ html {
 }
 
 /*
- * Trello İş Raporu sayfası tarayıcıda uzaklaştırılmış gibi küçük ve dar görünür (kullanıcı isteği 2026-11-26).
- * zoom yazıyı, boşlukları ve genişliği birlikte küçültür; en fazla genişlik raporun kendi ölçüsünde olduğu için
- * geniş ekranda alan da daralır (64rem × 0,85 ≈ 870 px) ve ortalanır. Telefonda okunabilirlik için daha az küçülür.
- * Oranı değiştirmek için yalnızca --rapor-olcek değerleri.
+ * Trello İş Raporu sayfası (.rapor-sayfa) geniş: panel düzeni bu sayfada en fazla 75rem (≈ 1200 px) kullanır, Ayarlar ve
+ * Arşiv 64rem'de kalır (app/(panel)/layout.tsx, has-[.rapor-sayfa]). Kullanıcı isteği 2026-11-30: sağda boşluk kalmasın.
+ * Önceki "uzaklaştırılmış gibi küçük ve dar" görünüm (CSS zoom %85, en fazla ≈ 870 px; 2026-11-26) kaldırıldı. Rapor
+ * kartlarının ızgarası (Özet ve Yazar hedefleri yan yana) rapor HTML'inin kendi stilinde (src/report/html.ts).
  */
-.rapor-olcek {
-  --rapor-olcek: 0.9;
-  zoom: var(--rapor-olcek);
-}
-@media (min-width: 768px) {
-  .rapor-olcek {
-    --rapor-olcek: 0.85;
-    max-width: 64rem;
-    margin-inline: auto;
-  }
-}
 
 body {
   background: var(--color-page);

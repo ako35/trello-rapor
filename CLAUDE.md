@@ -35,13 +35,20 @@ da güncelle.
 - Panoda iki ayrı etiket aynı adı taşıyor ("TESETTÜR RİSALESİ"); Seriler bölümü kaldırıldığı için raporda görünmez.
 - Paneldeki rapor sayfasının menüdeki adı **"Trello İş Raporu"** (telefonda "İş Raporu"; eski adı "Genel bakış",
   kullanıcı isteğiyle 2026-11-26).
-- Rapor sayfası **uzaklaştırılmış gibi küçük ve dar** görünür (kullanıcı isteği 2026-11-26: "zoom ayarıyla oynamış
-  gibi"): `app/globals.css` → `.rapor-olcek` (CSS zoom; geniş ekranda %85, en fazla 64rem ve ortada ≈ 870 px; telefonda
-  %90). Yalnızca panelde; e-posta HTML'i değişmedi. Oranı değiştirmek için `--rapor-olcek`.
+- Rapor sayfası **geniş** (kullanıcı kararı 2026-11-30, SaaS görünümü isteği: "sağda boşluk kalmasın"): en fazla 75rem
+  (≈ 1200 px); Ayarlar ve Arşiv 64rem'de kalır (`app/(panel)/layout.tsx` → `has-[.rapor-sayfa]:max-w-[75rem]`). Önceki
+  "uzaklaştırılmış gibi küçük ve dar" görünüm (CSS zoom `.rapor-olcek`, 2026-11-26) kaldırıldı.
+- Panel ızgarası (yalnızca panel, tek pano; `panelGrid` in `src/report/html.ts`): Özet ve Yazar hedefleri yan yana (1 : 2,
+  aynı boyda), Makale aşamaları altta tam genişlikte; raporun alanı 760 px'ten darsa alt alta (container query). Yazar
+  hedefi yoksa Özet tam genişlikte. E-posta ve çok panolu rapor tablo düzeninde kalır.
+- Sayfanın üstüne **başlık ya da dönem satırı eklenmez** (2026-11-30'da yeniden soruldu, kullanıcı "eklenmesin" dedi;
+  raporda tek dönem yok: hedefler 7 gün, aşama süreleri 30 gün). Bir daha önerme.
+- Menü (2026-11-30): etkin sekmenin solunda ince vurgu şeridi (telefondaki alt sekmelerde üst kenarda); "Çıkış yap" menüden
+  ayrı, en altta. Koyu tema: sayfa #0b0f17, kart #131a26, gömük #0f141e, çizgi #263040 (grafik renkleri değişmedi).
 - Rapor **dikeyde sıkıştırılmış** (kullanıcı isteği 2026-11-26: "satırlar arası boşlukları al, boydan sıkıştır";
   panel ve e-posta, `src/report/html.ts`): satır yükseklikleri 1,25–1,35; kart içi 16/14 px, kartlar arası 10 px,
   grafik satırları 4–5 px, yazar satırları 10/8 px, yazar halkası 48 px. Yazı boyutları ve yatay boşluklar aynı.
-  Boşlukları yeniden açma.
+  Boşlukları yeniden açma (2026-11-30'da genişletirken de kullanıcı "sıkı kalsın" dedi).
 - Mobil uygulama PWA olarak yapıldı (kullanıcı kararı; Expo/mağaza uygulaması yok). Oturum çerezi 7 gün.
 
 ## Kod ve doğrulama
@@ -118,7 +125,8 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   Kullanıcı kararı 2026-11-30: **son bir ay (30 gün)** (`DWELL_WINDOW_DAYS`; önce 90 gündü). Eski arşiv kaydı kendi
   dönemini yazar ("son 90 günde"). Her geçiş ayrı; girişi geçmişten eski ve bir dakikadan kısa (yanlış taşıma) kalışlar
   girmez; arşivlenen ve yayına alınanlar dahil.
-- **En uzun bekleme = tablodaki en uzun çubuk**; hiçbir aşama hariç değil (kullanıcı kararı 2026-11-30). Önceden
+- **En uzun bekleme = tablodaki en uzun çubuk**; hiçbir aşama hariç değil (kullanıcı kararı 2026-11-30). O satırda amber
+  "En uzun" rozeti de var (2026-11-30). Önceden
   Transkript ve 3'ten az geçişli aşamalar seçilmiyordu; Transkript en uzun çubukken satır Makaleye Başlananlar'ı
   gösterdi ve kullanıcının kafası karıştı. Transkript'i ya da az geçişli aşamaları dışlamayı **bir daha önerme**.
 - Kullanıcı kararı (2026-11-30): **geri dönüş yeni iş gibi sıfırdan sayılır**, her aşamada (revizeden dönen makalenin
@@ -145,7 +153,8 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
 
 ### Özet
 
-- Özet **yalnızca yayındaki pay grafiğidir** ("Yayında: 82 / 213 makale", yüzde ve çubuk; kullanıcı isteği 2026-11-26).
+- Özet **yayındaki pay grafiğidir** ("Yayında: 82 / 213 makale", yüzde ve çubuk; kullanıcı isteği 2026-11-26); altında tek
+  satır "141 makale yayına hazırlanıyor" (`totals.active`; kullanıcı kararı 2026-11-30; panel, e-posta, düz metin).
   Kaldırılanlar (geri getirme): dört kutu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor), önceki
   döneme göre değişim okları, "Oklar … değişimi gösterir" notu ve başlığın altındaki "Makalelerin ne kadarı canlı
   yayında" alt yazısı. Sayılar yine hesaplanır; arşive ve e-postanın konu
@@ -158,7 +167,8 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   "Biten: …" / "Geri gönderilen: …" satırları da kaldırıldı (geri getirme). Puan yine hesaplanır ve arşive yazılır.
 - Her yazar **bir kart, kartlar yan yana tek satırda ve eşit yükseklikte** (kullanıcı isteği 2026-11-29): ad, öne çıkan
   **"yazılan / hedef"** oranı (büyük, durum renginde) ve ince ilerleme çubuğu; sıra hedefin tamamlanma oranı. **Yüzde,
-  halka ve "Hedef tuttu" yazısı yok** (kullanıcı isteği 2026-11-29; düz metinde de yok; geri getirme). **Panelde karta
+  halka ve "Hedef tuttu" yazısı yok** (kullanıcı isteği 2026-11-29; düz metinde de yok; geri getirme). Durum rengi kartın
+  üst kenarında da (3 px); durum rozeti/yazısı istenmedi (kullanıcı kararı 2026-11-30: yalnızca renk). **Panelde karta
   tıklayınca** kartların altında **yalnızca o yazarın** bu hafta biten makaleleri açılır; başka karta tıklamak öncekini,
   aynı karta yeniden tıklamak listeyi kapatır (betiksiz: aynı gruptaki gizli radyo düğmeleri ve etiketler, CSS; seçili
   kartın vurgulu kopyası "hiçbiri" düğmesinin etiketi; `writerCards` in `src/report/html.ts`). E-postada yalnızca kartlar.

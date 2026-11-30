@@ -329,9 +329,13 @@ function sectionNums(withWriters: boolean): SectionNums {
 const hasWriters = (s: BoardStats): boolean => !!s.writers && (s.writers.writers.length > 0 || s.writers.unknownTargets.length > 0);
 
 const progressText = (t: Totals): string => `Yayında: ${B(n(t.done))} / ${n(t.active + t.done)} makale (%${t.progressPct})`;
+/** Özet: hatta kalan (yayına girmemiş) makale sayısı (kullanıcı kararı 2026-11-30); html ise sayı kalın */
+const remainingText = (t: Totals, html = false): string =>
+  `${html ? `<strong style="color:${C.ink}">${n(t.active)}</strong>` : n(t.active)} makale yayına hazırlanıyor`;
 
 /**
- * Bölüm 1: yalnızca yayındaki pay (kullanıcı isteği 2026-11-26). Kullanıcı isteğiyle kaldırılanlar (geri getirme): dört
+ * Bölüm 1: yayındaki pay (kullanıcı isteği 2026-11-26) ve altında kaç makalenin yayına hazırlandığı (kullanıcı kararı
+ * 2026-11-30). Kullanıcı isteğiyle kaldırılanlar (geri getirme): dört
  * özet kutusu (Yayına alındı, İlerledi, Geri gönderildi, Uzun süredir bekliyor), önceki döneme göre değişim okları ve
  * "Oklar … değişimi gösterir" notu, "Öne çıkanlar" kutusu. Sayılar yine hesaplanır, arşive ve konu satırına yazılır.
  */
@@ -343,10 +347,11 @@ function summarySection(t: Totals, brand: string): string {
     // Yayındaki pay: solda ne olduğu, sağda büyük yüzde; altında kalın çubuk
     `<tr><td style="padding:0">
       ${table(`<tr>
-        <td valign="bottom" style="font:600 15px/1.25 ${FONT};color:${C.ink}">Yayında<div style="font:400 13px/1.35 ${FONT};color:${C.muted}"><strong style="color:${C.ink}">${n(t.done)}</strong> / ${n(total)} makale canlı yayında</div></td>
-        <td align="right" valign="bottom" style="font:700 26px/1 ${FONT};color:${C.green};letter-spacing:-.02em;white-space:nowrap">%${t.progressPct}</td>
+        <td valign="bottom" style="font:600 15px/1.25 ${FONT};color:${C.ink}">Yayında<div style="font:400 13px/1.35 ${FONT};color:${C.muted};font-variant-numeric:tabular-nums"><strong style="color:${C.ink}">${n(t.done)}</strong> / ${n(total)} makale canlı yayında</div></td>
+        <td align="right" valign="bottom" style="font:700 26px/1 ${FONT};color:${C.green};letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums">%${t.progressPct}</td>
       </tr>`)}
-      <div style="padding-top:6px">${bar(t.done, total, C.greenFill, 10)}</div>
+      <div style="padding-top:6px">${bar(t.done, total, C.greenFill, 12)}</div>
+      <div style="padding-top:6px;font:400 13px/1.35 ${FONT};color:${C.muted};font-variant-numeric:tabular-nums">${remainingText(t, true)}</div>
     </td></tr>`,
   ];
   return rows.join('');
@@ -373,8 +378,10 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
   const key = `yz-${boardId.replace(/[^A-Za-z0-9_-]/g, '') || 'pano'}`;
   const gap = 2;
   const width = Math.floor((100 - gap * (writers.length - 1)) / writers.length);
-  const cardStyle = (on = false): string =>
-    `border:1px solid ${on ? C.accent : C.rule};border-radius:12px;padding:10px 8px;text-align:center${on ? `;background:${C.accentSoft}` : ''}`;
+  // Durum rengi (hedef tuttu yeşil, yarısını geçti amber, altında kırmızı) oranın yanında kartın üst kenarında da: yazı
+  // ("Hedef tuttu" gibi) yok (kullanıcı kararı 2026-11-30, yalnızca renk)
+  const cardStyle = (fill: string, on = false): string =>
+    `border:1px solid ${on ? C.accent : C.rule};border-top:3px solid ${fill};border-radius:12px;padding:10px 8px;text-align:center${on ? `;background:${C.accentSoft}` : ''}`;
   // Dar ekran (mobileCss): ad 13 px ve en az iki satır yer kaplar, kartın yan boşluğu daralır, "yazılan / hedef" 10 px ve
   // her kartta iki satırlık yer (kartın genişliğine göre bir ya da iki satıra düşse de oranlar kaymaz).
   // Ad yalnızca kelime aralarından kırılır (overflow-wrap:anywhere "Muhamme|d" diye bölüyordu). Panelde oran, açıklama
@@ -394,9 +401,10 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
   const label = 'height:100%;box-sizing:border-box;cursor:pointer;flex-direction:column';
   const cards = writers
     .map((x, i) => {
+      const fill = scoreTone(x.met, x.ratioPct).fill;
       const cell = PANEL
-        ? `<td width="${width}%" valign="top" style="height:1px"><label for="${key}-${i}" class="yz-c yz-a yz-a-${i} yz-p" title="Bu hafta biten makaleleri görmek için tıklayın" style="${label};${cardStyle()}">${inner(x)}</label><label for="${key}-x" class="yz-c yz-b yz-b-${i} yz-p" title="Kapatmak için tıklayın" style="${label};${cardStyle(true)}">${inner(x)}</label></td>`
-        : `<td width="${width}%" valign="top" class="yz-p" style="${cardStyle()}">${inner(x)}</td>`;
+        ? `<td width="${width}%" valign="top" style="height:1px"><label for="${key}-${i}" class="yz-c yz-a yz-a-${i} yz-p" title="Bu hafta biten makaleleri görmek için tıklayın" style="${label};${cardStyle(fill)}">${inner(x)}</label><label for="${key}-x" class="yz-c yz-b yz-b-${i} yz-p" title="Kapatmak için tıklayın" style="${label};${cardStyle(fill, true)}">${inner(x)}</label></td>`
+        : `<td width="${width}%" valign="top" class="yz-p" style="${cardStyle(fill)}">${inner(x)}</td>`;
       return `${i ? `<td width="${gap}%" style="font-size:0;line-height:0">&nbsp;</td>` : ''}${cell}`;
     })
     .join('');
@@ -432,7 +440,7 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
     )
     .join('');
   // Kartın kenarı satır içi stilde (e-postayla ortak); üzerine gelinmiş kenar rengi onu ezmeli
-  const css = `#${key} .yz-c{display:flex}#${key} .yz-b{display:none}#${key} .yz-l{display:none}#${key} .yz-c:hover{border-color:${C.accent}!important}${rules}`;
+  const css = `#${key} .yz-c{display:flex}#${key} .yz-b{display:none}#${key} .yz-l{display:none}#${key} .yz-c:hover{border-left-color:${C.accent}!important;border-right-color:${C.accent}!important;border-bottom-color:${C.accent}!important}${rules}`;
   return `<tr><td><div id="${key}" style="position:relative"><style>${css}</style>${inputs}${row}<div class="yz-ls">${lists}</div></div></td></tr>`;
 }
 
@@ -527,7 +535,7 @@ function dwellRows(s: BoardStats): string[] {
     .map((x) => {
       const days = daysText(x.avgDays);
       const fill = `<div style="width:${Math.max(Math.round((x.avgDays / max) * 100), 2)}%;height:10px;border-radius:0 4px 4px 0;background:${phaseColor(x.phase)}"></div>`;
-      return `<tr><td width="46%" style="padding:3px 10px 3px 0;vertical-align:middle"><div style="font:600 13px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(shortStage(x.name))}</div></td><td style="padding:3px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="72" align="right" style="padding:3px 0 3px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${days}</td></tr>`;
+      return `<tr><td width="46%" style="padding:3px 10px 3px 0;vertical-align:middle"><div style="font:600 13px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(shortStage(x.name))}${x === top ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:${C.amberSoft};color:${C.amber};font:600 11px/1.4 ${FONT};vertical-align:1px;white-space:nowrap">En uzun</span>` : ''}</div></td><td style="padding:3px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="72" align="right" style="padding:3px 0 3px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${days}</td></tr>`;
     })
     .join('');
   return [
@@ -550,6 +558,27 @@ function dwellText(s: BoardStats): string[] {
     ...(top ? [`En uzun bekleme: ${shortStage(top.name)} (${avgText(top.avgDays)})`] : []),
   ];
 }
+
+/**
+ * Panel (tek pano) ızgarası (kullanıcı isteği 2026-11-30): geniş alanda Özet ve Yazar hedefleri yan yana (1 : 2) ve aynı
+ * boyda, Makale aşamaları altta tam genişlikte; dar alanda (telefon) alt alta. Yazar hedefi yoksa Özet tam genişlikte.
+ * Kartlar div (ızgara öğesi); iç düzen e-postayla aynı tablolar. E-posta tablo düzeninde kalır (sectionCard).
+ */
+function panelGrid(ctx: Ctx, t: Totals): string {
+  const card = (rows: string[], cls: string): string => {
+    const inner = rows.filter(Boolean).join('');
+    return inner
+      ? `<div class="tr-card ${cls}" style="background:${C.card};border:1px solid ${C.rule};border-radius:16px;box-shadow:var(--shadow-card)"><div class="card" style="padding:16px 24px 14px">${table(inner)}</div></div>`
+      : '';
+  };
+  const writers = writersSection(ctx);
+  return `<div class="tr-grid">${card([summarySection(t, ctx.brand)], writers.length ? 'tr-g-yan' : 'tr-g-tam')}${card(writers, 'tr-g-yan')}${card(stagesSection(ctx), 'tr-g-tam')}</div>`;
+}
+
+/** Izgaranın kuralları (yalnızca panel): genişlik raporun kendi alanına göre (container query), sayfaya göre değil */
+const gridCss = (scope: string): string =>
+  `${scope}{container-type:inline-size}${scope} .tr-grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}` +
+  `@container (min-width: 760px){${scope} .tr-grid{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}${scope} .tr-g-tam{grid-column:1/-1}}`;
 
 /** Özet dışındaki bölümler (pano başına). Çok panoda her pano kendi başlığıyla, çok sayıda panoda yalnızca özet satırı. */
 function boardSection(s: BoardStats, brand: string, d: ReturnType<typeof dates>, multi: boolean, limits: ListLimits, when: string, nums: SectionNums): string {
@@ -597,6 +626,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
     head('summary'),
     // Özet'te yalnızca yayındaki pay (dört özet sayısı kullanıcı isteğiyle kaldırıldı)
     asText(progressText(t)),
+    remainingText(t),
   );
   for (const s of stats) {
     if (stats.length > 1) lines.push('', `== ${s.board.name} (${s.board.url}) ==`);
@@ -660,7 +690,10 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
     ? `<div style="margin-top:16px;padding:14px 16px;border-radius:14px;background:${C.amberSoft};font:400 13px/1.55 ${FONT};color:${C.amber}">${warnings.map((w) => `<div>${w}</div>`).join('')}</div>`
     : '';
 
-  const body = `${table(sectionCard([summarySection(t, brand)]))}
+  const body =
+    PANEL && first && !multi && limits.sections === 'full'
+      ? `${panelGrid({ s: first, brand, d, limits, when, nums }, t)}${warningBox}`
+      : `${table(sectionCard([summarySection(t, brand)]))}
       ${stats.map((s) => boardSection(s, brand, d, multi, limits, when, nums)).join('')}
       ${warningBox}`;
   // E-postanın en altındaki tek satır: ne zaman oluşturulduğu (ve listeler kısaltıldıysa nedeni)
@@ -729,7 +762,7 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
     // Panelde boyut sınırı yok: her zaman tam rapor
     const p = reportParts(stats, meta, 0, 'var(--color-accent)');
     const html = `<div class="tr-rapor" style="font:400 15px/1.35 ${FONT};color:${C.ink}">
-  <style>${mobileCss('.tr-rapor ')}</style>
+  <style>${gridCss('.tr-rapor')}${mobileCss('.tr-rapor ')}</style>
   ${p.body}
 </div>`;
     // Kart ve pano bağlantıları paneli terk etmesin: yeni sekmede açılır

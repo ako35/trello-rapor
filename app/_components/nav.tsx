@@ -71,10 +71,12 @@ export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
                 key={item.href}
                 href={item.href}
                 aria-current={on ? 'page' : undefined}
-                className={`flex flex-col items-center gap-1 px-2 pt-2 pb-2 text-[11px] font-medium transition ${on ? 'text-accent' : 'text-muted active:text-ink'}`}
+                className={`relative flex min-w-0 flex-col items-center gap-1 px-2 pt-2 pb-2 text-[11px] font-medium transition ${on ? 'text-accent' : 'text-muted active:text-ink'}`}
               >
+                {/* Etkin sekme: üst kenarda ince vurgu şeridi */}
+                {on ? <span aria-hidden="true" className="absolute top-0 left-1/2 h-[3px] w-8 -translate-x-1/2 rounded-b-full bg-accent" /> : null}
                 <span className={`grid h-7 w-14 place-items-center rounded-full transition ${on ? 'bg-accent-soft' : ''}`}>{item.icon}</span>
-                {item.short}
+                <span className="max-w-full truncate">{item.short}</span>
               </Link>
             );
           })}
@@ -92,12 +94,14 @@ export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
             key={item.href}
             href={item.href}
             aria-current={on ? 'page' : undefined}
-            className={`group flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition ${
+            className={`group relative flex h-10 items-center gap-3 whitespace-nowrap rounded-xl px-3 text-sm font-medium transition ${
               on ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-sunken hover:text-ink'
             }`}
           >
-            <span className={on ? 'text-accent' : 'text-faint transition group-hover:text-ink'}>{item.icon}</span>
-            {item.label}
+            {/* Etkin sekme: menünün sol kenarına yaslanan ince vurgu şeridi */}
+            {on ? <span aria-hidden="true" className="absolute top-1/2 -left-4 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent" /> : null}
+            <span className={`grid h-5 w-5 shrink-0 place-items-center ${on ? 'text-accent' : 'text-faint transition group-hover:text-ink'}`}>{item.icon}</span>
+            <span className="truncate">{item.label}</span>
           </Link>
         );
       })}

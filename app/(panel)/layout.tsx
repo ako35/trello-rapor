@@ -29,16 +29,18 @@ export default async function PanelLayout({ children }: { children: ReactNode })
         </div>
         <p className="hidden px-3 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase md:block">Menü</p>
         <Nav variant="side" />
+        {/* Hesap bölümü: menüden ayrı, en altta */}
         <form action={logoutAction} className="mt-auto hidden border-t border-line pt-4 md:block">
-          <button type="submit" className={`${btn.quiet} w-full justify-start gap-2.5`}>
-            {logoutIcon}
+          <button type="submit" className={`${btn.quiet} w-full justify-start gap-3`}>
+            <span className="grid h-5 w-5 shrink-0 place-items-center">{logoutIcon}</span>
             Çıkış yap
           </button>
         </form>
       </aside>
       {/* Telefonda alt sekme çubuğu içeriğin son satırını örtmesin diye altta pay */}
       <main className="safe-px min-w-0 flex-1 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-10 md:py-10">
-        <div className="mx-auto max-w-5xl">
+        {/* Rapor sayfası geniş (en fazla 75rem ≈ 1200 px; kullanıcı isteği 2026-11-30), Ayarlar ve Arşiv 5xl'de kalır */}
+        <div className="mx-auto max-w-5xl has-[.rapor-sayfa]:max-w-[75rem]">
           <InstallBanner />
           {children}
         </div>

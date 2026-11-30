@@ -35,10 +35,11 @@ export default async function OverviewPage() {
   }
   // Sayfa başlığı ("Genel bakış") ve "Son güncelleme" satırı kullanıcı isteğiyle kaldırıldı (2026-11-26); rapor
   // doğrudan sayfanın başında. Yeni rapor hazırlanırken yalnızca kısa bir durum satırı görünür.
-  // Sayfanın tamamı .rapor-olcek içinde: uzaklaştırılmış gibi küçük ve dar (kullanıcı isteği 2026-11-26, globals.css)
+  // .rapor-sayfa: panel düzeni bu sayfada içeriği genişletir (en fazla 75rem; kullanıcı isteği 2026-11-30, layout.tsx).
+  // Önceki "uzaklaştırılmış gibi küçük ve dar" görünüm (CSS zoom, 2026-11-26) bunun yerine kaldırıldı.
   if (!repo || !readable) {
     return (
-      <div className="rapor-olcek">
+      <div className="rapor-sayfa">
         <Suspense fallback={<ReportPreviewSkeleton />}>
           <ReportPreview config={config} repo={repo} />
         </Suspense>
@@ -53,7 +54,7 @@ export default async function OverviewPage() {
 
   const failed = !refreshing && cached?.error && (!cached.generatedAt || Date.parse(cached.attemptedAt) > Date.parse(cached.generatedAt));
   return (
-    <div className="rapor-olcek">
+    <div className="rapor-sayfa">
       {refreshing ? (
         <p className="mb-4 text-sm">
           <ReportRefresher since={cached?.attemptedAt ?? null} />

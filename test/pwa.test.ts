@@ -81,13 +81,22 @@ test('rapor sayfası: başlık ve "Son güncelleme" satırı yok; menüde adı "
   assert.ok(!/label: 'Genel bakış'/.test(nav));
 });
 
-test('rapor sayfası uzaklaştırılmış gibi küçük ve dar (kullanıcı isteği 2026-11-26)', () => {
+test('rapor sayfası geniş (kullanıcı isteği 2026-11-30): uzaklaştırma yok; yalnızca rapor sayfası en fazla 75rem', () => {
   const page = readFileSync(new URL('app/(panel)/page.tsx', root), 'utf8');
-  // Her iki yolda da (veritabanlı ve veritabanısız) sayfanın tamamı ölçek sarmalayıcısında
-  assert.equal(page.match(/<div className="rapor-olcek">/g)?.length, 2);
+  // Her iki yolda da (veritabanlı ve veritabanısız) sayfanın tamamı rapor sarmalayıcısında
+  assert.equal(page.match(/<div className="rapor-sayfa">/g)?.length, 2);
+  assert.ok(!page.includes('rapor-olcek'));
+  // Önceki "uzaklaştırılmış gibi küçük ve dar" görünüm (CSS zoom, en fazla ≈ 870 px; 2026-11-26) kaldırıldı
   const css = readFileSync(new URL('app/globals.css', root), 'utf8');
-  const rule = /\.rapor-olcek \{\s*--rapor-olcek: ([\d.]+);\s*zoom: var\(--rapor-olcek\);\s*\}/.exec(css);
-  assert.ok(rule && Number(rule[1]) < 1, 'telefonda küçülür');
-  const wide = /@media \(min-width: 768px\) \{\s*\.rapor-olcek \{\s*--rapor-olcek: ([\d.]+);\s*max-width: 64rem;\s*margin-inline: auto;/.exec(css);
-  assert.ok(wide && Number(wide[1]) < Number(rule[1]), 'geniş ekranda daha çok küçülür, alan daralır ve ortalanır');
+  assert.ok(!/\bzoom\s*:/.test(css) && !css.includes('.rapor-olcek {'), 'uzaklaştırma kuralı yok');
+  // Ayarlar ve Arşiv 64rem'de kalır; yalnızca rapor sayfası genişler
+  const layout = readFileSync(new URL('app/(panel)/layout.tsx', root), 'utf8');
+  assert.match(layout, /className="mx-auto max-w-5xl has-\[\.rapor-sayfa\]:max-w-\[75rem\]"/);
+});
+
+test('menü: etkin sekmede vurgu şeridi (yan menü ve telefondaki alt sekmeler); çıkış menüden ayrı', () => {
+  const nav = readFileSync(new URL('app/_components/nav.tsx', root), 'utf8');
+  assert.equal(nav.match(/\{on \? <span aria-hidden="true" className="absolute [^"]*bg-accent" \/> : null\}/g)?.length, 2);
+  const layout = readFileSync(new URL('app/(panel)/layout.tsx', root), 'utf8');
+  assert.match(layout, /<form action=\{logoutAction\} className="mt-auto hidden border-t border-line pt-4 md:block">/);
 });
