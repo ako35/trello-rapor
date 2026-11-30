@@ -1,4 +1,4 @@
-import { DWELL_WINDOW_DAYS, sumTotals, UNASSIGNED, type BoardStats, type StageDwellStat, type StagePhase, type Totals } from './analyze.ts';
+import { DWELL_WINDOW_DAYS, sumTotals, UNASSIGNED, type BoardStats, type StagePhase, type Totals } from './analyze.ts';
 import type { WriterScore } from './writers.ts';
 
 /**
@@ -507,37 +507,26 @@ export function shortStage(name: string): string {
   return out || name;
 }
 
-/**
- * En uzun bekleyen aşama (tablodaki "En uzun" rozeti): ortalama kalma süresi en uzun aşama, yani en uzun çubuk; eşitlikte
- * hatta önce gelen; hiçbir aşama hariç tutulmaz (kullanıcı kararı 2026-11-30). Tablonun üstündeki "En uzun bekleme: …"
- * satırı kullanıcı isteğiyle kaldırıldı (2026-12-01; panel, e-posta, düz metin; geri getirme).
- */
-export function slowestStage(s: BoardStats): StageDwellStat | undefined {
-  let top: StageDwellStat | undefined;
-  for (const x of s.stageDwell?.stages ?? []) if (!top || x.avgDays > top.avgDays) top = x;
-  return top;
-}
-
 const dwellTitle = (s: BoardStats): string => `son ${n(s.stageDwell?.windowDays ?? DWELL_WINDOW_DAYS)} günde aşamadan çıkanlar`;
 
 /**
- * Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): başlık ve her aşama bir satır (hat sırasıyla; ad, en
- * uzun bekleyen aşamada "En uzun" rozeti, aşamanın türünün renginde çubuk, ortalama gün). Satırın altındaki iş sayısı ve panelde üzerine gelince
+ * Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): başlık ve her aşama bir satır (hat sırasıyla; ad,
+ * aşamanın türünün renginde çubuk, ortalama gün). Gün tam sayı (en yakın güne; bir günden kısaysa "1 günden az"; kullanıcı
+ * isteği 2026-12-01: küsurat yok; analiz 0,1 güne yuvarlı tutar). Kullanıcı isteğiyle kaldırılanlar (geri getirme): "En
+ * uzun bekleme: …" satırı ve en uzun aşamanın "En uzun" rozeti (2026-12-01). Satırın altındaki iş sayısı ve panelde üzerine gelince
  * açılan açıklama kullanıcı isteğiyle kaldırıldı (2026-11-30). Kayıtta yoksa (eski arşiv) ya da çıkış yoksa boş.
  */
 function dwellRows(s: BoardStats): string[] {
   const stages = s.stageDwell?.stages ?? [];
   if (!stages.length) return [];
   const max = Math.max(1, ...stages.map((x) => x.avgDays));
-  const top = slowestStage(s);
   const rows = stages
     .map((x) => {
-      const days = daysText(x.avgDays);
+      const days = durationText(x.avgDays);
       const fill = `<div style="width:${Math.max(Math.round((x.avgDays / max) * 100), 2)}%;height:10px;border-radius:0 4px 4px 0;background:${phaseColor(x.phase)}"></div>`;
-      return `<tr><td width="46%" style="padding:3px 10px 3px 0;vertical-align:middle"><div style="font:600 13px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(shortStage(x.name))}${x === top ? `<span style="display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:${C.amberSoft};color:${C.amber};font:600 11px/1.4 ${FONT};vertical-align:1px;white-space:nowrap">En uzun</span>` : ''}</div></td><td style="padding:3px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="72" align="right" style="padding:3px 0 3px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${days}</td></tr>`;
+      return `<tr><td width="46%" style="padding:3px 10px 3px 0;vertical-align:middle"><div style="font:600 13px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(shortStage(x.name))}</div></td><td style="padding:3px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="72" align="right" style="padding:3px 0 3px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${days}</td></tr>`;
     })
     .join('');
-  // "En uzun bekleme: …" satırı kullanıcı isteğiyle kaldırıldı (2026-12-01); en uzun aşama yalnızca satırındaki rozetle
   return [
     `<tr><td style="padding:0 0 4px;font:700 15px/1.25 ${FONT};color:${C.ink}">Ortalama kalma süresi <span style="font-weight:400;color:${C.muted}">· ${dwellTitle(s)}</span></td></tr>`,
     `<tr><td style="padding:0">${table(rows)}</td></tr>`,
@@ -548,7 +537,7 @@ function dwellRows(s: BoardStats): string[] {
 function dwellText(s: BoardStats): string[] {
   const stages = s.stageDwell?.stages ?? [];
   if (!stages.length) return [dwellEmpty(s)];
-  return [`Ortalama kalma süresi (${dwellTitle(s)}):`, ...stages.map((x) => `- ${shortStage(x.name)}: ${daysText(x.avgDays)}`)];
+  return [`Ortalama kalma süresi (${dwellTitle(s)}):`, ...stages.map((x) => `- ${shortStage(x.name)}: ${durationText(x.avgDays)}`)];
 }
 
 /**

@@ -7,7 +7,7 @@ import { loadConfig } from '../src/config.ts';
 import { demoSnapshot } from './fixture.ts';
 import { createResendMailer, MailError, type MailMessage, type Mailer } from '../src/mail/resend.ts';
 import { analyze, analyzeOptions, NO_LABEL, type BoardStats, type StageDwellStat } from '../src/report/analyze.ts';
-import { shortStage, slowestStage, daysText, durationText, esc, MAX_EMAIL_BYTES, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
+import { shortStage, daysText, durationText, esc, MAX_EMAIL_BYTES, renderPanelHtml, renderReport, textOn } from '../src/report/html.ts';
 import { fileStamp, runReport } from '../src/run.ts';
 import { scoreWriters } from '../src/report/writers.ts';
 import { fakeTrello } from './helpers.ts';
@@ -20,10 +20,10 @@ const watchStats = () => [analyze(demoSnapshot(NOW), analyzeOptions(loadConfig({
 /** Kaldırılan uyarı grafiğinin satırları (2026-11-30'dan beri hiç olmamalı): [makale, en son kimde, çubuk %, renk, gün] */
 /**
  * "Ortalama kalma süresi" karşılaştırmasının satırları (uyarı grafiğinden ayrımı: 3 px boşluk):
- * [aşama, çubuk %, renk, ortalama, rozet ("En uzun" ya da boş)]
+ * [aşama, çubuk %, renk, ortalama]. Adın yanında rozet yok (2026-12-01): olsaydı satır eşleşmezdi.
  */
 const dwellRows = (section: string): string[][] =>
-  [...section.matchAll(/<td width="46%" style="padding:3px[^>]*><div[^>]*>([^<]+)(?:<span[^>]*>([^<]*)<\/span>)?<\/div><\/td><td[^>]*><div style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => [m[1]!, m[3]!, m[4]!, m[5]!, m[2] ?? '']);
+  [...section.matchAll(/<td width="46%" style="padding:3px[^>]*><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
 const chartRows = (section: string): string[][] =>
   [...section.matchAll(/<td width="46%" style="padding:4px[^>]*><div[^>]*>(?:<a [^>]*>)?([^<]+)(?:<\/a>)?<\/div><div[^>]*>([^<]+)<\/div><\/td><td[^>]*><div(?: title="[^"]*")? style="width:(\d+)%;[^"]*background:([^"]+)"><\/div><\/td><td[^>]*>([^<]+)<\/td>/g)].map((m) => m.slice(1));
 
@@ -380,38 +380,34 @@ describe('HTML rapor', () => {
     assert.deepEqual(
       rows.map(([name, , , days]) => [name, days]),
       [
+        // Gün tam sayı (kullanıcı isteği 2026-12-01): 19,7 → 20, 17,3 → 17, 23,5 → 24, 24,5 → 25, 20,7 → 21, 26,3 → 26
         ['Transkript ve İçerik Ekleme', '30 gün'],
-        ['Makaleye Başlananlar', '19,7 gün'],
-        ['Revize', '17,3 gün'],
-        ['İç Onay', '23,5 gün'],
+        ['Makaleye Başlananlar', '20 gün'],
+        ['Revize', '17 gün'],
+        ['İç Onay', '24 gün'],
         ['Görsel Ekleme', '2 gün'],
         ['SEO Onayı', '2 gün'],
-        ['Uzman Onayı', '24,5 gün'],
-        ['Yayına Hazır', '20,7 gün'],
-        ['Yayın Öncesi SEO Ayarları', '26,3 gün'],
+        ['Uzman Onayı', '25 gün'],
+        ['Yayına Hazır', '21 gün'],
+        ['Yayın Öncesi SEO Ayarları', '26 gün'],
       ],
     );
     assert.deepEqual([rows[0]![1], rows[1]![1], rows[8]![1]], ['100', '66', '88']);
     assert.deepEqual([rows[1]![2], rows[2]![2], rows[3]![2]], ['#2A78D6', '#EB6834', '#1BAF7A']);
     assert.ok(![rows[1]![2], rows[2]![2], rows[3]![2]].includes(rows[0]![2]!), 'hazırlık aşaması ayrı (nötr) renkte');
     assert.ok(!rows.some(([name]) => /Yayında/.test(name!)), 'yayın listesi yok');
-    // En uzun aşama = tablodaki en uzun çubuk (kullanıcı kararı 2026-11-30: Transkript de dahil, hiçbir aşama hariç değil)
-    assert.equal(slowestStage(s)?.name, 'Transkript ve İçerik Ekleme');
-    // Tabloda yalnızca o aşamanın satırında amber "En uzun" rozeti (kullanıcı isteği 2026-11-30)
-    assert.deepEqual(rows.map((x) => x[4]), ['En uzun', '', '', '', '', '', '', '', '']);
-    assert.match(section, /<span style="[^"]*background:#FEF0C7;color:#8A4B08[^"]*">En uzun<\/span>/);
     // Satırın altındaki iş sayısı ve panelde üzerine gelince açılan açıklama kaldırıldı (kullanıcı isteği 2026-11-30)
     const panel = renderPanelHtml(stats, { ...meta, periodDays: 7 });
     for (const html of [section, panel.slice(panel.indexOf('>Makale aşamaları</div>'))]) {
       assert.ok(!/\d+ iş</.test(html) && !/\d+ makale</.test(html), 'satırın altında sayı yok');
       assert.ok(!html.includes(' title="'), 'üzerine gelince açıklama yok');
     }
-    assert.ok(!/\(\d+ iş\)/.test(r.text) && r.text.includes('- Makaleye Başlananlar: 19,7 gün\n'), 'düz metinde de sayı yok');
+    assert.ok(!/\(\d+ iş\)/.test(r.text) && r.text.includes('- Makaleye Başlananlar: 20 gün\n'), 'düz metinde de sayı yok');
     for (const html of [r.html, panel]) assert.ok(!/NaN|Infinity|undefined/.test(html), 'sayı hatası yok');
     assert.ok(r.html.length < MAX_EMAIL_BYTES);
   });
 
-  it('"En uzun bekleme: …" satırı yok (kullanıcı isteği 2026-12-01); en uzun aşama yalnızca satırındaki rozetle', () => {
+  it('"En uzun bekleme" satırı ve "En uzun" rozeti yok; gün sayıları küsuratsız (kullanıcı isteği 2026-12-01)', () => {
     const stats = demoStats();
     const r = renderReport(stats, meta);
     const panel = renderPanelHtml(stats, meta);
@@ -419,27 +415,34 @@ describe('HTML rapor', () => {
       assert.ok(!html.includes('En uzun bekleme'), 'satır yok');
       assert.ok(!/ort\. \d/.test(html), '"ort. 30 gün" yazısı yok');
       const section = html.slice(html.indexOf('>Makale aşamaları</div>'));
-      // Başlıktan hemen sonra tablo gelir; rozet en uzun aşamanın satırında kalır
+      // Başlıktan hemen sonra tablo gelir; satırlarda rozet yok, her aşama satırı eşleşir
       assert.match(section, /aşamadan çıkanlar<\/span><\/td><\/tr><tr><td style="padding:0"><table/);
-      assert.deepEqual(dwellRows(section).filter((x) => x[4]).map((x) => [x[0], x[4]]), [['Transkript ve İçerik Ekleme', 'En uzun']]);
+      assert.ok(!section.includes('En uzun') && !section.includes('#FEF0C7') && !section.includes('var(--color-warn-soft)'), 'rozet yok');
+      assert.equal(dwellRows(section).length, 9);
+      // Günlerde küsurat yok
+      assert.ok(!/\d,\d gün/.test(section), 'ondalıklı gün yok');
     }
-    assert.ok(!r.text.includes('En uzun bekleme') && !r.text.includes('(ort.'), 'düz metinde de yok');
-    assert.match(r.text, /\n- Yayın Öncesi SEO Ayarları: 26,3 gün\n\nOluşturulma: /);
+    assert.ok(!r.text.includes('En uzun') && !r.text.includes('(ort.'), 'düz metinde de yok');
+    assert.ok(!/\d,\d gün/.test(r.text.slice(r.text.indexOf('2. MAKALE AŞAMALARI'))), 'düz metinde ondalıklı gün yok');
+    assert.match(r.text, /\n- Yayın Öncesi SEO Ayarları: 26 gün\n\nOluşturulma: /);
   });
 
-  it('en uzun aşama her zaman tablodaki en uzun çubuk; eski kayıt kendi dönemiyle; çizilemiyorsa kısa not', () => {
+  it('gün en yakın tam güne yuvarlanır, bir günden kısaysa "1 günden az"; eski kayıt kendi dönemiyle; çizilemiyorsa kısa not', () => {
     const [s] = demoStats();
     const with_ = (stages: StageDwellStat[], windowDays = 30) => ({ ...s!, stageDwell: { windowDays, stages } });
     const st = (name: string, avgDays: number, passes: number, phase: 'prep' | 'writer' | 'revise' | 'review') => ({ name, avgDays, passes, cards: passes, phase });
-    // Hazırlık aşaması ve tek geçişli aşama da seçilebilir: satır en uzun çubukla aynı aşamayı gösterir
-    const a = with_([st('Transkript ve İçerik Ekleme', 60.5, 51, 'prep'), st('Makaleye Başlananlar', 10.9, 21, 'writer'), st('Görsel Ekleme', 80, 1, 'review')]);
-    assert.equal(slowestStage(a)?.name, 'Görsel Ekleme');
-    const ra = renderReport([a], meta).html;
-    const longest = dwellRows(ra).find(([, pct]) => pct === '100')!;
-    assert.equal(longest[0], 'Görsel Ekleme', 'en uzun bekleme = en uzun çubuk');
-    assert.equal(longest[4], 'En uzun', 'rozet en uzun çubuğun satırında');
-    // Eşitlikte hatta önce gelen
-    assert.equal(slowestStage(with_([st('Makale İç Onay', 12, 3, 'review'), st('Makale Revize', 12, 9, 'revise')]))?.name, 'Makale İç Onay');
+    const a = with_([st('Transkript ve İçerik Ekleme', 60.5, 51, 'prep'), st('Makaleye Başlananlar', 10.9, 21, 'writer'), st('Makale Revize', 9.2, 25, 'revise'), st('Görsel Ekleme', 0.3, 1, 'review')]);
+    const ra = renderReport([a], meta);
+    assert.deepEqual(
+      dwellRows(ra.html).map(([name, pct, , days]) => [name, pct, days]),
+      [
+        ['Transkript ve İçerik Ekleme', '100', '61 gün'],
+        ['Makaleye Başlananlar', '18', '11 gün'],
+        ['Revize', '15', '9 gün'],
+        ['Görsel Ekleme', '2', '1 günden az'],
+      ],
+    );
+    assert.match(ra.text, /- Transkript ve İçerik Ekleme: 61 gün\n- Makaleye Başlananlar: 11 gün\n- Revize: 9 gün\n- Görsel Ekleme: 1 günden az\n/);
     // Eski arşiv kaydı (90 günle hesaplanmış) kendi dönemini yazar
     assert.match(renderReport([with_([st('Makale İç Onay', 12, 3, 'review')], 90)], meta).html, /· son 90 günde aşamadan çıkanlar</);
     // Çıkış yok ya da eski arşiv kaydı (alan yok): karşılaştırma çizilmez, yerine kısa not; sayı hatası yok
