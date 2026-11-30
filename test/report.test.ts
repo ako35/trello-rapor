@@ -248,10 +248,11 @@ describe('HTML rapor', () => {
   it('Yazar hedefleri: yan yana yazar kartları, yalnızca "biten / hedef"; puan yok; panelde karta tıklayınca biten makaleler (kullanıcı isteği 2026-11-29)', () => {
     const snap = demoSnapshot(NOW);
     const opts = analyzeOptions(loadConfig({}), NOW, 7);
-    // Örnek veride son 7 günde Mehmet Kaya 1 makale bitirdi, diğerleri bitirmedi
-    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2, 'Mehmet Kaya': 2 }) };
+    // Örnek veride bu hafta Mehmet Kaya 1 makale teslim etti, Ayşe Yılmaz ve Can Öztürk Fıkıh 10'u revizyondan sonra onaya
+    // ilerletti (kullanıcı kararı 2026-12-01: ilerletme de iş), Zeynep Demir'in işi yok
+    const s = { ...analyze(snap, opts), writers: scoreWriters(snap, opts, { 'Ayşe Yılmaz': 2, 'Can Öztürk': 2, 'Mehmet Kaya': 2, 'Zeynep Demir': 2 }) };
     const ws = s.writers.writers;
-    assert.ok(ws.length === 3 && ws.some((x) => x.delivered > 0), 'hedefi olan ve makale bitiren yazar var');
+    assert.ok(ws.length === 4 && ws.some((x) => x.delivered > 0) && ws.some((x) => x.delivered === 0), 'makale bitiren ve bitirmeyen yazar var');
     // Puan hesaplanmaya devam eder (arşiv), ama raporda görünmez; geri gönderilen de ceza da görünmez
     const withReturn = { ...s, writers: { ...s.writers, writers: ws.map((x, i) => (i ? x : { ...x, returned: 1, score: 77 })) } };
     const r = renderReport([withReturn], meta);

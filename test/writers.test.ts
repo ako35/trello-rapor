@@ -115,8 +115,12 @@ describe('yazar hedefleri ve puan', () => {
     assert.deepEqual(r.unknownTargets, ['Olmayan Kişi']);
   });
 
-  it('onaya ilk girişi teslim sayar; yeniden teslim, şablon ve yayın sonrası liste sayılmaz', () => {
-    assert.deepEqual(by['Onur Yılmaz']!.deliveredCards.map((c) => c.id), ['c1']);
+  it('ilerletmeyi iş sayar (teslim, revizyondan dönüş, geri gönderildikten sonra yeniden teslim); şablon ve yayın sonrası liste sayılmaz', () => {
+    // c1 yazımdan onaya; c2 revizeden onaya (ilk teslimi haftadan önce); c9 revizeden onaya; c12 geri gönderildikten sonra
+    // yazımdan revizeye (kullanıcı kararı 2026-12-01: "işi tamamlayıp ilerlettiğinde iş gerçekleşmiş sayılsın")
+    assert.deepEqual(by['Onur Yılmaz']!.deliveredCards.map((c) => c.id).sort(), ['c1', 'c12', 'c2', 'c9']);
+    const all = r.writers.flatMap((w) => w.deliveredCards.map((c) => c.id));
+    for (const id of ['c5', 'c6']) assert.ok(!all.includes(id), id);
   });
 
   it('revizeye ilk gidişi de teslim sayar; revizeden onaya geçişi ikinci kez saymaz', () => {
@@ -126,10 +130,10 @@ describe('yazar hedefleri ve puan', () => {
     assert.equal(r.reviseStages?.[0], 'Makale Revize');
   });
 
-  it('zaten revizede olan makalenin ilerlemesini ve geri gönderildikten sonraki yeniden teslimi saymaz', () => {
-    const ids = r.writers.flatMap((w) => w.deliveredCards.map((c) => c.id));
-    assert.ok(!ids.includes('c9'), 'revizede bekleyen eski makale onaya geçti');
-    assert.ok(!ids.includes('c12'), 'revizeden yazara dönüp yeniden revizeye giden makale');
+  it('aynı makale haftada bir kez: yazımdan revizeye ve aynı hafta revizeden onaya geçen makale tek iş', () => {
+    const c10 = r.writers.flatMap((w) => w.deliveredCards).filter((c) => c.id === 'c10');
+    assert.equal(c10.length, 1);
+    assert.equal(c10[0]!.at, ago(4), 'haftanın ilk ilerletmesi');
   });
 
   it('hedef 3, üç makale de revizeye gittiyse hedef tutar ve tam puan alır', () => {
@@ -153,7 +157,7 @@ describe('yazar hedefleri ve puan', () => {
 
   it('puanı orana göre hesaplar, üst sınır ve ceza uygular', () => {
     const onur = by['Onur Yılmaz']!;
-    assert.deepEqual([onur.target, onur.delivered, onur.returned, onur.ratioPct, onur.score, onur.met], [2, 1, 1, 50, 50 - RETURN_PENALTY, false]);
+    assert.deepEqual([onur.target, onur.delivered, onur.returned, onur.ratioPct, onur.score, onur.met], [2, 4, 1, 200, SCORE_CAP - RETURN_PENALTY, true]);
     const eren = by['Eren Aksu']!;
     assert.deepEqual([eren.target, eren.delivered, eren.returned, eren.ratioPct, eren.score, eren.met], [2, 4, 1, 200, SCORE_CAP - RETURN_PENALTY, true]);
   });
@@ -173,7 +177,7 @@ describe('yazar hedefleri ve puan', () => {
     snap.actions.push(move('c11', L.yaz!, L.onay!, 8));
     snap.cards.push(card('c11', L.onay!, ['m1']));
     const ids = scoreLastWeek(snap, monthly, { 'Onur Yılmaz': 2 }).writers[0]!.deliveredCards.map((c) => c.id);
-    assert.deepEqual(ids, ['c1']);
+    assert.ok(!ids.includes('c11') && ids.includes('c1'));
   });
 
   it('hedef yoksa hiç kimseyi puanlamaz', () => {
@@ -379,5 +383,29 @@ describe('takvim haftası ve teslim kuralları (kullanıcı kararı 2026-12-01)'
     assert.deepEqual(ids(r, 'Kontrol Seo'), [], 'kartı açan sayılmaz');
     const d4 = r.writers.find((w) => w.name === 'Eren Aksu')!.deliveredCards.find((c) => c.id === 'd4')!;
     assert.equal(d4.at, ago(3), 'yazım listesinden taşındığı an');
+  });
+
+  it('revizyondan dönüş her hafta yeniden iş; aynı hafta iki kez dönse de bir; onaylar arası geçiş ve kişisel listeden dönüş iş değil', () => {
+    const snap = snapOf(
+      [card('v1', L.onay!, ['m2']), card('v2', L.onay!, ['m2']), card('v3', L.hazir!, ['m2']), card('v4', L.onay!, ['m2'])],
+      [
+        // Geçen hafta teslim, bu hafta revizeden dönüş: iki haftada da birer iş (Mehmet Dulkadir'in Zilzal ve Adiyat'ı)
+        move('v1', L.yaz!, L.onay!, 4),
+        move('v1', L.onay!, L.rev!, 2),
+        move('v1', L.rev!, L.onay!, at(2 * 3_600_000)),
+        // Bu hafta iki kez revizeye gidip döndü: bir iş
+        move('v2', L.onay!, L.rev!, at(5 * 3_600_000)),
+        move('v2', L.rev!, L.onay!, at(4 * 3_600_000)),
+        move('v2', L.onay!, L.rev!, at(3 * 3_600_000)),
+        move('v2', L.rev!, L.onay!, at(1 * 3_600_000)),
+        // Onaylar arası geçiş (İç Onay → Yayına Hazır) yazarın işi değil
+        move('v3', L.onay!, L.hazir!, at(1 * 3_600_000)),
+        // Yayından sonraki kişisel listeden onaya dönüş yazarın işi değil
+        move('v4', L.kisisel!, L.onay!, at(1 * 3_600_000)),
+      ],
+    );
+    const targets = { 'Eren Aksu': 3 };
+    assert.deepEqual(ids(scoreLastWeek(snap, OPTS, targets), 'Eren Aksu'), ['v1']);
+    assert.deepEqual(ids(scoreWriters(snap, OPTS, targets), 'Eren Aksu'), ['v1', 'v2']);
   });
 });

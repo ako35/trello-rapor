@@ -7,10 +7,12 @@ import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analy
  *
  * - Teslim alanı: revize listeleri ve onay aşamaları (yazım aşamasından sonraki ilk onay listesi ve sonrası, yayın
  *   dahil). Makalenin revizeye gitmesi de yazarın görevini tamamladığı anlamına gelir.
- * - Biten makale: makalenin teslim alanına İLK kez girişi: yazım ya da transkript aşamasından taşınarak ya da kartın
- *   doğrudan teslim alanında (İç Onay, Revize…) açılmasıyla (kullanıcı kararı 2026-12-01; bazı yazarlar makaleyi yazıp
- *   kartı doğrudan İç Onay'da açıyor). Okunan geçmişte teslim alanında zaten görünen makale (revizede bekleyen eski
- *   makale, revizeden onaya geçiş, geri gönderildikten sonra yeniden teslim) sayılmaz.
+ * - Biten iş (kullanıcı kararı 2026-12-01: "yazarlar nerede kart açarsa açsın, işi tamamlayıp ilerlettiğinde iş
+ *   gerçekleşmiş sayılsın"): yazarın makaleyi ilerletmesi. Üç yolu var: teslim alanına dışarıdan (yazım, transkript…)
+ *   taşımak, kartı doğrudan teslim alanında (İç Onay, Revize…) açmak, revizyondan sonra Revize'den onaya geçirmek.
+ *   Geri gönderildikten sonra yeniden teslim de iş sayılır. Aynı makale aynı hafta içinde yalnızca bir kez sayılır
+ *   (haftanın ilk ilerletmesi). Onay aşamaları arasındaki geçiş (İç Onay → İstanbul Onay…) ve yayından sonraki kişisel
+ *   listelerden dönüş yazarın işi değildir, sayılmaz.
  * - Makale teslim anında karta atanmış kişilere sayılır; o anda kartta kimse yoksa teslimden sonraki LATE_ASSIGN_MS
  *   içinde karta eklenenlere (yazar kendini birkaç dakika sonra ekleyebiliyor; kullanıcı kararı "kendini eklesin").
  *   Kartı açan ya da taşıyan kişiye yazılmaz.
@@ -46,7 +48,7 @@ export interface WriterScore {
   weeklyTarget: number;
   /** Haftalık hedef */
   target: number;
-  /** Hafta içinde biten (revizeye ya da onaya ilk kez teslim edilen ya da doğrudan orada açılan) makale */
+  /** Hafta içinde biten iş: yazarın ilerlettiği makale (teslim, doğrudan açma, revizyondan dönüş; makale başına haftada bir) */
   delivered: number;
   /** Hafta içinde teslimden sonra yazım listesine geri gönderilen makale */
   returned: number;
@@ -163,6 +165,19 @@ export function scoreWriters(
   };
   /** Teslim alanı: revize listeleri ve onay aşamaları */
   const inZone = (ref: { id: string; name?: string } | undefined): boolean => !!ref && (kindOfRef(ref) === 'revise' || isApproval(ref));
+  /** Teslim alanının dışı, yazar tarafı (yazım, transkript, katalog…): yayından sonraki kişisel listeler hariç */
+  const writerSide = (ref: { id: string; name?: string } | undefined): boolean => {
+    if (!ref || inZone(ref)) return false;
+    const p = posOf(ref);
+    return !(lastDone && p !== undefined && p > lastDone.pos);
+  };
+  /**
+   * Yazarın makaleyi ilerletmesi (biten iş): teslim alanına yazar tarafından taşıma, kartı doğrudan teslim alanında açma
+   * ya da revizyondan sonra Revize'den onaya geçirme.
+   */
+  const isAdvance = (a: TrelloAction): boolean =>
+    (isCreate(a) && inZone(a.data.list)) ||
+    (isMove(a) && ((inZone(a.data.listAfter) && writerSide(a.data.listBefore)) || (kindOfRef(a.data.listBefore) === 'revise' && isApproval(a.data.listAfter))));
   const reviseStages = open.filter((l) => kindOf(l.name) === 'revise').map((l) => l.name);
 
   const cardById = new Map(snap.cards.map((c) => [c.id, c]));
@@ -229,14 +244,13 @@ export function scoreWriters(
     if (card && (card.isTemplate || isSeparator(card))) continue;
     const moves = acts.filter(isMove);
 
-    // Biten: teslim alanına (revize ya da onay) ilk giriş: dışarıdan taşınma ya da kartın doğrudan orada açılması. Okunan
-    // geçmişte teslim alanına dokunan ilk hareket bir giriş değilse (makale zaten revizede/onaydaydı) yeniden teslim
-    // sayılır ve puana yazılmaz.
-    const first = acts.find((a) => (isCreate(a) && inZone(a.data.list)) || (isMove(a) && (inZone(a.data.listBefore) || inZone(a.data.listAfter))));
-    if (first && (isCreate(first) || !inZone(first.data.listBefore)) && inPeriod(first.date)) {
-      for (const id of creditedAt(cardId, card, time(first.date))) {
+    // Biten iş: hafta içinde makalenin ilk ilerletilmesi (aynı makale haftada bir kez; revizyondan sonra yeniden
+    // ilerletme de sayılır). Teslim anında karta atanmış yazara, kimse yoksa 24 saat içinde eklenene.
+    const done = acts.find((a) => inPeriod(a.date) && isAdvance(a));
+    if (done) {
+      for (const id of creditedAt(cardId, card, time(done.date))) {
         const s = scores.get(id);
-        if (s) s.deliveredCards.push(refOf(cardId, card, first));
+        if (s) s.deliveredCards.push(refOf(cardId, card, done));
       }
     }
 

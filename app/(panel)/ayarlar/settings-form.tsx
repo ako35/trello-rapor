@@ -169,7 +169,7 @@ export function SettingsForm({
 
       <Card
         title="Yazar hedefleri"
-        description="Haftalık hedef: yazarın Pazartesi 00:00'dan Pazar 24:00'a kadar bitirmesi beklenen makale sayısı; Pazartesi sayım sıfırlanır. Makalenin revizeye ya da onaya gitmesi (ya da kartın doğrudan orada açılması) bitmiş sayılır. Panelde bu hafta, e-postada biten hafta görünür; hedefi boş bırakılan yazar raporda yer almaz."
+        description="Haftalık hedef: yazarın Pazartesi 00:00'dan Pazar 24:00'a kadar bitirmesi beklenen makale sayısı; Pazartesi sayım sıfırlanır. Yazarın makaleyi ilerletmesi bitmiş iş sayılır: revizeye ya da onaya taşıması, kartı doğrudan orada açması ya da revizyondan sonra onaya geçirmesi (aynı makale haftada bir kez). Panelde bu hafta, e-postada biten hafta görünür; hedefi boş bırakılan yazar raporda yer almaz."
       >
         {membersError ? (
           <Notice tone="warn" title="Kişiler Trello'dan alınamadı">

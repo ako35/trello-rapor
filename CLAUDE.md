@@ -175,17 +175,21 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   Dar ekran (2026-11-29 düzeltmesi): ad `overflow-wrap:break-word` (anywhere değil; "Muhamme|d" diye bölüyordu), panelde
   kart dikey esnek kutu ve oran/çubuk `margin-top:auto` ile altta; mobileCss `.yz-p/.yz-n/.yz-k`. 320–1440 px arası ölçüldü.
 - Yazarlar panelde "Yazarları seç" ile işaretlenir (Trello verisi yazarı ayırt edemez; Kontrol Seo çoğu karta ortak atanır).
-- "Biten" = makalenin yazım/transkript listesinden Makale Revize'ye ya da onay aşamalarına **ilk** girişi; revizeye
-  gitmek görevin tamamlanması sayılır. Kart **doğrudan İç Onay'da ya da Revize'de açılırsa** açıldığı an sayılır (kullanıcı
-  kararı 2026-12-01; Mehmet Dulkadir sure makalelerini böyle açıyor). Yeniden teslimler (revizeden onaya dönüş dahil)
-  sayılmaz. Teslim anında karta atanmış kişiye sayılır; o anda kartta kimse yoksa teslimden sonraki **24 saat içinde**
-  karta eklenene (`LATE_ASSIGN_MS`). Kartı açana ya da taşıyana yazılmaz.
+- "Biten" iş (kullanıcı kararı 2026-12-01: "yazarlar nerede kart açarsa açsın, işi tamamlayıp ilerlettiğinde iş
+  gerçekleşmiş sayılsın"): yazarın makaleyi **ilerletmesi**: yazım/transkript tarafından Revize'ye ya da onaya taşımak,
+  kartı **doğrudan İç Onay'da ya da Revize'de açmak**, **revizyondan sonra Revize'den onaya geçirmek** ya da geri
+  gönderildikten sonra yeniden teslim (`isAdvance` in `writers.ts`). **Aynı makale haftada bir kez** (kullanıcı seçimi;
+  "her ilerletme ayrı" seçilmedi); revizyondan dönen makale sonraki haftada yeniden iş. Onaylar arası geçiş ve yayından
+  sonraki kişisel listeden dönüş iş değil. Önceki "yeniden teslimler sayılmaz" kuralı bunun yerine geçti. Teslim anında
+  karta atanmış kişiye sayılır; o anda kartta kimse yoksa sonraki **24 saat içinde** karta eklenene (`LATE_ASSIGN_MS`).
+  Kartı açana ya da taşıyana yazılmaz.
 - Hafta **takvim haftası: Pazartesi 00:00 – Pazar 24:00** (İstanbul; kullanıcı kararı 2026-12-01; `writerWeek` in
   `src/schedule.ts`). **Panel bu hafta** (Pazartesi sıfırlanır), **e-posta biten hafta** (kullanıcı seçimi; Pazartesi
   giden e-posta önceki haftanın son durumu; `run.ts`: `o.panel ? 'current' : 'previous'`). Önceki "rapor anından geriye
   son 7 gün" kuralı bunun yerine geçti. Hedef haftalıktır, aylık raporda çarpılmaz.
-- Gerçek veride doğrulandı (2026-12-01): 23–29 Kasım haftası Onur Yılmaz 3, Eren Aksu 2, Mehmet Dulkadir 2 (Zilzal,
-  Adiyat; önceden 0), Muhammed Alan 2 (doğrudan İç Onay'da açtığı Siyer 21 dahil).
+- Gerçek veride doğrulandı (2026-12-01): 23–29 Kasım haftası Onur Yılmaz 4 (TESETTÜR RİSALESİ 7 revizyondan dönüş
+  dahil), Eren Aksu 2, Mehmet Dulkadir 2 (Zilzal, Adiyat; önceden 0), Muhammed Alan 2 (doğrudan İç Onay'da açtığı Siyer
+  21 dahil). 30 Kasım haftası: Mehmet Dulkadir 3 (Zilzal, Adiyat, Karia revizyondan dönüş).
 - Puan = min(150, biten/hedef × 100) − 5 × (teslimden sonra yazım listesine geri gönderilen makale); en az 0.
   Onaydan revizeye gitmek ceza değildir.
 - Makale, karta **üye olarak atanmış** kişiye sayılır; rapor kartı açan ya da taşıyanı yazar saymaz. Mehmet Dulkadir
