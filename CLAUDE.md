@@ -80,12 +80,17 @@ Yazar hedefleri üstündeki **üç kutu** (yazar sayısı, hedefini tutan, ortal
 takılıyorlar?" / "Makale makale…" ara başlıkları. "Makale aşamaları" bölümündeki projelere göre makale kartları
 (bekleme ve "geri gönderildi" etiketleri, "Son hareket" satırı, zaman çubuğu, toplam süre) ve aşama başına sayı
 grafiği 2026-11-25'te tek uyarı grafiğiyle değiştirildi. Grafiğin altındaki "En son atamadan bu yana" tablosu
-2026-11-26'da kaldırıldı (grafikle iki ayrı gün sayısı kafa karıştırıyordu). 2026-11-29'da kullanıcı açıkça istediği için
-bölüme iki ortalama eklendi (aşağıda "Ortalama kalma süresi"); bunların dışında başka bir gün sayısı gösterme.
+2026-11-26'da kaldırıldı (grafikle iki ayrı gün sayısı kafa karıştırıyordu). **Uyarı grafiğinin kendisi de kaldırıldı**
+(2026-11-30, kullanıcı ekran görüntüsüyle "bu bölümü kaldır"; renk anahtarı, izlenen aşama grupları, grup ortalamaları,
+makale satırları; panel, e-posta, düz metin; geri getirme). Bölümde yalnızca "Ortalama kalma süresi" karşılaştırması kalır.
 
 ### Makale aşamaları (eski adı "Makaleler nerede?")
 
-- Yalnızca **yazar atanmış** ve **izlenen bir aşamada sınırı dolduran** makaleler gösterilir (kullanıcı kararı
+Bölümde yalnızca aşağıdaki "Ortalama kalma süresi" var. Uyarı grafiği 2026-11-30'da kaldırıldı; aşağıdaki kurallar
+analizde (`articles`, `stale`, `totals.stale`, arşiv) geçerli, raporda gösterilmez. Grafik geri istenirse bu kurallarla
+kurulur (git geçmişinde `waitChart`, `problemArticles`).
+
+- Sınırı dolduran: **yazar atanmış** ve **izlenen bir aşamada sınırı dolduran** makaleler (kullanıcı kararı
   2026-11-25): Makaleye Başlananlar **7 gün**; İç Onay, İstanbul Onay, Yayın Öncesi SEO Ayarları **15 gün**.
   Ayar: `WATCH_STAGES` (varsayılan `Başlanan=7,İç Onay=15,İstanbul Onay=15,Yayın Öncesi SEO=15`; Vercel'de tanımlı değil).
 - **Yayına Hazır izlenmez** (kullanıcı önce ekletti, sonra tamamen çıkarttı).
@@ -107,9 +112,8 @@ bölüme iki ortalama eklendi (aşağıda "Ortalama kalma süresi"); bunların d
 
 ### Ortalama kalma süresi (kullanıcı isteği 2026-11-29)
 
-- Grup başlığı: `İç Onay · 9 makale · ort. 34,9 gün`. Ortalama yalnızca o grupta listelenen (sınırı dolduran) makalelerin
-  gün sayılarından hesaplanır; boş grupta yazılmaz; alt sınırlı süre varsa "ort. 33,4+ gün" (`groupAverage`).
-- Bölümün üstünde karşılaştırma: "Ortalama kalma süresi · son 90 günde aşamadan çıkanlar", en uzun bekleme satırı ve
+- Grup başlığındaki ortalama (`İç Onay · 9 makale · ort. 34,9 gün`) uyarı grafiğiyle birlikte kaldırıldı (2026-11-30).
+- Bölümün tek içeriği karşılaştırma: "Ortalama kalma süresi · son 90 günde aşamadan çıkanlar", en uzun bekleme satırı ve
   her aşama bir satır (`stageDwell` in `analyze.ts`, `dwellRows`/`dwellText` in `html.ts`). Kullanıcı seçimi:
   **son 90 günde çıkanlar** (`DWELL_WINDOW_DAYS`; bütün geçmiş ve 30 gün seçilmedi). Her geçiş ayrı; girişi geçmişten
   eski ve bir dakikadan kısa (yanlış taşıma) kalışlar girmez; arşivlenen ve yayına alınanlar dahil.

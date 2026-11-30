@@ -48,7 +48,7 @@ describe('farklı pano türleri', () => {
     assert.equal(s.totals.progressPct, 0);
     assert.deepEqual(s.members, []);
     const html = renderReport([s], META).html;
-    assert.match(html, /Yazar atanmış, yayına girmemiş makale yok/);
+    assert.match(html, /Son 90 günde aşamadan çıkan makale yok/);
     assert.match(html, /<strong[^>]*>0<\/strong> \/ 0 makale canlı yayında/, 'Özet\'te yayındaki pay 0 / 0');
     assert.ok(!html.includes('Yayına alınanlar'), 'ayrı yayına alınanlar bölümü yok');
   });
@@ -155,7 +155,8 @@ describe('farklı pano türleri', () => {
     assert.equal(s.totals.active + s.totals.done, 3000);
     const r = renderWithinBudget([s], META);
     assert.ok(r.bytes <= MAX_EMAIL_BYTES, `rapor ${r.bytes} bayt`);
-    assert.match(r.html, /makale daha/);
+    // "Makale aşamaları"nda makale listesi yok (kullanıcı isteği 2026-11-30): kısaltma satırı da yok
+    assert.ok(!r.html.includes('makale daha'));
     // Kişiler ve Seriler bölümleri kullanıcı isteğiyle kaldırıldı: 40 kişi ve 30 etiket raporda tablo olarak görünmez
     assert.ok(!r.html.includes('kişi daha') && !r.html.includes('seri daha') && !r.html.includes('Etiket 1</div>'));
   });

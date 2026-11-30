@@ -1,4 +1,4 @@
-import { sumTotals, UNASSIGNED, type BoardStats, type CardRef, type StageDwellStat, type StagePhase, type Totals } from './analyze.ts';
+import { sumTotals, UNASSIGNED, type BoardStats, type StageDwellStat, type StagePhase, type Totals } from './analyze.ts';
 import type { WriterScore } from './writers.ts';
 
 /**
@@ -126,23 +126,19 @@ function mixHex(a: string, b: string, amount: number): string {
   return `#${ch(16)}${ch(8)}${ch(0)}`.toUpperCase();
 }
 
-/** Listelerde ve tablolarda gösterilecek en fazla satır; e-posta boyut sınırını aşınca bir sonraki kademeye geçilir. */
+/**
+ * E-posta kademeleri: boyut sınırını aşınca bir sonrakine geçilir. "Makale aşamaları"ndaki makale listesi kaldırıldığı
+ * için (2026-11-30) liste kısaltma kademeleri yok; yalnızca tam rapor ve (çok pano) pano başına özet.
+ */
 export interface ListLimits {
-  /** "Makale aşamaları" listesinde proje başına en fazla makale: ilk kademede hepsi, e-posta sınırı aşılırsa daha az (panelde her zaman hepsi) */
-  articles: number;
   /** full: pano başına tüm bölümler · summary: yalnızca ilerleme ve temel sayılar (çok pano) */
   sections: 'full' | 'summary';
 }
 
 export const LIMIT_LEVELS: readonly ListLimits[] = [
-  { articles: Number.POSITIVE_INFINITY, sections: 'full' },
-  { articles: 5, sections: 'full' },
-  { articles: 2, sections: 'full' },
-  { articles: 1, sections: 'full' },
-  // Makale adları yerine yalnızca sayılar ve "panoda görün" bağlantısı
-  { articles: 0, sections: 'full' },
+  { sections: 'full' },
   // Son kademe (çok pano): pano başına özet; ayrıntı panelde ve Trello'da
-  { articles: 0, sections: 'summary' },
+  { sections: 'summary' },
 ];
 
 /** Gmail 102 KB'ı aşan iletileri "kırpılmış" gösterir; pay bırakılarak bu sınırın altında kalınır. */
@@ -278,16 +274,6 @@ const noteLine = (html: string): string =>
 
 function chip(text: string, fg: string, bg: string): string {
   return `<span style="display:inline-block;padding:2px 10px;border-radius:999px;background:${bg};color:${fg};font:600 13px/1.3 ${FONT};white-space:nowrap">${esc(text)}</span>`;
-}
-
-/** Listenin gösterilmeyen kısmı: "+ 6 makale daha — panoda görün" */
-function moreLine(hidden: number, boardUrl: string, _brand: string, noun = 'makale', colspan = 2): string {
-  if (hidden <= 0) return '';
-  const url = safeUrl(boardUrl);
-  const text = `+ ${n(hidden)} ${noun} daha`;
-  return `<tr><td colspan="${colspan}" style="padding:8px 0 0;border-top:1px solid ${C.rule};font:600 14px/1.3 ${FONT}">${
-    url ? `<a href="${esc(url)}" style="color:${C.accent};text-decoration:none">${text} — panoda görün →</a>` : `<span style="color:${C.muted}">${text}</span>`
-  }</td></tr>`;
 }
 
 /** Dar ekran kuralları (scope: e-postada boş, panelde ".tr-rapor "): kart iç boşluğu daralır, baş harf kareleri gizlenir */
@@ -483,85 +469,28 @@ function writersSection({ s, brand, nums }: Ctx): string[] {
 }
 
 /**
- * "Makale aşamaları" bölümü: izlenen aşamada sınırı dolduran makaleler (kullanıcı kararı 2026-11-25: Makaleye
- * Başlananlar 7 gün, diğer izlenen aşamalar 15 gün). Üstte kaç makalenin dikkat istediği, altında tek uyarı grafiği:
- * her makale en son kimde ve kaç gündür o aşamada. Renk aşamanın hattaki yerini (yazım, onay ve yayın) izler.
+ * "Makale aşamaları" bölümü: aşamalarda ortalama kalma süresi ve en uzun bekleme (kullanıcı isteği 2026-11-29).
+ * İzlenen aşamada sınırı dolduran makalelerin uyarı grafiği (renk anahtarı, aşama grupları ve grup ortalamaları,
+ * makale satırları) kullanıcı isteğiyle kaldırıldı (2026-11-30; geri getirme). Analiz o makaleleri (articles, stale)
+ * hesaplamaya ve arşive yazmaya devam eder. Daha önce kaldırılanlar: projelere göre makale kartları, zaman çubukları,
+ * son hareket satırları, aşama başına sayı grafiği, "En son atamadan bu yana" tablosu, "Dikkat isteyen" kutusu.
  */
 function stagesSection(ctx: Ctx): string[] {
-  const { brand, nums } = ctx;
+  const { s, brand, nums } = ctx;
+  const dwell = dwellRows(s);
   return [
     // Bölümün alt başlığı kullanıcı isteğiyle kaldırıldı
     sectionHead(nums.stages, SECTIONS.stages.id, SECTIONS.stages.title, '', brand),
-    ...projectArticles(ctx),
+    ...(dwell.length ? dwell : [emptyLine(esc(dwellEmpty(s)))]),
   ];
 }
 
-/**
- * Yazar atanmış, henüz yayına girmemiş bütün makaleler (bölümün boş durum notundaki sayı). Kartta şu an kimse
- * yoksa (yazar kendini çıkardıysa) makale kimsede değildir: sayacı işlemez, bölüme girmez; aksi halde yazarda sorun
- * varmış gibi görünür (kullanıcı kararı 2026-11-26). Özet'teki sayı bütün panoyu saymaya devam eder.
- */
-export function listedArticles(s: BoardStats): CardRef[] {
-  return (s.articles ?? []).filter((c) => (c.writers?.length ?? 0) > 0 && c.members.length > 0);
-}
-
-/**
- * İzlenen aşamalar ve gün sınırları (kullanıcı kararı 2026-11-25: Makaleye Başlananlar 7 gün; İç Onay, İstanbul Onay ve
- * Yayın Öncesi SEO 15 gün; WATCH_STAGES). Eski arşiv kaydında yok: yazım listeleri, bekleme sınırıyla (STALE_DAYS).
- */
-export function watchLimits(s: BoardStats): { name: string; days: number }[] {
-  if (s.watchStages) return s.watchStages;
-  // Yazım listesi ayrılmamış panoda (writerListNames boş) yayın ve revize dışındaki bütün aşamalar yazım sayılır
-  const writer = s.writerListNames?.length ? s.writerListNames : s.stages.filter((x) => !x.done && !(s.reviseListNames ?? []).includes(x.name)).map((x) => x.name);
-  return writer.map((name) => ({ name, days: s.staleDays }));
-}
-
-/**
- * "Uzun süredir bekleyen"in tanımı (Özet ve Kişiler): izlenen aşamada sınırı aşmış; eski kayıtta (izlenen aşama yok)
- * her aşamada bekleme sınırı kadar ya da daha uzun süredir aynı aşamada.
- */
-const staleText = (s: BoardStats | undefined): string =>
-  s?.watchStages ? 'izlenen aşamada sınırı aşmış' : `${n(s?.staleDays ?? 14)}+ gündür aynı aşamada`;
-
-/** Makale izlenen bir aşamada, o aşamanın sınırı kadar ya da daha uzun süredir hareketsiz mi (yazar sonradan atandıysa atanalı) */
-const isWaiting = (s: BoardStats, c: CardRef): boolean => {
-  const limit = watchLimits(s).find((w) => w.name === c.listName)?.days;
-  return limit !== undefined && (c.daysInStage ?? 0) >= limit;
-};
-
-/** İzlenen aşamalar ve sınırları yazıyla: "Makaleye Başlananlar 7 gün · İç Onay 15 gün" */
-const watchRules = (s: BoardStats): string => watchLimits(s).map((w) => `${shortStage(w.name)} ${n(w.days)} gün`).join(' · ');
-
-/**
- * Bölümde gösterilen makaleler (kullanıcı kararı): yazar atanmış ve izlenen bir aşamada (Makaleye Başlananlar, İç Onay,
- * İstanbul Onay, Yayın Öncesi SEO) o aşamanın sınırı kadar ya da daha uzun süredir hareketsiz olanlar; diğer
- * aşamalardakiler ve yalnızca geri gönderilmiş olanlar girmez. En uzun bekleyen önce.
- */
-export function problemArticles(s: BoardStats): CardRef[] {
-  return listedArticles(s)
-    .filter((c) => isWaiting(s, c))
-    .sort((a, b) => (b.daysInStage ?? 0) - (a.daysInStage ?? 0) || (b.sentBack ?? 0) - (a.sentBack ?? 0) || a.name.localeCompare(b.name, 'tr', { numeric: true }));
-}
+/** Karşılaştırma çizilemiyorsa kısa not: eski arşiv kaydında alan yok ya da son 90 günde hiç çıkış yok */
+const dwellEmpty = (s: BoardStats): string =>
+  s.stageDwell ? `Son ${n(s.stageDwell.windowDays)} günde aşamadan çıkan makale yok.` : 'Bu rapor kaydında aşama süreleri yok.';
 
 /** Renk aşama türünü izler (dataviz doğrulayıcısından geçen üç seri rengi + nötr gri). */
 const phaseColor = (p: StagePhase): string => ({ prep: C.seriesOther, writer: C.series1, revise: C.series2, review: C.series3 })[p];
-
-/**
- * Aşama adından türü. Önce analizin kaydettiği tür; yoksa (eski arşiv kaydı) panodaki liste sırasından:
- * yazım listelerinden öncekiler hazırlık, sonrakiler onay. Bilinmeyen aşama onay sayılır.
- */
-export function stagePhases(s: BoardStats): (name: string) => StagePhase {
-  const map = new Map<string, StagePhase>();
-  for (const c of s.articles ?? []) for (const st of c.times?.stages ?? []) if (st.phase) map.set(st.name, st.phase);
-  const writer = new Set(s.writerListNames ?? []);
-  const revise = new Set(s.reviseListNames ?? []);
-  const first = s.stages.findIndex((x) => writer.has(x.name));
-  s.stages.forEach((x, i) => {
-    if (x.done || map.has(x.name)) return;
-    map.set(x.name, revise.has(x.name) ? 'revise' : !writer.size || writer.has(x.name) ? 'writer' : first >= 0 && i < first ? 'prep' : 'review');
-  });
-  return (name) => map.get(name) ?? 'review';
-}
 
 /** Kısa aşama adı: emojiler ve baştaki "Makale" atılır ("Makale İç Onay🤲🚿" → "İç Onay") */
 export function shortStage(name: string): string {
@@ -569,98 +498,8 @@ export function shortStage(name: string): string {
   return out || name;
 }
 
-/** Grafik anahtarındaki renkli nokta; e-postada boyut sınırı için kısa biçim (renkli nokta karakteri) */
-const dot = (color: string): string =>
-  PANEL
-    ? `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px;vertical-align:1px"></span>`
-    : `<span style="color:${color}">●</span> `;
 /** Üzerine gelince açılan açıklama: yalnızca panelde (e-posta istemcilerinde işe yaramaz, boyut kaplar) */
 const hint = (text: string): string => (PANEL ? ` title="${text}"` : '');
-
-/** Makale en son kimde (analizdeki holder; eski kayıtta yazar) */
-const holderOf = (c: CardRef): string => c.holder ?? c.writers?.[0] ?? c.members[0] ?? 'Atanmamış';
-
-/**
- * Uyarı grafiği (kullanıcı kararı 2026-11-25): sınırı dolduran her makale bir satır, en uzun bekleyen önce. Solda
- * makalenin adı, altında en son kimde (aşama grubun başlığında; satırda tek kişi ve tek aşama); ortada o aşamada geçen
- * gün kadar çubuk (soldaki eksen çizgisinden büyür, aşamanın türünün renginde); sağda gün. Yer kısıtlıysa (e-posta) en
- * uzun bekleyenler kalır.
- */
-function waitChart(s: BoardStats, cards: CardRef[], phaseOf: (name: string) => StagePhase, limit: number, brand: string): string {
-  const shown = cards.slice(0, limit);
-  const max = Math.max(1, ...shown.map((c) => c.daysInStage ?? 0));
-  const rows = shown
-    .map((c) => {
-      const days = c.daysInStage ?? 0;
-      const url = safeUrl(c.url);
-      const name = url ? `<a href="${esc(url)}" style="color:${C.ink};text-decoration:none">${esc(c.name)}</a>` : esc(c.name);
-      const where = esc(holderOf(c));
-      const when = daysText(days, c.daysInStageAtLeast);
-      // Yazar aşamaya girdikten sonra atandıysa sayaç atandığı andan başlar (bekleme sayacı kuralı)
-      const why = c.assignedAt && c.assignedTo ? `${esc(c.assignedTo)} atanalı ${when}, hâlâ ${esc(shortStage(c.listName))} aşamasında` : `${when}dür ${esc(shortStage(c.listName))} aşamasında`;
-      const fill = `<div${hint(`${esc(c.name)}: ${why}`)} style="width:${Math.max(Math.round((days / max) * 100), 2)}%;height:10px;border-radius:0 4px 4px 0;background:${phaseColor(phaseOf(c.listName))}"></div>`;
-      return `<tr><td width="46%" style="padding:4px 10px 4px 0;vertical-align:middle"><div style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:anywhere">${name}</div><div style="font:400 12px/1.25 ${FONT};color:${C.muted}">${where}</div></td><td style="padding:4px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="64" align="right" style="padding:4px 0 4px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${when}</td></tr>`;
-    })
-    .join('');
-  return table(rows + moreLine(cards.length - shown.length, s.board.url, brand, 'makale', 3));
-}
-
-/**
- * "Makale aşamaları" bölümünün içi: izlenen aşamalar ve sınırları (grafiğin renk anahtarı) ve uyarı grafiği (her
- * makale: en son kimde, kaç gündür o aşamada). Kullanıcı isteğiyle kaldırılanlar: projelere göre makale kartları,
- * zaman çubukları, son hareket satırları, aşama başına sayı grafiği, "En son atamadan bu yana" tablosu (grafikle iki
- * ayrı gün sayısı kafa karıştırıyordu) ve üstteki "Dikkat isteyen (yazar atanmış N makaleden)" kutusu (2026-11-26).
- */
-function projectArticles({ s, brand, limits }: Ctx): string[] {
-  // Üstte aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29); takılan makale olmasa da gösterilir
-  const dwell = dwellRows(s);
-  if (!s.articles) return [...dwell, emptyLine('Bu rapor kaydında makale listesi yok.')]; // eski arşiv kaydı
-  const all = listedArticles(s);
-  if (!all.length) return [...dwell, emptyLine('Yazar atanmış, yayına girmemiş makale yok.')];
-  const cards = problemArticles(s);
-  if (!cards.length) {
-    return [...dwell, emptyLine(`Şu an takılan makale yok: yazar atanmış ${n(all.length)} makalenin hiçbiri izlenen aşamalarda sınırı doldurmadı (${esc(watchRules(s))}).`)];
-  }
-  const phaseOf = stagePhases(s);
-  // Renk anahtarı: izlenen aşamalar ve sınırları ("Makaleye Başlananlar 7+ gün"); renk aşamanın türü. Öğeler
-  // satır kırılmasına açık: uzun aşama adı ("Yayın Öncesi SEO Ayarları İbrahim Abi") telefonda kartları taşırmasın
-  const legend = watchLimits(s)
-    .map((w) => `<span style="display:inline-block;margin:0 14px 2px 0">${dot(phaseColor(phaseOf(w.name)))}${esc(shortStage(w.name))} ${n(w.days)}+ gün</span>`)
-    .join('');
-  // Her izlenen aşama ayrı grup (kullanıcı isteği 2026-11-26): grubun başlığı aşama ve sayısı, kendi ölçeğinde grafiği;
-  // yer kısıtlıysa (e-posta) her grupta en uzun bekleyenler kalır
-  const groups = waitGroups(s, cards).flatMap((g) => {
-    // Başlıkta sayı ve ortalama bekleme (kullanıcı isteği 2026-11-29); boş grupta ortalama yok
-    const avg = groupAverage(g.cards);
-    return [
-      `<tr><td style="padding:10px 0 2px;font:700 15px/1.25 ${FONT};color:${C.ink}">${esc(g.title)} <span style="font-weight:400;color:${C.muted}">· ${n(g.cards.length)} makale${avg ? ` · ${avgText(avg.days, avg.atLeast)}` : ''}</span></td></tr>`,
-      g.cards.length
-        ? `<tr><td style="padding:0 0 2px">${waitChart(s, g.cards, phaseOf, limits.articles, brand)}</td></tr>`
-        : `<tr><td style="padding:0 0 2px;font:400 13px/1.35 ${FONT};color:${C.muted}">Sınırı dolduran makale yok.</td></tr>`,
-    ];
-  });
-  return [...dwell, `<tr><td style="padding:${dwell.length ? '8px 0 0' : '0'};font:400 12px/1.35 ${FONT};color:${C.muted}">${legend}</td></tr>`, ...groups];
-}
-
-/**
- * Uyarı grafiğinin grupları (kullanıcı isteği 2026-11-26: her aşama ayrı grup): izlenen her aşama (Makaleye
- * Başlananlar, İç Onay, İstanbul Onay, Yayın Öncesi SEO) hat sırasıyla ayrı bir grup; grup içinde en uzun bekleyen
- * önce. Önceki "Makaleye Başlananlar / Diğer aşamalar" ikili gruplaması bunun yerine geçti.
- */
-export function waitGroups(s: BoardStats, cards: CardRef[]): { title: string; cards: CardRef[] }[] {
-  return watchLimits(s).map((w) => ({ title: shortStage(w.name), cards: cards.filter((c) => c.listName === w.name) }));
-}
-
-/**
- * Grubun ortalama beklemesi (kullanıcı isteği 2026-11-29: "İç Onay · 9 makale · ort. 34,9 gün"): grupta listelenen
- * makalelerin gün sayılarının ortalaması, 0,1 güne yuvarlı; çubuklarla aynı sayılardan. E-postada liste kısalsa da
- * bütün grup. Grup boşsa yok (0'a bölme olmaz); bir makalenin süresi alt sınırsa ortalama da alt sınırdır ("90+").
- */
-export function groupAverage(cards: CardRef[]): { days: number; atLeast: boolean } | null {
-  if (!cards.length) return null;
-  const sum = cards.reduce((acc, c) => acc + (c.daysInStage ?? 0), 0);
-  return { days: Math.round((sum / cards.length) * 10) / 10, atLeast: cards.some((c) => c.daysInStageAtLeast) };
-}
 
 /** "En uzun bekleme" için en az bu kadar geçiş gerekir: tek bir uzun kalış aşamayı darboğaz göstermesin */
 const MIN_BOTTLENECK_PASSES = 3;
@@ -678,14 +517,14 @@ export function slowestStage(s: BoardStats): StageDwellStat | undefined {
   return top;
 }
 
-/** "ort. 34,9 gün" */
-const avgText = (days: number, atLeast = false): string => `ort. ${daysText(days, atLeast)}`;
+/** "ort. 30,4 gün" */
+const avgText = (days: number): string => `ort. ${daysText(days)}`;
 const dwellTitle = (s: BoardStats): string => `son ${n(s.stageDwell?.windowDays ?? 90)} günde aşamadan çıkanlar`;
 
 /**
- * Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): "Makale aşamaları"nın üstünde, her aşama bir satır
- * (hat sırasıyla; ad, kaç makale, aşamanın türünün renginde çubuk, ortalama gün) ve en uzun bekleme. Son satırı
- * aşağıdaki uyarı grafiğinden ayıran çizgidir. Kayıtta yoksa (eski arşiv) ya da çıkış yoksa boş.
+ * Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): başlık, en uzun bekleme ve her aşama bir satır (hat
+ * sırasıyla; ad, kaç makale, aşamanın türünün renginde çubuk, ortalama gün). Kayıtta yoksa (eski arşiv) ya da çıkış
+ * yoksa boş.
  */
 function dwellRows(s: BoardStats): string[] {
   const stages = s.stageDwell?.stages ?? [];
@@ -706,20 +545,18 @@ function dwellRows(s: BoardStats): string[] {
       ? `<tr><td style="padding:0 0 4px;font:400 13px/1.35 ${FONT};color:${C.muted}">En uzun bekleme: <strong style="color:${C.ink}">${esc(shortStage(top.name))}</strong> · ${avgText(top.avgDays)}</td></tr>`
       : '',
     `<tr><td style="padding:0">${table(rows)}</td></tr>`,
-    `<tr><td style="padding:10px 0 0;border-bottom:1px solid ${C.rule};font-size:0;line-height:0">&nbsp;</td></tr>`,
   ].filter(Boolean);
 }
 
-/** Düz metin: karşılaştırma ve en uzun bekleme (panel ve e-postayla aynı sayılar) */
+/** Düz metin: karşılaştırma ve en uzun bekleme (panel ve e-postayla aynı sayılar); çizilemiyorsa kısa not */
 function dwellText(s: BoardStats): string[] {
   const stages = s.stageDwell?.stages ?? [];
-  if (!stages.length) return [];
+  if (!stages.length) return [dwellEmpty(s)];
   const top = slowestStage(s);
   return [
     `Ortalama kalma süresi (${dwellTitle(s)}):`,
     ...stages.map((x) => `- ${shortStage(x.name)}: ${daysText(x.avgDays)} (${x.cards} makale)`),
     ...(top ? [`En uzun bekleme: ${shortStage(top.name)} (${avgText(top.avgDays)})`] : []),
-    '',
   ];
 }
 
@@ -782,24 +619,8 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       }
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }
+    // Yalnızca aşama karşılaştırması: uyarı grafiğinin satırları kullanıcı isteğiyle kaldırıldı (2026-11-30)
     lines.push('', head('stages'), ...dwellText(s));
-    const all = listedArticles(s);
-    const cards = problemArticles(s);
-    if (!all.length) lines.push(s.articles ? 'Yazar atanmış, yayına girmemiş makale yok.' : 'Bu rapor kaydında makale listesi yok.');
-    else if (!cards.length) lines.push(`Şu an takılan makale yok (izlenen aşamalar: ${watchRules(s)}).`);
-    else {
-      // Grafikle aynı: izlenen aşamalar ve sınırları, sonra her izlenen aşama ayrı grup ve her makale (en son kimde, kaç
-      // gündür), en uzun bekleyen önce. "Dikkat isteyen" satırı kullanıcı isteğiyle kaldırıldı (2026-11-26)
-      lines.push(watchLimits(s).map((w) => `${shortStage(w.name)} ${w.days}+ gün`).join(', '));
-      for (const g of waitGroups(s, cards)) {
-        const avg = groupAverage(g.cards);
-        lines.push('', `${g.title} (${g.cards.length} makale${avg ? `, ${avgText(avg.days, avg.atLeast)}` : ''}):`);
-        if (!g.cards.length) lines.push('Sınırı dolduran makale yok.');
-        for (const c of g.cards) {
-          lines.push(`- ${c.name} — ${holderOf(c)} · ${daysText(c.daysInStage ?? 0, c.daysInStageAtLeast)}${c.url ? ` ${c.url}` : ''}`);
-        }
-      }
-    }
   }
   lines.push('', `Oluşturulma: ${dates(meta.timezone).stamp(meta.generatedAt)}`);
   return lines.join('\n');
@@ -853,7 +674,7 @@ function reportParts(stats: BoardStats[], meta: RenderMeta, level: number, brand
       ${warningBox}`;
   // E-postanın en altındaki tek satır: ne zaman oluşturulduğu (ve listeler kısaltıldıysa nedeni)
   const footer = `${esc(d.stamp(meta.generatedAt))} tarihinde Trello verilerinden otomatik oluşturuldu.${
-    level > 0 ? ' E-posta boyut sınırı nedeniyle makale listeleri kısaltıldı; tamamı Trello panosunda.' : ''
+    level > 0 ? ' E-posta boyut sınırı nedeniyle rapor pano başına özete kısaltıldı; ayrıntılar Trello panosunda.' : ''
   }`;
 
   return { t, when, range, boards, subject, preheader, body, footer };
@@ -914,8 +735,8 @@ export function renderPanelHtml(stats: BoardStats[], meta: RenderMeta): string {
   FONT = 'var(--font-sans)';
   PANEL = true;
   try {
-    // Panelde boyut sınırı yok: projelerin bütün makaleleri
-    const p = reportParts(stats, meta, 0, 'var(--color-accent)', { articles: Number.POSITIVE_INFINITY });
+    // Panelde boyut sınırı yok: her zaman tam rapor
+    const p = reportParts(stats, meta, 0, 'var(--color-accent)');
     const html = `<div class="tr-rapor" style="font:400 15px/1.35 ${FONT};color:${C.ink}">
   <style>${mobileCss('.tr-rapor ')}</style>
   ${p.body}
