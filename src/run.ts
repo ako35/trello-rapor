@@ -175,7 +175,9 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
     const snapshots = await loadSnapshots(o, opts);
     const stats = snapshots.map((s) => {
       const st = analyze(s, opts);
-      const writers = scoreWriters(s, opts, config.writerTargets);
+      // Yazar hedefleri takvim haftasına göre (kullanıcı kararı 2026-12-01): panelde bu hafta (Pazartesi sıfırlanır),
+      // e-postada biten hafta (Pazartesi giden e-posta önceki Pazartesi–Pazar'ın son durumunu gösterir)
+      const writers = scoreWriters(s, opts, config.writerTargets, { timezone: config.timezone, week: o.panel ? 'current' : 'previous' });
       return writers.writers.length || writers.unknownTargets.length ? { ...st, writers } : st;
     });
     const previous = await previousTotals(o, stats, since, days);

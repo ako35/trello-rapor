@@ -176,10 +176,19 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   kart dikey esnek kutu ve oran/çubuk `margin-top:auto` ile altta; mobileCss `.yz-p/.yz-n/.yz-k`. 320–1440 px arası ölçüldü.
 - Yazarlar panelde "Yazarları seç" ile işaretlenir (Trello verisi yazarı ayırt edemez; Kontrol Seo çoğu karta ortak atanır).
 - "Biten" = makalenin yazım/transkript listesinden Makale Revize'ye ya da onay aşamalarına **ilk** girişi; revizeye
-  gitmek görevin tamamlanması sayılır. Yeniden teslimler sayılmaz. O anda karta atanmış kişiye sayılır.
-- Puan her zaman rapor anından geriye **son 7 güne** bakar; hedef haftalıktır, aylık raporda çarpılmaz.
+  gitmek görevin tamamlanması sayılır. Kart **doğrudan İç Onay'da ya da Revize'de açılırsa** açıldığı an sayılır (kullanıcı
+  kararı 2026-12-01; Mehmet Dulkadir sure makalelerini böyle açıyor). Yeniden teslimler (revizeden onaya dönüş dahil)
+  sayılmaz. Teslim anında karta atanmış kişiye sayılır; o anda kartta kimse yoksa teslimden sonraki **24 saat içinde**
+  karta eklenene (`LATE_ASSIGN_MS`). Kartı açana ya da taşıyana yazılmaz.
+- Hafta **takvim haftası: Pazartesi 00:00 – Pazar 24:00** (İstanbul; kullanıcı kararı 2026-12-01; `writerWeek` in
+  `src/schedule.ts`). **Panel bu hafta** (Pazartesi sıfırlanır), **e-posta biten hafta** (kullanıcı seçimi; Pazartesi
+  giden e-posta önceki haftanın son durumu; `run.ts`: `o.panel ? 'current' : 'previous'`). Önceki "rapor anından geriye
+  son 7 gün" kuralı bunun yerine geçti. Hedef haftalıktır, aylık raporda çarpılmaz.
+- Gerçek veride doğrulandı (2026-12-01): 23–29 Kasım haftası Onur Yılmaz 3, Eren Aksu 2, Mehmet Dulkadir 2 (Zilzal,
+  Adiyat; önceden 0), Muhammed Alan 2 (doğrudan İç Onay'da açtığı Siyer 21 dahil).
 - Puan = min(150, biten/hedef × 100) − 5 × (teslimden sonra yazım listesine geri gönderilen makale); en az 0.
   Onaydan revizeye gitmek ceza değildir.
 - Makale, karta **üye olarak atanmış** kişiye sayılır; rapor kartı açan ya da taşıyanı yazar saymaz. Mehmet Dulkadir
   (Sureler) kartlara kendini eklemediği için raporda 0 görünüyordu (2026-11-26); kullanıcı "kendini eklesin" dedi,
-  raporda "kimsesiz kartı teslim edene yaz" çözümünü istemedi. **Bir daha önerme.**
+  raporda "kimsesiz kartı teslim edene yaz" çözümünü istemedi. **Bir daha önerme.** 2026-12-01: kendini ekliyor ama
+  teslimden birkaç dakika sonra; bu yüzden 24 saat içinde kendini ekleyen sayılır (teslim edene değil, kendini ekleyene).

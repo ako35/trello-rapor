@@ -35,6 +35,36 @@ export function localDate(d: Date, timezone: string): LocalDate {
   return { year: +p.year!, month: +p.month!, day: +p.day!, hour: +p.hour!, weekday: SHORT_DAYS[p.weekday!] ?? 1 };
 }
 
+/** t anında saat diliminin UTC'den farkı (ms; İstanbul için +3 saat) */
+function zoneOffset(t: number, timezone: string): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+      .formatToParts(new Date(t))
+      .map((x) => [x.type, x.value]),
+  );
+  return Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!, +p.second!) - Math.floor(t / 1000) * 1000;
+}
+
+/** Takvim gününün (UTC gece yarısı olarak verilen) saat dilimindeki 00:00 anı; yaz saati geçişinde ikinci adım düzeltir */
+function localMidnight(utcDay: number, timezone: string): number {
+  const first = utcDay - zoneOffset(utcDay, timezone);
+  return utcDay - zoneOffset(first, timezone);
+}
+
+export type WriterWeek = 'current' | 'previous';
+
+/**
+ * Yazar hedeflerinin haftası (kullanıcı kararı 2026-12-01): Pazartesi 00:00 – Pazar 24:00, rapor saat diliminde.
+ * current: bu hafta (Pazartesi 00:00'dan şimdiye; Pazartesi gelince sıfırlanır; panel). previous: biten hafta (önceki
+ * Pazartesi 00:00 – bu Pazartesi 00:00, bitiş hariç; Pazartesi giden e-posta).
+ */
+export function writerWeek(now: Date, timezone: string, week: WriterWeek): { start: number; end: number } {
+  const t = localDate(now, timezone);
+  const monday = Date.UTC(t.year, t.month - 1, t.day - (t.weekday - 1));
+  const thisWeek = localMidnight(monday, timezone);
+  return week === 'current' ? { start: thisWeek, end: now.getTime() } : { start: localMidnight(monday - 7 * DAY, timezone), end: thisWeek };
+}
+
 /** Bugün otomatik gönderim günü mü? */
 export function isDue(c: Config, now: Date): boolean {
   if (!c.enabled) return false;

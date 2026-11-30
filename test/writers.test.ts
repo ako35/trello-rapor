@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { loadConfig, parseWriterTargets } from '../src/config.ts';
 import { applySettings, parseSettingsForm, settingsFromConfig, TARGET_FIELD_PREFIX, WRITER_FIELD, WRITER_SECTION_FIELD } from '../src/settings.ts';
-import { RETURN_PENALTY, SCORE_CAP, SCORE_WINDOW_DAYS, scoreFor, scoreWriters } from '../src/report/writers.ts';
+import { LATE_ASSIGN_MS, RETURN_PENALTY, SCORE_CAP, scoreFor, scoreWriters } from '../src/report/writers.ts';
+import { writerWeek } from '../src/schedule.ts';
 import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloList } from '../src/trello/types.ts';
 
 const NOW = new Date('2026-11-16T06:00:00Z'); // Pazartesi 09:00 İstanbul
@@ -16,6 +17,9 @@ const OPTS = {
   reviseListNames: ['Revize'],
   writerListNames: ['Başlanan'],
 };
+
+/** Biten hafta (önceki Pazartesi 00:00 – bu Pazartesi 00:00, İstanbul): NOW Pazartesi 09:00 olduğu için 1–5 gün önceki teslimler içinde */
+const scoreLastWeek = (snap: BoardSnapshot, o: typeof OPTS, targets: Record<string, number>) => scoreWriters(snap, o, targets, { week: 'previous' });
 
 const L: Record<string, TrelloList> = {
   seri: { id: 'seri', name: 'Onaylanmış Seriler', pos: 0, closed: false },
@@ -99,7 +103,7 @@ function board(): BoardSnapshot {
 }
 
 describe('yazar hedefleri ve puan', () => {
-  const r = scoreWriters(board(), OPTS, { 'onur yilmaz': 2, m2: 2, 'Olmayan Kişi': 3, 'Kontrol Seo': 0 });
+  const r = scoreLastWeek(board(), OPTS, { 'onur yilmaz': 2, m2: 2, 'Olmayan Kişi': 3, 'Kontrol Seo': 0 });
   const by = Object.fromEntries(r.writers.map((w) => [w.name, w]));
 
   it('onay aşamasını yazım listesinden sonraki ilk listeden bulur', () => {
@@ -134,7 +138,7 @@ describe('yazar hedefleri ve puan', () => {
       snap.cards.push(card(id, L.rev!, ['m4']));
       snap.actions.push(move(id, L.yaz!, L.rev!, 2));
     }
-    const yeni = scoreWriters(snap, OPTS, { 'Yeni Yazar': 3 }).writers[0]!;
+    const yeni = scoreLastWeek(snap, OPTS, { 'Yeni Yazar': 3 }).writers[0]!;
     assert.deepEqual([yeni.delivered, yeni.returned, yeni.ratioPct, yeni.score, yeni.met], [3, 0, 100, 100, true]);
   });
 
@@ -154,28 +158,30 @@ describe('yazar hedefleri ve puan', () => {
     assert.deepEqual([eren.target, eren.delivered, eren.returned, eren.ratioPct, eren.score, eren.met], [2, 4, 1, 200, SCORE_CAP - RETURN_PENALTY, true]);
   });
 
-  it('rapor sıklığından bağımsız olarak her zaman son 7 güne bakar; hedef haftalık kalır', () => {
-    // Rapor aylık olsa bile (28 günlük dönem) puan son 7 günün işine bakar
+  it('rapor sıklığından bağımsız olarak takvim haftasına bakar; hedef haftalık kalır', () => {
+    // Rapor aylık olsa bile (28 günlük dönem) puan haftanın işine bakar: biten hafta 9 Kasım Pazartesi 00:00 – 16 Kasım
+    // Pazartesi 00:00 (İstanbul, UTC+3)
     const monthly = { ...OPTS, periodDays: 28 } as typeof OPTS;
-    const m = scoreWriters(board(), monthly, { 'Onur Yılmaz': 2 });
-    assert.equal(m.windowEnd, NOW.toISOString());
-    assert.equal(m.windowStart, ago(SCORE_WINDOW_DAYS));
+    const m = scoreLastWeek(board(), monthly, { 'Onur Yılmaz': 2 });
+    assert.equal(m.windowStart, '2026-11-08T21:00:00.000Z');
+    assert.equal(m.windowEnd, '2026-11-15T21:00:00.000Z');
+    assert.equal(m.week, 'previous');
     assert.equal(m.writers[0]!.target, 2, 'hedef çarpılmaz');
 
-    // 8 gün önceki teslim pencerenin dışında kalır
+    // 8 gün önceki (8 Kasım Pazar) teslim haftanın dışında kalır
     const snap = board();
     snap.actions.push(move('c11', L.yaz!, L.onay!, 8));
     snap.cards.push(card('c11', L.onay!, ['m1']));
-    const ids = scoreWriters(snap, monthly, { 'Onur Yılmaz': 2 }).writers[0]!.deliveredCards.map((c) => c.id);
+    const ids = scoreLastWeek(snap, monthly, { 'Onur Yılmaz': 2 }).writers[0]!.deliveredCards.map((c) => c.id);
     assert.deepEqual(ids, ['c1']);
   });
 
   it('hedef yoksa hiç kimseyi puanlamaz', () => {
-    assert.deepEqual(scoreWriters(board(), OPTS, {}).writers, []);
+    assert.deepEqual(scoreLastWeek(board(), OPTS, {}).writers, []);
   });
 
   it('yazım aşaması bulunamazsa teslim saymaz ama hedefleri gösterir', () => {
-    const s = scoreWriters(board(), { ...OPTS, writerListNames: ['Böyle bir liste yok'] }, { 'Onur Yılmaz': 2 });
+    const s = scoreLastWeek(board(), { ...OPTS, writerListNames: ['Böyle bir liste yok'] }, { 'Onur Yılmaz': 2 });
     assert.equal(s.approvalStage, null);
     assert.equal(s.writers[0]!.delivered, 0);
   });
@@ -269,5 +275,109 @@ describe('hedef ayarları', () => {
     assert.deepEqual(applySettings(env, { writerTargets: { m1: 3, m3: 3 } }).writerTargets, { m1: 3, m3: 3 });
     // Panelde hedef yoksa .env hedefleri kullanılır
     assert.deepEqual(applySettings(env, { recipients: ['x@y.com'] }).writerTargets, { 'Onur Yılmaz': 4 });
+  });
+});
+
+describe('takvim haftası ve teslim kuralları (kullanıcı kararı 2026-12-01)', () => {
+  const at = (ms: number): number => ms / DAY; // ago() için gün cinsinden
+  const create = (cardId: string, list: TrelloList, daysAgo: number, by = 'm1'): TrelloAction => ({
+    id: `a${++seq}`,
+    type: 'createCard',
+    date: ago(daysAgo),
+    idMemberCreator: by,
+    data: { card: { id: cardId, name: `Kart ${cardId}` }, list: { id: list.id, name: list.name } },
+  });
+  const snapOf = (cards: TrelloCard[], actions: TrelloAction[]): BoardSnapshot => ({
+    board: { id: 'b', name: 'Pano', url: '' },
+    lists: Object.values(L),
+    labels: [],
+    members: MEMBERS,
+    cards,
+    actions: [...actions].reverse(),
+    fetchedAt: NOW.toISOString(),
+  });
+  const ids = (r: ReturnType<typeof scoreWriters>, name: string): string[] =>
+    (r.writers.find((w) => w.name === name)?.deliveredCards.map((c) => c.id) ?? []).sort();
+
+  it('hafta Pazartesi 00:00 – Pazar 24:00 (İstanbul): bu hafta ve biten hafta', () => {
+    // Pazartesi 09:00
+    assert.deepEqual(writerWeek(NOW, 'Europe/Istanbul', 'current'), { start: Date.parse('2026-11-15T21:00:00Z'), end: NOW.getTime() });
+    assert.deepEqual(writerWeek(NOW, 'Europe/Istanbul', 'previous'), { start: Date.parse('2026-11-08T21:00:00Z'), end: Date.parse('2026-11-15T21:00:00Z') });
+    // Çarşamba ve Pazar 23:30: hafta yine Pazartesi başlar; Pazartesi 00:00'da yeni hafta
+    assert.equal(writerWeek(new Date('2026-11-18T12:00:00Z'), 'Europe/Istanbul', 'current').start, Date.parse('2026-11-15T21:00:00Z'));
+    assert.equal(writerWeek(new Date('2026-11-22T20:30:00Z'), 'Europe/Istanbul', 'current').start, Date.parse('2026-11-15T21:00:00Z'));
+    assert.equal(writerWeek(new Date('2026-11-22T21:00:00Z'), 'Europe/Istanbul', 'current').start, Date.parse('2026-11-22T21:00:00Z'));
+  });
+
+  it('panel (bu hafta) Pazartesi sıfırlanır: Pazar teslimi sayılmaz, Pazartesi 00:00 ve sonrası sayılır', () => {
+    const snap = snapOf(
+      [card('p1', L.onay!, ['m1']), card('p2', L.onay!, ['m1']), card('p3', L.onay!, ['m1'])],
+      [
+        move('p1', L.yaz!, L.onay!, at(9 * 3_600_000 + 60_000)), // Pazar 23:59: biten hafta
+        move('p2', L.yaz!, L.onay!, at(9 * 3_600_000)), // Pazartesi 00:00: bu hafta
+        move('p3', L.yaz!, L.onay!, at(2 * 3_600_000)), // Pazartesi 07:00: bu hafta
+      ],
+    );
+    const current = scoreWriters(snap, OPTS, { 'Onur Yılmaz': 3 });
+    assert.equal(current.week, 'current');
+    assert.deepEqual(ids(current, 'Onur Yılmaz'), ['p2', 'p3']);
+    assert.deepEqual(ids(scoreLastWeek(snap, OPTS, { 'Onur Yılmaz': 3 }), 'Onur Yılmaz'), ['p1']);
+  });
+
+  it('teslim anında kartta kimse yoksa sonradan (24 saat içinde) kendini ekleyen yazara sayılır', () => {
+    assert.equal(LATE_ASSIGN_MS, 24 * 3_600_000);
+    const t = 3; // 3 gün önce teslim
+    const snap = snapOf(
+      [card('k1', L.onay!, ['m2', 'm3']), card('k2', L.onay!, ['m2']), card('k3', L.onay!, ['m1', 'm2'])],
+      [
+        // Mehmet Dulkadir örneği: taşıdı, 7 dakika sonra kendini ve Kontrol Seo'yu ekledi
+        move('k1', L.yaz!, L.onay!, t),
+        member('k1', 'addMemberToCard', 'm2', t - at(7 * 60_000)),
+        member('k1', 'addMemberToCard', 'm3', t - at(8 * 60_000)),
+        // 25 saat sonra eklenen sayılmaz
+        move('k2', L.yaz!, L.onay!, t),
+        member('k2', 'addMemberToCard', 'm2', t - at(25 * 3_600_000)),
+        // Teslim anında atanmış biri varsa sonradan eklenen sayılmaz
+        member('k3', 'addMemberToCard', 'm1', t + 1),
+        move('k3', L.yaz!, L.onay!, t),
+        member('k3', 'addMemberToCard', 'm2', t - at(5 * 60_000)),
+      ],
+    );
+    const r = scoreLastWeek(snap, OPTS, { 'Onur Yılmaz': 3, 'Eren Aksu': 3 });
+    assert.deepEqual(ids(r, 'Eren Aksu'), ['k1']);
+    assert.deepEqual(ids(r, 'Onur Yılmaz'), ['k3']);
+  });
+
+  it('kart doğrudan İç Onay ya da Revize\'de açılırsa açıldığı an teslim sayılır; kartı açana değil, karttaki yazara', () => {
+    const snap = snapOf(
+      [
+        card('d1', L.onay!, ['m1']),
+        card('d2', L.rev!, []),
+        card('d3', L.hazir!, ['m2']),
+        card('d4', L.onay!, ['m2']),
+        card('d5', L.onay!, ['m1']),
+      ],
+      [
+        // Yazar kartı İç Onay'da açtı ve kendini ekledi
+        create('d1', L.onay!, 2, 'm1'),
+        member('d1', 'addMemberToCard', 'm1', 2 - at(30_000)),
+        // Kontrol Seo kimseyi atamadan Revize'de açtı: kimseye sayılmaz
+        create('d2', L.rev!, 2, 'm3'),
+        // Kartta üye açılışla birlikte (ayrı ekleme hareketi yok); sonra onaylar arasında ilerlemesi ikinci kez sayılmaz
+        create('d3', L.onay!, 4, 'm3'),
+        move('d3', L.onay!, L.hazir!, 1),
+        // Yazım listesinde açılıp sonra taşınan: taşındığı an sayılır (bugünkü kural)
+        create('d4', L.yaz!, 4, 'm2'),
+        move('d4', L.yaz!, L.onay!, 3),
+        // Biten haftadan önce açılan: sayılmaz
+        create('d5', L.onay!, 10, 'm1'),
+      ],
+    );
+    const r = scoreLastWeek(snap, OPTS, { 'Onur Yılmaz': 3, 'Eren Aksu': 3, 'Kontrol Seo': 3 });
+    assert.deepEqual(ids(r, 'Onur Yılmaz'), ['d1']);
+    assert.deepEqual(ids(r, 'Eren Aksu'), ['d3', 'd4']);
+    assert.deepEqual(ids(r, 'Kontrol Seo'), [], 'kartı açan sayılmaz');
+    const d4 = r.writers.find((w) => w.name === 'Eren Aksu')!.deliveredCards.find((c) => c.id === 'd4')!;
+    assert.equal(d4.at, ago(3), 'yazım listesinden taşındığı an');
   });
 });

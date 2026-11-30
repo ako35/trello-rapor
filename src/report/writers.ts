@@ -1,4 +1,5 @@
 import type { BoardSnapshot, TrelloAction, TrelloCard } from '../trello/types.ts';
+import { writerWeek, type WriterWeek } from '../schedule.ts';
 import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analyze.ts';
 
 /**
@@ -6,22 +7,26 @@ import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analy
  *
  * - Teslim alanı: revize listeleri ve onay aşamaları (yazım aşamasından sonraki ilk onay listesi ve sonrası, yayın
  *   dahil). Makalenin revizeye gitmesi de yazarın görevini tamamladığı anlamına gelir.
- * - Biten makale: makalenin teslim alanına İLK kez girişi, yazım ya da transkript aşamasından gelerek. Okunan
- *   geçmişte teslim alanında zaten görünen makale (revizede bekleyen eski makale, revizeden onaya geçiş, geri
- *   gönderildikten sonra yeniden teslim) sayılmaz. Makale, o anda karta atanmış kişilere sayılır.
- * - Geri gönderilen: teslim alanından yazım listesine geri taşınan makale (son 7 günde makale başına bir kez), o anda
+ * - Biten makale: makalenin teslim alanına İLK kez girişi: yazım ya da transkript aşamasından taşınarak ya da kartın
+ *   doğrudan teslim alanında (İç Onay, Revize…) açılmasıyla (kullanıcı kararı 2026-12-01; bazı yazarlar makaleyi yazıp
+ *   kartı doğrudan İç Onay'da açıyor). Okunan geçmişte teslim alanında zaten görünen makale (revizede bekleyen eski
+ *   makale, revizeden onaya geçiş, geri gönderildikten sonra yeniden teslim) sayılmaz.
+ * - Makale teslim anında karta atanmış kişilere sayılır; o anda kartta kimse yoksa teslimden sonraki LATE_ASSIGN_MS
+ *   içinde karta eklenenlere (yazar kendini birkaç dakika sonra ekleyebiliyor; kullanıcı kararı "kendini eklesin").
+ *   Kartı açan ya da taşıyan kişiye yazılmaz.
+ * - Geri gönderilen: teslim alanından yazım listesine geri taşınan makale (hafta içinde makale başına bir kez), o anda
  *   karta atanmış kişilere sayılır. Onaydan revizeye gitmek geri gönderme sayılmaz.
- * - Hedef haftalıktır ve puan rapor sıklığından bağımsız olarak HER ZAMAN rapor anından geriye son 7 güne
- *   (SCORE_WINDOW_DAYS) bakar; aylık raporda da hedef çarpılmaz.
+ * - Hedef haftalıktır: takvim haftası, Pazartesi 00:00 – Pazar 24:00 (rapor saat dilimi; kullanıcı kararı 2026-12-01).
+ *   Panel bu haftayı gösterir (Pazartesi sıfırlanır), e-posta biten haftayı. Rapor sıklığından bağımsızdır; aylık
+ *   raporda da hedef çarpılmaz.
  * - Puan: hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla SCORE_CAP; her geri gönderilen makale için
  *   RETURN_PENALTY puan düşülür; puan sıfırın altına inmez.
  * - Yalnızca hedefi olan kişiler puanlanır.
  */
 export const SCORE_CAP = 150;
 export const RETURN_PENALTY = 5;
-/** Puanın baktığı pencere: hedef haftalık olduğu için her zaman son 7 gün */
-export const SCORE_WINDOW_DAYS = 7;
-const DAY_MS = 86_400_000;
+/** Teslim anında kartta kimse yoksa, teslimden sonra bu süre içinde karta eklenen kişiye sayılır */
+export const LATE_ASSIGN_MS = 24 * 3_600_000;
 
 /** Kişi → haftalık hedef. Anahtar Trello üye kimliği, tam adı ya da kullanıcı adı olabilir. */
 export type WriterTargets = Record<string, number>;
@@ -39,11 +44,11 @@ export interface WriterScore {
   id: string;
   name: string;
   weeklyTarget: number;
-  /** Haftalık hedef (son 7 günün hedefi) */
+  /** Haftalık hedef */
   target: number;
-  /** Son 7 günde biten (revizeye ya da onaya ilk kez teslim edilen) makale */
+  /** Hafta içinde biten (revizeye ya da onaya ilk kez teslim edilen ya da doğrudan orada açılan) makale */
   delivered: number;
-  /** Son 7 günde teslimden sonra yazım listesine geri gönderilen makale */
+  /** Hafta içinde teslimden sonra yazım listesine geri gönderilen makale */
   returned: number;
   /** delivered / target (yüzde, sınırsız) */
   ratioPct: number;
@@ -54,9 +59,11 @@ export interface WriterScore {
 }
 
 export interface WriterScores {
-  /** Puanın baktığı son 7 gün: başlangıç ve bitiş (rapor anı) */
+  /** Puanın baktığı takvim haftası: Pazartesi 00:00 ve bitiş (bu haftada rapor anı, biten haftada sonraki Pazartesi 00:00) */
   windowStart: string;
   windowEnd: string;
+  /** current: bu hafta (panel), previous: biten hafta (e-posta); eski arşiv kayıtlarında yoktur */
+  week?: WriterWeek;
   /** Teslimin sayıldığı ilk onay aşaması; panoda yazım aşaması bulunamazsa null */
   approvalStage: string | null;
   /** Teslim sayılan revize listeleri (örn. "Makale Revize"); eski arşiv kayıtlarında yoktur */
@@ -74,6 +81,7 @@ type Opts = Pick<AnalyzeOptions, 'now' | 'doneListNames' | 'ignoreListNames' | '
 const time = (iso: string): number => Date.parse(iso);
 const isMove = (a: TrelloAction): boolean => a.type === 'updateCard' && !!a.data.listAfter && !!a.data.listBefore;
 const isMemberAction = (a: TrelloAction): boolean => a.type === 'addMemberToCard' || a.type === 'removeMemberFromCard';
+const isCreate = (a: TrelloAction): boolean => a.type === 'createCard' && !!a.data.list;
 const memberOf = (a: TrelloAction): string | undefined => a.data.idMember ?? a.data.member?.id;
 
 /** Hedef anahtarlarını panodaki üyelere eşler (kimlik, ad ya da kullanıcı adıyla; büyük/küçük harf ve Türkçe karakter önemsiz). */
@@ -96,13 +104,18 @@ export function scoreFor(delivered: number, target: number, returned: number): n
   return Math.max(0, base - RETURN_PENALTY * returned);
 }
 
-export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTargets): WriterScores {
-  const now = o.now.getTime();
-  const start = now - SCORE_WINDOW_DAYS * DAY_MS;
+export function scoreWriters(
+  snap: BoardSnapshot,
+  o: Opts,
+  targets: WriterTargets,
+  { timezone = 'Europe/Istanbul', week = 'current' }: { timezone?: string; week?: WriterWeek } = {},
+): WriterScores {
+  const { start, end } = writerWeek(o.now, timezone, week);
   const { byId, unknown } = resolveTargets(targets, snap.members);
   const empty: WriterScores = {
     windowStart: new Date(start).toISOString(),
-    windowEnd: new Date(now).toISOString(),
+    windowEnd: new Date(end).toISOString(),
+    week,
     approvalStage: null,
     reviseStages: [],
     writers: [],
@@ -156,7 +169,7 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
   const byCard = new Map<string, TrelloAction[]>();
   for (const a of snap.actions) {
     const id = a.data.card?.id;
-    if (!id || !(isMove(a) || isMemberAction(a))) continue;
+    if (!id || !(isMove(a) || isMemberAction(a) || isCreate(a))) continue;
     let list = byCard.get(id);
     if (!list) byCard.set(id, (list = []));
     list.push(a);
@@ -187,10 +200,21 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
     }
     return [...set];
   };
+  /**
+   * Teslimin sayılacağı kişiler: teslim anında kartta olanlar; kimse yoksa teslimden sonraki LATE_ASSIGN_MS içinde karta
+   * eklenenler (Mehmet Dulkadir kartı İç Onay'a taşıyıp kendini 7 dakika sonra ekledi; 2026-12-01).
+   */
+  const creditedAt = (cardId: string, card: TrelloCard | undefined, t: number): string[] => {
+    const now = assigneesAt(cardId, card, t);
+    if (now.length) return now;
+    const late = (byCard.get(cardId) ?? []).filter((a) => a.type === 'addMemberToCard' && time(a.date) > t && time(a.date) - t <= LATE_ASSIGN_MS);
+    return [...new Set(late.map(memberOf).filter((m): m is string => !!m))];
+  };
 
+  // Bu hafta: Pazartesi 00:00'dan rapor anına kadar (dahil); biten hafta: sonraki Pazartesi 00:00 hariç
   const inPeriod = (iso: string): boolean => {
     const t = time(iso);
-    return t >= start && t <= now;
+    return t >= start && (week === 'current' ? t <= end : t < end);
   };
   const refOf = (cardId: string, card: TrelloCard | undefined, a: TrelloAction): WriterCardRef => ({
     id: cardId,
@@ -205,17 +229,18 @@ export function scoreWriters(snap: BoardSnapshot, o: Opts, targets: WriterTarget
     if (card && (card.isTemplate || isSeparator(card))) continue;
     const moves = acts.filter(isMove);
 
-    // Biten: teslim alanına (revize ya da onay) ilk giriş. Okunan geçmişte teslim alanına dokunan ilk hareket bir
-    // giriş değilse (makale zaten revizede/onaydaydı) yeniden teslim sayılır ve puana yazılmaz.
-    const first = moves.find((a) => inZone(a.data.listBefore) || inZone(a.data.listAfter));
-    if (first && !inZone(first.data.listBefore) && inPeriod(first.date)) {
-      for (const id of assigneesAt(cardId, card, time(first.date))) {
+    // Biten: teslim alanına (revize ya da onay) ilk giriş: dışarıdan taşınma ya da kartın doğrudan orada açılması. Okunan
+    // geçmişte teslim alanına dokunan ilk hareket bir giriş değilse (makale zaten revizede/onaydaydı) yeniden teslim
+    // sayılır ve puana yazılmaz.
+    const first = acts.find((a) => (isCreate(a) && inZone(a.data.list)) || (isMove(a) && (inZone(a.data.listBefore) || inZone(a.data.listAfter))));
+    if (first && (isCreate(first) || !inZone(first.data.listBefore)) && inPeriod(first.date)) {
+      for (const id of creditedAt(cardId, card, time(first.date))) {
         const s = scores.get(id);
         if (s) s.deliveredCards.push(refOf(cardId, card, first));
       }
     }
 
-    // Geri gönderilen: teslim alanından yazım listesine (son 7 günde makale başına bir kez); revizeye gitmek ceza değil
+    // Geri gönderilen: teslim alanından yazım listesine (hafta içinde makale başına bir kez); revizeye gitmek ceza değil
     const back = moves.find((a) => inPeriod(a.date) && inZone(a.data.listBefore) && kindOfRef(a.data.listAfter) === 'writer');
     if (back) {
       for (const id of assigneesAt(cardId, card, time(back.date))) {

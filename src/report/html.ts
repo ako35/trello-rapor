@@ -449,7 +449,8 @@ const byTargetDone = <T extends { ratioPct: number; delivered: number; name: str
   [...writers].sort((a, b) => b.ratioPct - a.ratioPct || b.delivered - a.delivered || a.name.localeCompare(b.name, 'tr'));
 
 /**
- * Bölüm: yazar hedefleri (yalnızca hedef tanımlıysa), son 7 gün. Her yazar için yalnızca atanan hedeften kaçını
+ * Bölüm: yazar hedefleri (yalnızca hedef tanımlıysa), takvim haftası (Pazartesi–Pazar; panelde bu hafta, e-postada biten
+ * hafta; kullanıcı kararı 2026-12-01). Her yazar için yalnızca atanan hedeften kaçını
  * bitirdiği görünür (kullanıcı isteği 2026-11-29: "atanan hedeften kaç tanesini gerçekleştirdiğini görmemiz yeterli");
  * sıra hedefin tamamlanma oranına göre. Kullanıcı isteğiyle kaldırılanlar (geri getirme): puan ve "puan" yazısı, geri
  * gönderilen makale sayısı ve puan cezası "(−5)", "Geri gönderilen: …" satırı (2026-11-29; puan yine hesaplanır ve
