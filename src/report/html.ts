@@ -523,7 +523,8 @@ const dwellTitle = (s: BoardStats): string => `son ${n(s.stageDwell?.windowDays 
 
 /**
  * Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): başlık, en uzun bekleme ve her aşama bir satır (hat
- * sırasıyla; ad, kaç makale, aşamanın türünün renginde çubuk, ortalama gün). Kayıtta yoksa (eski arşiv) ya da çıkış
+ * sırasıyla; ad, kaç iş, aşamanın türünün renginde çubuk, ortalama gün). Sayı iş sayısıdır: geri dönen makalenin her
+ * girişi ayrı iş (kullanıcı kararı 2026-11-30); farklı makale sayısı yalnızca panelde üzerine gelince. Kayıtta yoksa (eski arşiv) ya da çıkış
  * yoksa boş.
  */
 function dwellRows(s: BoardStats): string[] {
@@ -534,9 +535,9 @@ function dwellRows(s: BoardStats): string[] {
   const rows = stages
     .map((x) => {
       const days = daysText(x.avgDays);
-      const why = `${esc(shortStage(x.name))}: son ${n(s.stageDwell!.windowDays)} günde ${n(x.cards)} makale, ${n(x.passes)} kez çıktı; ortalama ${days}`;
+      const why = `${esc(shortStage(x.name))}: son ${n(s.stageDwell!.windowDays)} günde ${n(x.passes)} iş (${n(x.cards)} farklı makale); ortalama ${days}`;
       const fill = `<div${hint(why)} style="width:${Math.max(Math.round((x.avgDays / max) * 100), 2)}%;height:10px;border-radius:0 4px 4px 0;background:${phaseColor(x.phase)}"></div>`;
-      return `<tr><td width="46%" style="padding:3px 10px 3px 0;vertical-align:middle"><div style="font:600 13px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(shortStage(x.name))}</div><div style="font:400 12px/1.25 ${FONT};color:${C.muted}">${n(x.cards)} makale</div></td><td style="padding:3px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="72" align="right" style="padding:3px 0 3px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${days}</td></tr>`;
+      return `<tr><td width="46%" style="padding:3px 10px 3px 0;vertical-align:middle"><div style="font:600 13px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(shortStage(x.name))}</div><div style="font:400 12px/1.25 ${FONT};color:${C.muted}">${n(x.passes)} iş</div></td><td style="padding:3px 0;border-left:1px solid ${C.rule};vertical-align:middle">${fill}</td><td width="72" align="right" style="padding:3px 0 3px 8px;font:700 14px/1.25 ${FONT};color:${C.ink};white-space:nowrap;font-variant-numeric:tabular-nums;vertical-align:middle">${days}</td></tr>`;
     })
     .join('');
   return [
@@ -555,7 +556,7 @@ function dwellText(s: BoardStats): string[] {
   const top = slowestStage(s);
   return [
     `Ortalama kalma süresi (${dwellTitle(s)}):`,
-    ...stages.map((x) => `- ${shortStage(x.name)}: ${daysText(x.avgDays)} (${x.cards} makale)`),
+    ...stages.map((x) => `- ${shortStage(x.name)}: ${daysText(x.avgDays)} (${x.passes} iş)`),
     ...(top ? [`En uzun bekleme: ${shortStage(top.name)} (${avgText(top.avgDays)})`] : []),
   ];
 }

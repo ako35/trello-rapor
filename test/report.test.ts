@@ -63,7 +63,7 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /^1\. ÖZET\nYayında: 12 \/ 42 makale \(%29\)\n/);
-    assert.match(r.text, /2\. MAKALE AŞAMALARI\nOrtalama kalma süresi \(son 90 günde aşamadan çıkanlar\):\n- Transkript ve İçerik Ekleme: 25 gün \(9 makale\)\n/);
+    assert.match(r.text, /2\. MAKALE AŞAMALARI\nOrtalama kalma süresi \(son 90 günde aşamadan çıkanlar\):\n- Transkript ve İçerik Ekleme: 25 gün \(9 iş\)\n/);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
@@ -343,20 +343,21 @@ describe('HTML rapor', () => {
     // Başlıkta hangi makalelerden hesaplandığı
     assert.match(section, /Ortalama kalma süresi <span[^>]*>· son 90 günde aşamadan çıkanlar<\/span>/);
     // Her aşama bir satır, hat sırasıyla (yayın listesi yok); çubuk en uzun ortalamaya göre, renk aşamanın türü
-    // (hazırlık gri, yazım mavi, revize turuncu, onay yeşil); sayı farklı makale sayısı
+    // (hazırlık gri, yazım mavi, revize turuncu, onay yeşil); sayı iş sayısı: geri dönüşler ayrı (kullanıcı kararı 2026-11-30)
     const rows = dwellRows(section);
     assert.deepEqual(
       rows.map(([name, cards, , , days]) => [name, cards, days]),
       [
-        ['Transkript ve İçerik Ekleme', '9 makale', '25 gün'],
-        ['Makaleye Başlananlar', '5 makale', '19,7 gün'],
-        ['Revize', '5 makale', '15,4 gün'],
-        ['İç Onay', '5 makale', '24,8 gün'],
-        ['Görsel Ekleme', '1 makale', '2 gün'],
-        ['SEO Onayı', '1 makale', '2 gün'],
-        ['Uzman Onayı', '4 makale', '24,5 gün'],
-        ['Yayına Hazır', '4 makale', '23 gün'],
-        ['Yayın Öncesi SEO Ayarları', '9 makale', '27,1 gün'],
+        ['Transkript ve İçerik Ekleme', '9 iş', '25 gün'],
+        // 5 farklı makale; geri dönüşler ayrı iş sayıldığı için 7 iş
+        ['Makaleye Başlananlar', '7 iş', '19,7 gün'],
+        ['Revize', '7 iş', '15,4 gün'],
+        ['İç Onay', '5 iş', '24,8 gün'],
+        ['Görsel Ekleme', '1 iş', '2 gün'],
+        ['SEO Onayı', '1 iş', '2 gün'],
+        ['Uzman Onayı', '4 iş', '24,5 gün'],
+        ['Yayına Hazır', '4 iş', '23 gün'],
+        ['Yayın Öncesi SEO Ayarları', '9 iş', '27,1 gün'],
       ],
     );
     assert.equal(rows[8]![2], '100');
@@ -369,7 +370,9 @@ describe('HTML rapor', () => {
     assert.match(section, /En uzun bekleme: <strong[^>]*>Yayın Öncesi SEO Ayarları<\/strong> · ort\. 27,1 gün/);
     // Panelde çubuğun üzerine gelince açıklama
     const panel = renderPanelHtml(stats, { ...meta, periodDays: 7 });
-    assert.match(panel, /title="İç Onay: son 90 günde 5 makale, 5 kez çıktı; ortalama 24,8 gün"/);
+    assert.match(panel, /title="İç Onay: son 90 günde 5 iş \(5 farklı makale\); ortalama 24,8 gün"/);
+    assert.match(panel, /title="Makaleye Başlananlar: son 90 günde 7 iş \(5 farklı makale\); ortalama 19,7 gün"/);
+    assert.ok(r.text.includes('- Makaleye Başlananlar: 19,7 gün (7 iş)'), 'düz metinde de iş sayısı');
     for (const html of [r.html, panel]) assert.ok(!/NaN|Infinity|undefined/.test(html), 'sayı hatası yok');
     assert.ok(r.html.length < MAX_EMAIL_BYTES);
   });
