@@ -444,13 +444,14 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
   };
   const s = analyze(snap, { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'], writerListNames: ['Başlanan'] });
 
-  it('son 90 günde aşamadan çıkışları ortalar: her geçiş ayrı; girişi bilinmeyen, yanlış taşıma, şablon, yayın ve rapor dışı liste sayılmaz', () => {
-    assert.equal(DWELL_WINDOW_DAYS, 90);
-    assert.equal(s.stageDwell?.windowDays, 90);
+  it('son bir ayda (30 gün) aşamadan çıkışları ortalar: her geçiş ayrı; girişi bilinmeyen, yanlış taşıma, şablon, yayın ve rapor dışı liste sayılmaz', () => {
+    // Kullanıcı kararı 2026-11-30: son bir ay (önce 90 gün)
+    assert.equal(DWELL_WINDOW_DAYS, 30);
+    assert.equal(s.stageDwell?.windowDays, 30);
     assert.deepEqual(s.stageDwell?.stages, [
-      { name: 'Transkript', avgDays: 10, passes: 1, cards: 1, phase: 'prep' },
-      // A 10, B 40, C 20, D 13 gün
-      { name: 'Makaleye Başlananlar', avgDays: 20.8, passes: 4, cards: 4, phase: 'writer' },
+      // Transkript: A 40 gün önce çıktı (bir aydan eski), G hâlâ orada: aşama listede yok
+      // Yazım: A 10 (tam 30 gün önce çıktı, dahil), C 20, D 13 gün; B 60 gün önce çıktı (dahil değil)
+      { name: 'Makaleye Başlananlar', avgDays: 14.3, passes: 3, cards: 3, phase: 'writer' },
       { name: 'Makale Revize', avgDays: 5, passes: 1, cards: 1, phase: 'revise' },
       // A iki kez (10 + 10), F 10
       { name: 'Makale İç Onay', avgDays: 10, passes: 3, cards: 2, phase: 'review' },
@@ -459,11 +460,11 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
 
   it('hiç çıkış yoksa aşama listesi boştur (0\'a bölme yok)', () => {
     const quiet = analyze({ ...snap, actions: [] }, OPTS);
-    assert.deepEqual(quiet.stageDwell, { windowDays: 90, stages: [] });
+    assert.deepEqual(quiet.stageDwell, { windowDays: 30, stages: [] });
   });
 
   it('geri dönüş yeni iş gibi sıfırdan sayılır (her aşamada), eski sürenin üstüne eklenmez; atama süreye eklenmez (kullanıcı kararı 2026-11-30)', () => {
-    const r = cardOf(9, 'R', 'yayinda', 60, { idMembers: ['yazar', 'kontrol', 'editor'] });
+    const r = cardOf(9, 'R', 'yayinda', 29, { idMembers: ['yazar', 'kontrol', 'editor'] });
     const assign = (daysAgo: number, who: string): TrelloAction => ({
       id: `u-${daysAgo}-${who}`,
       type: 'addMemberToCard',
@@ -474,27 +475,27 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
       ...snap,
       cards: [r],
       actions: [
-        create(r, 60, 'yazim'),
-        assign(58, 'yazar'), // yazım sırasında atama: süreye bir şey eklemez, sayacı bölmez
-        move(r, 50, 'yazim', 'revize'), // yazım 1. iş: 10 gün
-        move(r, 46, 'revize', 'yazim'), // revize 1. iş: 4 gün
-        assign(45, 'kontrol'),
-        move(r, 40, 'yazim', 'revize'), // yazım 2. iş: 6 gün (46 gün önceki dönüşten; 10 + 6 değil)
-        move(r, 38, 'revize', 'onay'), // revize 2. iş: 2 gün
-        assign(30, 'editor'),
-        move(r, 28, 'onay', 'revize'), // onay 1. iş: 10 gün
-        move(r, 27, 'revize', 'onay'), // revize 3. iş: 1 gün
-        move(r, 20, 'onay', 'yayinda'), // onay 2. iş: 7 gün (dönüşten; 10 + 7 değil)
+        create(r, 29, 'yazim'),
+        assign(28, 'yazar'), // yazım sırasında atama: süreye bir şey eklemez, sayacı bölmez
+        move(r, 24, 'yazim', 'revize'), // yazım 1. iş: 5 gün
+        move(r, 22, 'revize', 'yazim'), // revize 1. iş: 2 gün
+        assign(21, 'kontrol'),
+        move(r, 19, 'yazim', 'revize'), // yazım 2. iş: 3 gün (22 gün önceki dönüşten; 5 + 3 değil)
+        move(r, 18, 'revize', 'onay'), // revize 2. iş: 1 gün
+        assign(15, 'editor'),
+        move(r, 12, 'onay', 'revize'), // onay 1. iş: 6 gün
+        move(r, 11, 'revize', 'onay'), // revize 3. iş: 1 gün
+        move(r, 7, 'onay', 'yayinda'), // onay 2. iş: 4 gün (dönüşten; 6 + 4 değil)
       ].reverse(),
     };
     const x = analyze(only, { ...OPTS, doneListNames: ['Yayında'], reviseListNames: ['Revize'], writerListNames: ['Başlanan'] });
-    // Ortalama işlerin ortalaması: toplanmış süre (yazım 16, revize 7, onay 17 gün) değil
+    // Ortalama işlerin ortalaması: toplanmış süre (yazım 8, revize 4, onay 10 gün) değil
     assert.deepEqual(
       x.stageDwell?.stages.map((st) => [st.name, st.avgDays, st.passes, st.cards]),
       [
-        ['Makaleye Başlananlar', 8, 2, 1],
-        ['Makale Revize', 2.3, 3, 1],
-        ['Makale İç Onay', 8.5, 2, 1],
+        ['Makaleye Başlananlar', 4, 2, 1],
+        ['Makale Revize', 1.3, 3, 1],
+        ['Makale İç Onay', 5, 2, 1],
       ],
     );
   });

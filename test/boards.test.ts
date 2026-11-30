@@ -48,7 +48,7 @@ describe('farklı pano türleri', () => {
     assert.equal(s.totals.progressPct, 0);
     assert.deepEqual(s.members, []);
     const html = renderReport([s], META).html;
-    assert.match(html, /Son 90 günde aşamadan çıkan makale yok/);
+    assert.match(html, /Son 30 günde aşamadan çıkan makale yok/);
     assert.match(html, /<strong[^>]*>0<\/strong> \/ 0 makale canlı yayında/, 'Özet\'te yayındaki pay 0 / 0');
     assert.ok(!html.includes('Yayına alınanlar'), 'ayrı yayına alınanlar bölümü yok');
   });

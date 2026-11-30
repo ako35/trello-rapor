@@ -277,8 +277,11 @@ export interface BoardStats {
 const DAY = 86_400_000;
 /** Süreler için hareket geçmişi en fazla bu kadar geriye uzatılır */
 export const MAX_HISTORY_DAYS = 730;
-/** Aşamalarda ortalama kalma süresi: son kaç günde aşamadan çıkan makalelere bakılır (kullanıcı kararı 2026-11-29) */
-export const DWELL_WINDOW_DAYS = 90;
+/**
+ * Aşamalarda ortalama kalma süresi: son kaç günde aşamadan çıkan makalelere bakılır. Kullanıcı kararı 2026-11-30: son bir
+ * ay (önce 90 gündü).
+ */
+export const DWELL_WINDOW_DAYS = 30;
 /** Bundan kısa kalış yanlış taşıma sayılır, ortalamaya girmez */
 const MIN_STAY_MS = 60_000;
 const MEMBER_ACTIONS = new Set(['addMemberToCard', 'removeMemberFromCard']);
