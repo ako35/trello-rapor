@@ -32,6 +32,11 @@ export interface Config {
    * Panelde kaydedilen hedefler bunun yerine geçer. Hedefi olmayan kişiler puanlanmaz.
    */
   writerTargets: Record<string, number>;
+  /**
+   * Hedef geçmişi (yalnızca panelden): her kayıt `from` haftasından sonraki kayda kadar geçerli hedefler. Devreden hedef
+   * geçmiş haftaları kendi hedefiyle hesaplar; yoksa bugünkü hedef kullanılır.
+   */
+  writerTargetHistory?: { from: string; targets: Record<string, number> }[];
   /** Panelde yazar olarak işaretlenen kişiler (Trello üye kimliği). Yalnızca panelden gelir; yoksa hedefi olanlar yazardır. */
   writers?: string[];
   /** Otomatik gönderim açık mı (panelden duraklatılabilir) */

@@ -65,6 +65,12 @@ export function writerWeek(now: Date, timezone: string, week: WriterWeek): { sta
   return week === 'current' ? { start: thisWeek, end: now.getTime() } : { start: localMidnight(monday - 7 * DAY, timezone), end: thisWeek };
 }
 
+/** Bir hafta başlangıcından (Pazartesi 00:00, rapor saat diliminde) sonraki haftanın başlangıcı; yaz saati geçişine dayanıklı */
+export function nextWeekStart(weekStart: number, timezone: string): number {
+  const t = localDate(new Date(weekStart), timezone);
+  return localMidnight(Date.UTC(t.year, t.month - 1, t.day + 7), timezone);
+}
+
 /** Bugün otomatik gönderim günü mü? */
 export function isDue(c: Config, now: Date): boolean {
   if (!c.enabled) return false;

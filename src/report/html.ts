@@ -366,6 +366,10 @@ interface Ctx {
   nums: SectionNums;
 }
 
+/** Devreden hedef yazıyla: "4 + 2 devreden" (haftalık sabit hedef + önceki haftalardan devreden eksik); devreden yoksa boş */
+const carryText = (x: Pick<WriterScore, 'target' | 'carried'>): string =>
+  x.carried ? `${n(x.target - x.carried)} + ${n(x.carried)} devreden` : '';
+
 /**
  * Yazar kartları tek satırda. Kartta yalnızca ad, öne çıkan "yazılan / hedef" oranı ve ilerleme çubuğu (kullanıcı isteği
  * 2026-11-29: yüzde ve "Hedef tuttu" yazısı yok; oran hedefi tutunca yeşil). Panelde karta tıklayınca kartların altında
@@ -386,12 +390,18 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
   // her kartta iki satırlık yer (kartın genişliğine göre bir ya da iki satıra düşse de oranlar kaymaz).
   // Ad yalnızca kelime aralarından kırılır (overflow-wrap:anywhere "Muhamme|d" diye bölüyordu). Panelde oran, açıklama
   // ve çubuk kartın altına yaslanır (margin-top:auto): ad kaç satır olursa olsun oranlar ve çubuklar aynı hizada.
+  // Devreden hedef (kullanıcı kararı 2026-12-06): hedef devredenle birlikte; altında "4 + 2 devreden". Bir yazarda devreden
+  // varsa satırın yeri bütün kartlarda ayrılır (oranlar ve çubuklar aynı hizada kalsın).
+  const anyCarry = writers.some((x) => (x.carried ?? 0) > 0);
   const inner = (x: WriterScore): string => {
     const tone = scoreTone(x.met, x.ratioPct);
+    const carry = anyCarry
+      ? `<div class="yz-k" style="font:400 11px/1.3 ${FONT};color:${C.amber};padding-top:1px;font-variant-numeric:tabular-nums">${carryText(x) || '&nbsp;'}</div>`
+      : '';
     return `<div class="yz-n" style="font:600 14px/1.25 ${FONT};color:${C.ink};overflow-wrap:break-word">${esc(x.name)}</div>
       <div class="yz-s" style="margin-top:auto">
         <div style="font:700 24px/1.1 ${FONT};color:${tone.fg};letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:6px">${n(x.delivered)}<span style="font-weight:500;color:${C.faint}"> / </span>${n(x.target)}</div>
-        <div class="yz-k" style="font:400 11px/1.3 ${FONT};color:${C.muted};padding-top:1px">yazılan / hedef</div>
+        <div class="yz-k" style="font:400 11px/1.3 ${FONT};color:${C.muted};padding-top:1px">yazılan / hedef</div>${carry}
         <div style="padding-top:7px">${bar(x.delivered, x.target, tone.fill, 6)}</div>
       </div>`;
   };
@@ -423,7 +433,8 @@ function writerCards(boardId: string, writers: WriterScore[]): string {
         })
         .join('');
       const body = items ? `<ul style="margin:4px 0 0;padding-left:18px">${items}</ul>` : `<div style="color:${C.muted};padding-top:2px">Bu hafta biten makale yok.</div>`;
-      return `<div class="yz-l yz-l-${i}" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:${C.slateSoft};font:400 13px/1.35 ${FONT};color:${C.ink}"><div style="font-weight:600">${esc(x.name)} <span style="font-weight:400;color:${C.muted}">· bu hafta biten ${n(x.delivered)} makale</span></div>${body}</div>`;
+      const goal = x.carried ? ` · hedef ${n(x.target)} (${carryText(x)})` : '';
+      return `<div class="yz-l yz-l-${i}" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:${C.slateSoft};font:400 13px/1.35 ${FONT};color:${C.ink}"><div style="font-weight:600">${esc(x.name)} <span style="font-weight:400;color:${C.muted}">· bu hafta biten ${n(x.delivered)} makale${goal}</span></div>${body}</div>`;
     })
     .join('');
   // Aynı gruptaki radyo düğmeleri: her yazar için bir tane ve başta işaretli "hiçbiri" (liste kapalı)
@@ -617,7 +628,7 @@ function textVersion(stats: BoardStats[], meta: RenderMeta, t: Totals, range: st
       // Yalnızca atanan hedeften kaçı bitti (puan ve geri gönderilenler kullanıcı isteğiyle gösterilmez, 2026-11-29)
       for (const x of byTargetDone(s.writers.writers)) {
         // Yüzde ve "hedef tuttu" kullanıcı isteğiyle yazılmaz (2026-11-29): yalnızca yazılan / hedef
-        lines.push(`- ${x.name}: ${x.delivered} / ${x.target} makale`);
+        lines.push(`- ${x.name}: ${x.delivered} / ${x.target} makale${x.carried ? ` (${carryText(x)})` : ''}`);
       }
       if (s.writers.unknownTargets.length) lines.push(`Panoda bulunamayan: ${s.writers.unknownTargets.join(', ')}`);
     }

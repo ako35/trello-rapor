@@ -192,7 +192,15 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   son 7 gün" kuralı bunun yerine geçti. Hedef haftalıktır, aylık raporda çarpılmaz.
 - Gerçek veride doğrulandı (2026-12-01): 23–29 Kasım haftası Onur Yılmaz 3, Eren Aksu 2, Mehmet Dulkadir 2 (Zilzal,
   Adiyat; önceden 0), Muhammed Alan 2 (doğrudan İç Onay'da açtığı Siyer 21 dahil).
-- Puan = min(150, biten/hedef × 100) − 5 × (teslimden sonra yazım listesine geri gönderilen makale); en az 0.
+- **Devreden hedef** (kullanıcı kararı 2026-12-06): haftanın eksik kalanı sonraki haftanın hedefine eklenir ve
+  **birikerek** devreder (hafta hedefi = sabit hedef + devreden; eksik = hedef − yazılan). **Fazla yazılan devretmez**
+  (devreden 0'ın altına inmez). Devir **30 Kasım 2026 haftasından** başlar (`CARRY_FROM` in `src/report/writers.ts`).
+  Geçmiş haftalar **o haftada geçerli hedefle** hesaplanır: panelde hedef değişince ayarlara o haftadan geçerli kayıt
+  eklenir (`writerTargetHistory`, `nextTargetHistory` in `src/settings.ts`); geçmiş yoksa bugünkü hedef. Kartta hedef
+  devredenle birlikte, altında amber "4 + 2 devreden" satırı (bir yazarda devreden varsa satırın yeri bütün kartlarda
+  ayrılır); düz metinde "(4 + 2 devreden)". Panel bu haftanın hedefini (devredenle), e-posta biten haftanınkini gösterir.
+- Puan = min(150, biten/hedef × 100) − 5 × (teslimden sonra yazım listesine geri gönderilen makale); en az 0. Hedef
+  devredenle birlikte haftanın hedefidir.
   Onaydan revizeye gitmek ceza değildir.
 - Makale, karta **üye olarak atanmış** kişiye sayılır; rapor kartı açan ya da taşıyanı yazar saymaz. Mehmet Dulkadir
   (Sureler) kartlara kendini eklemediği için raporda 0 görünüyordu (2026-11-26); kullanıcı "kendini eklesin" dedi,

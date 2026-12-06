@@ -245,6 +245,27 @@ describe('HTML rapor', () => {
     assert.throws(() => loadConfig({ WATCH_STAGES: 'İç Onay' }), /WATCH_STAGES geçersiz/);
   });
 
+  it('Yazar hedefleri: devreden hedef kartta "4 + 2 devreden" olarak yazar; satırın yeri bütün kartlarda ayrılır', () => {
+    const snap = demoSnapshot(NOW);
+    const opts = analyzeOptions(loadConfig({}), NOW, 7);
+    const base = scoreWriters(snap, opts, { 'Ayşe Yılmaz': 4, 'Can Öztürk': 2 });
+    const writers = base.writers.map((x) => (x.name === 'Ayşe Yılmaz' ? { ...x, carried: 2, target: x.target + 2 } : x));
+    const s = { ...analyze(snap, opts), writers: { ...base, writers } };
+    const r = renderReport([s], meta);
+    const ayse = writers.find((x) => x.name === 'Ayşe Yılmaz')!;
+    assert.match(r.html, new RegExp(`> / </span>${ayse.target}</div>`), 'hedef devredenle birlikte (4 + 2)');
+    assert.match(r.html, /color:#[0-9A-F]{6};padding-top:1px;font-variant-numeric:tabular-nums">4 \+ 2 devreden<\/div>/);
+    // Devredeni olmayan kartta aynı satır boş kalır (oranlar aynı hizada)
+    assert.match(r.html, /font-variant-numeric:tabular-nums">&nbsp;<\/div>/);
+    assert.match(r.text, new RegExp(`- Ayşe Yılmaz: ${ayse.delivered} / ${ayse.target} makale \\(4 \\+ 2 devreden\\)`));
+    assert.ok(!/Can Öztürk: .*devreden/.test(r.text), 'devredeni olmayanda yazmaz');
+    // Panelde açılan listede de hedef ve devreden yazar
+    assert.match(renderPanelHtml([s], meta), /· bu hafta biten \d+ makale · hedef 6 \(4 \+ 2 devreden\)/);
+    // Hiçbir yazarda devreden yoksa satır hiç çizilmez
+    const none = renderReport([{ ...analyze(snap, opts), writers: base }], meta);
+    assert.ok(!none.html.includes('devreden') && !none.text.includes('devreden'));
+  });
+
   it('Yazar hedefleri: yan yana yazar kartları, yalnızca "biten / hedef"; puan yok; panelde karta tıklayınca biten makaleler (kullanıcı isteği 2026-11-29)', () => {
     const snap = demoSnapshot(NOW);
     const opts = analyzeOptions(loadConfig({}), NOW, 7);

@@ -177,7 +177,12 @@ export async function runReport(o: RunOptions): Promise<RunResult> {
       const st = analyze(s, opts);
       // Yazar hedefleri takvim haftasına göre (kullanıcı kararı 2026-12-01): panelde bu hafta (Pazartesi sıfırlanır),
       // e-postada biten hafta (Pazartesi giden e-posta önceki Pazartesi–Pazar'ın son durumunu gösterir)
-      const writers = scoreWriters(s, opts, config.writerTargets, { timezone: config.timezone, week: o.panel ? 'current' : 'previous' });
+      // Hedefin eksik kalanı sonraki haftaya birikerek devreder (kullanıcı kararı 2026-12-06); geçmiş haftalar kendi hedefiyle
+      const writers = scoreWriters(s, opts, config.writerTargets, {
+        timezone: config.timezone,
+        week: o.panel ? 'current' : 'previous',
+        history: config.writerTargetHistory,
+      });
       return writers.writers.length || writers.unknownTargets.length ? { ...st, writers } : st;
     });
     const previous = await previousTotals(o, stats, since, days);

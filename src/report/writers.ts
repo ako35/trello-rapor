@@ -1,5 +1,5 @@
 import type { BoardSnapshot, TrelloAction, TrelloCard } from '../trello/types.ts';
-import { writerWeek, type WriterWeek } from '../schedule.ts';
+import { nextWeekStart, writerWeek, type WriterWeek } from '../schedule.ts';
 import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analyze.ts';
 
 /**
@@ -19,17 +19,30 @@ import { fold, isSeparator, makeNameMatcher, type AnalyzeOptions } from './analy
  * - Hedef haftalıktır: takvim haftası, Pazartesi 00:00 – Pazar 24:00 (rapor saat dilimi; kullanıcı kararı 2026-12-01).
  *   Panel bu haftayı gösterir (Pazartesi sıfırlanır), e-posta biten haftayı. Rapor sıklığından bağımsızdır; aylık
  *   raporda da hedef çarpılmaz.
+ * - Devreden hedef (kullanıcı kararı 2026-12-06): bir haftada hedefin eksik kalan kısmı sonraki haftanın hedefine eklenir
+ *   ve kapanana kadar birikerek devreder (haftanın hedefi = sabit hedef + devreden; eksik = hedef − biten). Fazla yazılan
+ *   sonraki haftaya geçmez (devreden sıfırın altına inmez). Devir CARRY_FROM haftasından (30 Kasım 2026) başlar; daha
+ *   önceki haftalar sayılmaz. Her haftanın sabit hedefi o haftada geçerli olan hedeftir (ayarlardaki hedef geçmişi);
+ *   o hafta hedefi olmayan yazarın devredeni sıfırlanır.
  * - Puan: hedefe ulaşma oranı × 100 (hedefin tamamı 100), en fazla SCORE_CAP; her geri gönderilen makale için
- *   RETURN_PENALTY puan düşülür; puan sıfırın altına inmez.
+ *   RETURN_PENALTY puan düşülür; puan sıfırın altına inmez. Hedef, devredenle birlikte haftanın hedefidir.
  * - Yalnızca hedefi olan kişiler puanlanır.
  */
 export const SCORE_CAP = 150;
+/** Devreden hedefin başladığı hafta (bu tarihin Pazartesi–Pazar haftası; kullanıcı kararı 2026-12-06: "bu haftanın eksiği devretsin") */
+export const CARRY_FROM = '2026-11-30';
 export const RETURN_PENALTY = 5;
 /** Teslim anında kartta kimse yoksa, teslimden sonra bu süre içinde karta eklenen kişiye sayılır */
 export const LATE_ASSIGN_MS = 24 * 3_600_000;
 
 /** Kişi → haftalık hedef. Anahtar Trello üye kimliği, tam adı ya da kullanıcı adı olabilir. */
 export type WriterTargets = Record<string, number>;
+
+/**
+ * Hedef geçmişi: her kayıt, `from` haftasından (Pazartesi 00:00) bir sonraki kayda kadar geçerli hedefler. Panelde hedef
+ * değişince o haftadan geçerli yeni kayıt eklenir; geçmiş haftaların devredeni kendi hedefiyle hesaplanır.
+ */
+export type TargetHistory = { from: string; targets: WriterTargets }[];
 
 export interface WriterCardRef {
   id: string;
@@ -44,7 +57,9 @@ export interface WriterScore {
   id: string;
   name: string;
   weeklyTarget: number;
-  /** Haftalık hedef */
+  /** Önceki haftalardan devreden eksik (eski arşiv kayıtlarında yoktur) */
+  carried?: number;
+  /** Haftanın hedefi: sabit haftalık hedef + devreden */
   target: number;
   /** Hafta içinde biten (revizeye ya da onaya ilk kez teslim edilen ya da doğrudan orada açılan) makale */
   delivered: number;
@@ -108,7 +123,12 @@ export function scoreWriters(
   snap: BoardSnapshot,
   o: Opts,
   targets: WriterTargets,
-  { timezone = 'Europe/Istanbul', week = 'current' }: { timezone?: string; week?: WriterWeek } = {},
+  {
+    timezone = 'Europe/Istanbul',
+    week = 'current',
+    history,
+    carryFrom = CARRY_FROM,
+  }: { timezone?: string; week?: WriterWeek; history?: TargetHistory; carryFrom?: string } = {},
 ): WriterScores {
   const { start, end } = writerWeek(o.now, timezone, week);
   const { byId, unknown } = resolveTargets(targets, snap.members);
@@ -146,7 +166,7 @@ export function scoreWriters(
   const scores = new Map<string, WriterScore>(
     [...byId].map(([id, weekly]) => {
       const target = Math.max(1, Math.round(weekly));
-      return [id, { id, name: memberName(id), weeklyTarget: weekly, target, delivered: 0, returned: 0, ratioPct: 0, score: 0, met: false, deliveredCards: [], returnedCards: [] }];
+      return [id, { id, name: memberName(id), weeklyTarget: weekly, carried: 0, target, delivered: 0, returned: 0, ratioPct: 0, score: 0, met: false, deliveredCards: [], returnedCards: [] }];
     }),
   );
   if (!approval) return finish(empty, scores);
@@ -224,6 +244,8 @@ export function scoreWriters(
     from: listById.get(a.data.listBefore?.id ?? '')?.name ?? a.data.listBefore?.name,
   });
 
+  /** Bütün teslimler (okunan geçmişin tamamı): bu haftanın biten listesi ve önceki haftaların devredeni için */
+  const deliveries: { t: number; members: string[] }[] = [];
   for (const [cardId, acts] of byCard) {
     const card = cardById.get(cardId);
     if (card && (card.isTemplate || isSeparator(card))) continue;
@@ -233,10 +255,14 @@ export function scoreWriters(
     // geçmişte teslim alanına dokunan ilk hareket bir giriş değilse (makale zaten revizede/onaydaydı) yeniden teslim
     // sayılır ve puana yazılmaz.
     const first = acts.find((a) => (isCreate(a) && inZone(a.data.list)) || (isMove(a) && (inZone(a.data.listBefore) || inZone(a.data.listAfter))));
-    if (first && (isCreate(first) || !inZone(first.data.listBefore)) && inPeriod(first.date)) {
-      for (const id of creditedAt(cardId, card, time(first.date))) {
-        const s = scores.get(id);
-        if (s) s.deliveredCards.push(refOf(cardId, card, first));
+    if (first && (isCreate(first) || !inZone(first.data.listBefore))) {
+      const members = creditedAt(cardId, card, time(first.date));
+      deliveries.push({ t: time(first.date), members });
+      if (inPeriod(first.date)) {
+        for (const id of members) {
+          const s = scores.get(id);
+          if (s) s.deliveredCards.push(refOf(cardId, card, first));
+        }
       }
     }
 
@@ -248,6 +274,34 @@ export function scoreWriters(
         if (s) s.returnedCards.push(refOf(cardId, card, back));
       }
     }
+  }
+
+  // Devreden hedef: CARRY_FROM haftasından puanlanan haftaya kadar her haftanın eksiği birikerek sonrakine geçer
+  const carryStart = writerWeek(new Date(`${carryFrom}T12:00:00Z`), timezone, 'current').start;
+  const periods = (history ?? [])
+    .map((e) => ({ from: time(e.from), byId: resolveTargets(e.targets, snap.members).byId }))
+    .filter((e) => Number.isFinite(e.from))
+    .sort((a, b) => a.from - b.from);
+  /** O haftada geçerli sabit hedef: hedef geçmişinde o haftadan önceki son kayıt; geçmiş yoksa bugünkü hedef */
+  const weeklyAt = (weekStart: number, id: string): number => {
+    let found: Map<string, number> | undefined;
+    for (const p of periods) if (p.from <= weekStart) found = p.byId;
+    return (found ?? byId).get(id) ?? 0;
+  };
+  for (const s of scores.values()) {
+    let carry = 0;
+    for (let w = carryStart; w < start; ) {
+      const next = nextWeekStart(w, timezone);
+      const weekly = weeklyAt(w, s.id);
+      if (weekly > 0) {
+        const goal = Math.max(1, Math.round(weekly)) + carry;
+        const done = deliveries.filter((d) => d.t >= w && d.t < next && d.members.includes(s.id)).length;
+        carry = Math.max(0, goal - done); // fazla yazılan devretmez
+      } else carry = 0; // o hafta hedefi yoktu
+      w = next;
+    }
+    s.carried = carry;
+    s.target += carry;
   }
 
   return finish({ ...empty, approvalStage: approval.name, reviseStages }, scores);

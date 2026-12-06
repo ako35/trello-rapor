@@ -392,3 +392,99 @@ describe('takvim haftası ve teslim kuralları (kullanıcı kararı 2026-12-01)'
     assert.deepEqual(ids(scoreWriters(snap, OPTS, targets), 'Eren Aksu'), [], 'revizyondan dönüş bu hafta sayılmaz');
   });
 });
+
+describe('devreden hedef (kullanıcı kararı 2026-12-06)', () => {
+  // NOW Pazartesi 16 Kasım 09:00. Devir 2 Kasım haftasından: 1. hafta 2–8 Kasım, 2. hafta 9–15 Kasım, bu hafta 16 Kasım
+  const FROM = '2026-11-02';
+  const delivered = (id: string, member: string, daysAgo: number): { c: TrelloCard; a: TrelloAction } => ({
+    c: card(id, L.rev!, [member]),
+    a: move(id, L.yaz!, L.rev!, daysAgo),
+  });
+  const snapWith = (items: { c: TrelloCard; a: TrelloAction }[]): BoardSnapshot => ({
+    board: { id: 'b', name: 'Pano', url: '' },
+    lists: Object.values(L),
+    labels: [],
+    members: MEMBERS,
+    cards: items.map((x) => x.c),
+    actions: items.map((x) => x.a),
+    fetchedAt: NOW.toISOString(),
+  });
+  // Onur (m1, hedef 2): 1. hafta 1, 2. hafta 1 yazdı. Eren (m2, hedef 1): 1. hafta 3 yazdı, 2. hafta hiç
+  const snap = snapWith([delivered('k1', 'm1', 12), delivered('k2', 'm1', 5), delivered('k3', 'm2', 10), delivered('k4', 'm2', 11), delivered('k5', 'm2', 13)]);
+  const targets = { m1: 2, m2: 1 };
+  const by = (r: ReturnType<typeof scoreWriters>) => Object.fromEntries(r.writers.map((w) => [w.id, w]));
+
+  it('eksik kalan birikerek devreder: hedefi 2 olan yazar iki hafta 1 yazınca bu haftanın hedefi 2 + 2', () => {
+    const r = by(scoreWriters(snap, OPTS, targets, { carryFrom: FROM }));
+    // 1. hafta: hedef 2, yazılan 1 → 1 devreder; 2. hafta: hedef 2 + 1 = 3, yazılan 1 → 2 devreder
+    assert.deepEqual([r.m1!.weeklyTarget, r.m1!.carried, r.m1!.target], [2, 2, 4]);
+  });
+
+  it('fazla yazılan devretmez; sonraki haftanın eksiği yine eklenir', () => {
+    const r = by(scoreWriters(snap, OPTS, targets, { carryFrom: FROM }));
+    // Eren: 1. hafta hedef 1, yazılan 3 → devreden 0 (eksiye düşmez); 2. hafta hedef 1, yazılan 0 → 1 devreder
+    assert.deepEqual([r.m2!.carried, r.m2!.target], [1, 2]);
+  });
+
+  it('e-posta (biten hafta) kendi haftasına kadarki devri kullanır; oran ve "hedef tuttu" devredenle', () => {
+    const r = by(scoreWriters(snap, OPTS, targets, { carryFrom: FROM, week: 'previous' }));
+    // Biten hafta 9–15 Kasım: Onur'un hedefi 2 + 1 (1. haftadan), yazılan 1
+    assert.deepEqual([r.m1!.carried, r.m1!.target, r.m1!.delivered, r.m1!.met, r.m1!.ratioPct], [1, 3, 1, false, 33]);
+  });
+
+  it('devir başlangıç haftasından önceki haftalar sayılmaz', () => {
+    const r = by(scoreWriters(snap, OPTS, targets, { carryFrom: '2026-11-09' }));
+    assert.deepEqual([r.m1!.carried, r.m2!.carried], [1, 1], 'yalnızca 9–15 Kasım haftası');
+    const first = by(scoreWriters(snap, OPTS, targets, { carryFrom: '2026-11-16' }));
+    assert.deepEqual([first.m1!.carried, first.m1!.target], [0, 2], 'devrin ilk haftasında devreden yok');
+    // Varsayılan başlangıç 30 Kasım 2026 haftası: bu testin haftasından sonra
+    assert.equal(by(scoreWriters(snap, OPTS, targets)).m1!.carried, 0);
+  });
+
+  it('geçmiş haftalar o haftada geçerli hedefle hesaplanır (hedef değişince geriye dönük değişmez)', () => {
+    const week2 = new Date(writerWeek(new Date(ago(5)), 'Europe/Istanbul', 'current').start).toISOString();
+    const history = [
+      { from: new Date(0).toISOString(), targets: { m1: 2 } },
+      { from: week2, targets: { m1: 5 } },
+    ];
+    // 1. hafta hedef 2, yazılan 1 → 1; 2. hafta hedef 5 + 1, yazılan 1 → 5; bu hafta 5 + 5
+    const r = by(scoreWriters(snap, OPTS, { m1: 5 }, { carryFrom: FROM, history }));
+    assert.deepEqual([r.m1!.carried, r.m1!.target], [5, 10]);
+    // Geçmiş olmasaydı bugünkü hedef (5) bütün haftalara uygulanırdı: 4, sonra 8
+    assert.equal(by(scoreWriters(snap, OPTS, { m1: 5 }, { carryFrom: FROM })).m1!.carried, 8);
+    // O hafta hedefi olmayan yazarın devredeni sıfırlanır
+    const off: { from: string; targets: Record<string, number> }[] = [
+      { from: new Date(0).toISOString(), targets: {} },
+      { from: week2, targets: { m1: 2 } },
+    ];
+    assert.equal(by(scoreWriters(snap, OPTS, { m1: 2 }, { carryFrom: FROM, history: off })).m1!.carried, 1);
+  });
+
+  it('panelde hedef değişince geçmişe o haftadan geçerli kayıt eklenir; rapora yalnızca yazarlarınki geçer', () => {
+    const current = { ...settingsFromConfig(loadConfig({ REPORT_TO: 'a@b.com' })), writers: ['m1'], writerTargets: { m1: 2 } };
+    const f = new FormData();
+    f.set('recipients', 'a@b.com');
+    f.set('frequency', 'weekly');
+    f.set('weekday', '1');
+    f.set('monthDay', '1');
+    f.set(WRITER_SECTION_FIELD, '1');
+    f.append(WRITER_FIELD, 'm1');
+    f.set(`${TARGET_FIELD_PREFIX}m1`, '3');
+    const now = new Date('2026-12-09T10:00:00Z'); // Çarşamba; hafta Pazartesi 7 Aralık 00:00 İstanbul
+    const { value, errors } = parseSettingsForm(f, current, { now });
+    assert.deepEqual(errors, {});
+    assert.deepEqual(value.writerTargetHistory, [
+      { from: new Date(0).toISOString(), targets: { m1: 2 } },
+      { from: '2026-12-06T21:00:00.000Z', targets: { m1: 3 } },
+    ]);
+    // Aynı hafta yeniden değişirse o haftanın kaydı yenilenir; hedef değişmezse geçmiş aynen kalır
+    f.set(`${TARGET_FIELD_PREFIX}m1`, '4');
+    const again = parseSettingsForm(f, value, { now }).value;
+    assert.deepEqual(again.writerTargetHistory?.map((e) => e.targets.m1), [2, 4]);
+    assert.deepEqual(parseSettingsForm(f, again, { now }).value.writerTargetHistory, again.writerTargetHistory);
+    // Yazar seçimi dışında kalan kişinin hedef geçmişi rapora geçmez
+    const env = loadConfig({ REPORT_TO: 'a@b.com' });
+    const applied = applySettings(env, { writers: ['m1'], writerTargetHistory: [{ from: 'x', targets: { m1: 2, m3: 9 } }] });
+    assert.deepEqual(applied.writerTargetHistory, [{ from: 'x', targets: { m1: 2 } }]);
+  });
+});

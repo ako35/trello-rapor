@@ -1,4 +1,5 @@
 import { EMAIL, MAX_WRITER_TARGET, parseFrequency, type Config, type Frequency } from './config.ts';
+import { writerWeek } from './schedule.ts';
 
 /** Formda yazar hedefi alanlarının ön eki: target:<Trello üye kimliği> */
 export const TARGET_FIELD_PREFIX = 'target:';
@@ -24,6 +25,36 @@ export interface ReportSettings {
   writerTargets?: Record<string, number>;
   /** Yazar olarak işaretlenen kişiler (Trello üye kimliği). Hedef yalnızca bunlara verilir. Eski kayıtlarda yoktur. */
   writers?: string[];
+  /**
+   * Hedef geçmişi: hedef her değiştiğinde o haftadan (Pazartesi 00:00) geçerli kayıt eklenir; devreden hedef geçmiş
+   * haftaları kendi hedefiyle hesaplar. İlk değişiklikte önceki hedefler en eski kayıt olur. Eski kayıtlarda yoktur.
+   */
+  writerTargetHistory?: TargetHistory;
+}
+
+export type TargetHistory = { from: string; targets: Record<string, number> }[];
+
+/** Hedef geçmişindeki en eski kayıt: ilk değişiklikten önceki hedefler "her zaman" geçerliydi */
+const SINCE_ALWAYS = new Date(0).toISOString();
+
+const sameTargets = (a: Record<string, number> | undefined, b: Record<string, number> | undefined): boolean => {
+  const norm = (t: Record<string, number> | undefined): string => JSON.stringify(Object.entries(t ?? {}).sort(([x], [y]) => x.localeCompare(y)));
+  return norm(a) === norm(b);
+};
+
+/**
+ * Hedefler değiştiyse geçmişe bu haftadan geçerli kayıt ekler (aynı haftadaki önceki değişikliğin yerine geçer);
+ * değişmediyse geçmiş olduğu gibi kalır.
+ */
+export function nextTargetHistory(
+  current: Pick<ReportSettings, 'writerTargets' | 'writerTargetHistory'>,
+  next: Record<string, number> | undefined,
+  weekStart: string,
+): TargetHistory | undefined {
+  if (sameTargets(current.writerTargets, next)) return current.writerTargetHistory;
+  const before = current.writerTargetHistory ?? (current.writerTargets && Object.keys(current.writerTargets).length ? [{ from: SINCE_ALWAYS, targets: current.writerTargets }] : []);
+  const at = Date.parse(weekStart);
+  return [...before.filter((e) => Date.parse(e.from) < at), { from: weekStart, targets: next ?? {} }];
 }
 
 /** Hedefleri yalnızca yazar olarak işaretlenen kişilere indirir */
@@ -42,6 +73,7 @@ export function settingsFromConfig(c: Config): ReportSettings {
     monthDay: c.monthDay,
     writerTargets: c.writerTargets,
     writers: c.writers,
+    ...(c.writerTargetHistory ? { writerTargetHistory: c.writerTargetHistory } : {}),
   };
 }
 
@@ -58,13 +90,23 @@ export function applySettings(c: Config, s: Partial<ReportSettings> | null | und
     // Panelde kaydedilen hedefler kişi kimliğiyledir ve yalnızca yazarlar için geçerlidir
     writerTargets: s.writerTargets ? onlyWriters(s.writerTargets, s.writers) : c.writerTargets,
     writers: s.writers ?? c.writers,
+    ...(s.writerTargetHistory
+      ? { writerTargetHistory: s.writerTargetHistory.map((e) => ({ from: e.from, targets: onlyWriters(e.targets, s.writers) })) }
+      : {}),
   };
 }
 
 export type SettingsErrors = Partial<Record<keyof ReportSettings, string>>;
 
-/** Panelden gelen form değerlerini denetler. Satır ya da virgülle ayrılmış listeleri kabul eder. */
-export function parseSettingsForm(form: FormData, current: ReportSettings): { value: ReportSettings; errors: SettingsErrors } {
+/**
+ * Panelden gelen form değerlerini denetler. Satır ya da virgülle ayrılmış listeleri kabul eder. Hedefler değiştiyse
+ * hedef geçmişine bu haftadan (now, timezone) geçerli kayıt eklenir.
+ */
+export function parseSettingsForm(
+  form: FormData,
+  current: ReportSettings,
+  { now = new Date(), timezone = 'Europe/Istanbul' }: { now?: Date; timezone?: string } = {},
+): { value: ReportSettings; errors: SettingsErrors } {
   const errors: SettingsErrors = {};
   const str = (k: string): string => String(form.get(k) ?? '').trim();
   const items = (k: string): string[] =>
@@ -108,6 +150,7 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
     else writerTargets = onlyWriters(next, writers);
   }
 
+  const history = nextTargetHistory(current, writerTargets, new Date(writerWeek(now, timezone, 'current').start).toISOString());
   const value: ReportSettings = {
     enabled: form.get('enabled') === 'on',
     recipients: bad.length ? current.recipients : recipients,
@@ -116,6 +159,7 @@ export function parseSettingsForm(form: FormData, current: ReportSettings): { va
     monthDay: int('monthDay', 1, 28, 'Ayın günü'),
     writerTargets,
     writers,
+    ...(history ? { writerTargetHistory: history } : {}),
   };
   return { value, errors };
 }

@@ -34,7 +34,7 @@ export async function saveSettingsAction(prev: SettingsState, form: FormData): P
   if (!p.ok) return { error: p.error, version };
   const raw = Object.fromEntries([...form.entries()].map(([k, v]) => [k, String(v)]));
   if (!p.repo) return { error: 'Ayarları kaydetmek için Neon bağlantısı (DATABASE_URL) gerekli.', raw, version };
-  const { value, errors } = parseSettingsForm(form, p.settings);
+  const { value, errors } = parseSettingsForm(form, p.settings, { timezone: p.config.timezone });
   if (Object.keys(errors).length) return { errors, raw, version };
   await p.repo.saveSettings(value);
   revalidatePath('/', 'layout');
