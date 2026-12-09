@@ -230,8 +230,7 @@ kararlar (bir daha sorma):
 - Sürükle-bırak için tek paket (dnd-kit) eklenebilir; parola özeti için Node `crypto`. Başka paket yok.
 
 **Aşamalar:** 1 Temel (tablolar, görüntü üreticisi, rapor kaynağı seçimi) ✔ · 2 Trello'dan aktarım ve senkron (hareket
-geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (kod tamam, Neon'a ilk aktarım ve karşılaştırma
- kullanıcı tarafından panelden yapılacak) · 3 Pano ekranı · 4 Kart detayı · 5 Hesaplar
+geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (Neon'da doğrulandı, fark yok) · 3 Pano ekranı · 4 Kart detayı · 5 Hesaplar
 ve bildirim · 6 Geçiş.
 
 **Mimari (aşama 1):** rapor Trello'nun BoardSnapshot'ını kullanır; yeni sistem aynı sözleşmeyi Neon'daki tablolardan üretir
@@ -251,4 +250,4 @@ yayına-alma penceresi 90 gün; tekrar çalıştırmak güvenli; Trello'da gör�
 **kısa kimlikle** (`HxS6sOQw`) tanımlı ama Trello uzun kimliği döndürür: kopya uzun kimlikle saklanır, okurken url'deki
 `/b/<kısa kimlik>` ile de bulunur. **Gerçek veride doğrulandı (2026-12-10, yerel Postgres):** 248 kart + 2.021 hareket
 aktarıldı; kopyadan üretilen analiz ve yazar sayımı (bu hafta, biten hafta) Trello'dan canlı okunanla birebir aynı (7 aşama,
-138 makale, 4 yazar; fark yok). Aşama 2'nin bitiş koşulu: Neon'daki ilk aktarımdan sonra panelde "Fark yok".
+138 makale, 4 yazar; fark yok). **Neon'da doğrulandı (2026-12-10):** kullanıcı canlı panelde aktardı ve karşılaştırdı, sonuç "Fark yok"; aşama 2 bitti.
