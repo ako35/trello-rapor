@@ -234,7 +234,7 @@ kararlar (bir daha sorma):
 - Sürükle-bırak için tek paket (dnd-kit) eklenebilir; parola özeti için Node `crypto`. Başka paket yok.
 
 **Aşamalar:** 1 Temel (tablolar, görüntü üreticisi, rapor kaynağı seçimi) ✔ · 2 Trello'dan aktarım ve senkron (hareket
-geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (Neon'da doğrulandı, fark yok) · 3 Pano ekranı ✔ (salt okunur; kod tamam) · 4 Kart detayı · 5 Hesaplar
+geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (Neon'da doğrulandı, fark yok) · 3 Pano ekranı ✔ (salt okunur, Trello'dakiyle aynı görünüyor; kullanıcı doğruladı) · 4 Kart detayı (salt okunur; kod tamam) · 5 Hesaplar
 ve bildirim · 6 Geçiş.
 
 **Mimari (aşama 1):** rapor Trello'nun BoardSnapshot'ını kullanır; yeni sistem aynı sözleşmeyi Neon'daki tablolardan üretir
@@ -262,3 +262,12 @@ tamamlanmış yeşil), üye baş harfleri, bölüm başlığı kartları ayraç;
 harf). Kart bağlantısı Trello'ya gider; **uygulamada düzenleme, taşıma ya da Trello'ya yazma yok** (test bunu denetler).
 Hafif sorgu `loadBoardView` (hareket geçmişi yok). Sayfa genişliği `has-[.pano-sayfa]:max-w-none`. Gerçek veride (13 liste,
 247 kart) masaüstü ve telefonda doğrulandı. **Sürükle-bırak ve kart düzenleme geçiş gününe kadar yapılmaz.**
+
+**Aşama 4 (Kart detayı, salt okunur):** Pano'da karta tıklayınca pencere (`card-dialog.tsx`): açıklama, kontrol listeleri (ilerleme
+çubuğu), ekler (Trello bağlantısı; **dosya kopyalanmaz**, yükleme geçişe kadar kapalı), yorumlar (yazar adıyla; panodan ayrılmış
+üyelerin adı da Trello'dan gelir), "Trello'da aç". Kartta rozetler: açıklama ≡, yorum, ek, kontrol listesi. Aktarım artık
+`CardDetails`'i de okur (`fetchCardDetails`: kartlar+ekler, kontrol listeleri, sayfalı yorum hareketleri; yalnızca GET; testle
+denetlenir) ve her aktarımda panonun detaylarını **yeniler** (silinen yorum/ek kopyadan da gider). Sunucu eylemi
+`cardDetailAction` yalnızca okur (giriş şart). Tablolar: card_comments (author), card_checklists, checklist_items, card_attachments;
+açıklama board_cards.description. Yorumlar Trello'daki gibi markdown ham metin olarak gösterilir (biçimlendirme yok). Gerçek
+veride (2026-12-10): 224 kartın açıklaması, 104 kartın yorumu (236 yorum, 13 yazar), 6 ek, kontrol listesi yok; aktarım ≈ 14 sn.

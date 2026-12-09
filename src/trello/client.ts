@@ -63,6 +63,15 @@ const MAX_ACTION_PAGES = 20;
 const MISSING_CARD_LIMIT = 300;
 const CONCURRENCY = 4;
 
+/** Kart detayı (kendi pano sistemi, aşama 4): açıklama, ekler, kontrol listeleri, yorumlar. Yalnızca okunur. */
+export interface CardDetails {
+  /** Açıklaması dolu kartlar */
+  descriptions: { id: string; desc: string }[];
+  attachments: { id: string; cardId: string; name: string; url: string; mimeType: string | null; bytes: number | null; date: string; isUpload: boolean }[];
+  checklists: { id: string; cardId: string; name: string; pos: number; items: { id: string; name: string; done: boolean; pos: number }[] }[];
+  comments: { id: string; cardId: string; memberId: string | null; author: string | null; text: string; date: string }[];
+}
+
 const brief = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 function describeFailure(status: number, path: string, body: string): string {
@@ -150,13 +159,14 @@ export function createTrelloClient(opts: TrelloClientOptions) {
     }
   }
 
-  async function fetchActions(boardId: string, since: Date): Promise<TrelloAction[]> {
+  async function fetchActions(boardId: string, since: Date | undefined, filter: string = ACTION_FILTER, extra: Record<string, string> = {}): Promise<TrelloAction[]> {
     const all: TrelloAction[] = [];
     let before: string | undefined;
     for (let page = 0; page < MAX_ACTION_PAGES; page++) {
       const batch = await get<TrelloAction[]>(`${board(boardId)}/actions`, {
-        filter: ACTION_FILTER,
-        since: since.toISOString(),
+        filter,
+        ...extra,
+        since: since?.toISOString(),
         before,
         limit: ACTION_PAGE,
       });
@@ -169,6 +179,36 @@ export function createTrelloClient(opts: TrelloClientOptions) {
 
   return {
     get,
+
+    /**
+     * Panodaki kartların açıklaması, ekleri, kontrol listeleri ve yorumları (GET; Trello'ya hiçbir şey yazılmaz).
+     * Birkaç istekle: kartlar (açıklama + ekler), kontrol listeleri ve yorum hareketleri (sayfalı).
+     */
+    async fetchCardDetails(boardId: string): Promise<CardDetails> {
+      type RawCard = { id: string; desc?: string; attachments?: { id: string; name?: string; url?: string; mimeType?: string | null; bytes?: number | null; date?: string; isUpload?: boolean }[] };
+      type RawList = { id: string; idCard: string; name: string; pos: number; checkItems?: { id: string; name: string; state: string; pos: number }[] };
+      const [cards, lists, comments] = await Promise.all([
+        get<RawCard[]>(`${board(boardId)}/cards`, { filter: 'visible', fields: 'desc', attachments: 'true', attachment_fields: 'name,url,mimeType,bytes,date,isUpload' }),
+        get<RawList[]>(`${board(boardId)}/checklists`, { checkItems: 'all', checkItem_fields: 'name,state,pos', fields: 'name,idCard,pos' }),
+        fetchActions(boardId, undefined, 'commentCard', { memberCreator_fields: 'fullName,username' }),
+      ]);
+      return {
+        descriptions: cards.filter((c) => (c.desc ?? '').trim()).map((c) => ({ id: c.id, desc: c.desc! })),
+        attachments: cards.flatMap((c) =>
+          (c.attachments ?? []).map((a) => ({ id: a.id, cardId: c.id, name: a.name ?? '', url: a.url ?? '', mimeType: a.mimeType ?? null, bytes: a.bytes ?? null, date: a.date ?? '', isUpload: !!a.isUpload })),
+        ),
+        checklists: lists.map((l) => ({
+          id: l.id,
+          cardId: l.idCard,
+          name: l.name,
+          pos: l.pos,
+          items: (l.checkItems ?? []).map((i) => ({ id: i.id, name: i.name, done: i.state === 'complete', pos: i.pos })),
+        })),
+        comments: (comments as unknown as { id: string; date: string; idMemberCreator?: string; memberCreator?: { fullName?: string; username?: string }; data: { text?: string; card?: { id: string } } }[])
+          .filter((a) => a.data.card?.id && a.data.text)
+          .map((a) => ({ id: a.id, cardId: a.data.card!.id, memberId: a.idMemberCreator ?? null, author: a.memberCreator?.fullName?.trim() || a.memberCreator?.username || null, text: a.data.text!, date: a.date })),
+      };
+    },
 
     /** Token sahibinin erişebildiği açık panolar (kurulumda pano kodunu bulmak için). */
     async myBoards(): Promise<BoardSummary[]> {

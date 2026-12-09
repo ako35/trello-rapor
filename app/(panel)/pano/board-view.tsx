@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { BoardView as View } from '../../../src/store/board-store.ts';
 import { fieldBox } from '../../_components/ui.tsx';
+import { CardDialog } from './card-dialog.tsx';
 
 /** Trello etiket renkleri (açık/koyu tema ikisinde de okunur orta tonlar) */
 const LABEL_COLORS: Record<string, string> = {
@@ -16,10 +17,12 @@ const initials = (name: string): string =>
 const fold = (s: string): string => s.toLocaleLowerCase('tr-TR');
 const dueText = (iso: string): string => new Date(iso).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short' });
 
-/** Salt okunur pano: sütunlar (listeler) ve kartlar; arama ve kişi süzgeci. Düzenleme yok (geçiş gününe kadar). */
+/** Salt okunur pano: sütunlar (listeler) ve kartlar; arama ve kişi süzgeci; karta tıklayınca detay. Düzenleme yok (geçiş gününe kadar). */
 export function BoardView({ view }: { view: View }) {
   const [q, setQ] = useState('');
   const [member, setMember] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = openId ? view.cards.find((c) => c.id === openId) : undefined;
   const labels = useMemo(() => new Map(view.labels.map((l) => [l.id, l])), [view.labels]);
   const members = useMemo(() => new Map(view.members.map((m) => [m.id, m.name])), [view.members]);
   const now = Date.now();
@@ -68,7 +71,7 @@ export function BoardView({ view }: { view: View }) {
                     <li key={c.id} className="px-1.5 pt-2 text-[11px] font-semibold tracking-wider text-faint uppercase">{c.name}</li>
                   ) : (
                     <li key={c.id}>
-                      <a href={c.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-line bg-surface p-2.5 text-sm shadow-card transition hover:border-accent">
+                      <button type="button" onClick={() => setOpenId(c.id)} className="block w-full rounded-xl border border-line bg-surface p-2.5 text-left text-sm shadow-card transition hover:border-accent">
                         {c.labels.length ? (
                           <div className="mb-1.5 flex flex-wrap gap-1">
                             {c.labels.map((id) => {
@@ -78,6 +81,14 @@ export function BoardView({ view }: { view: View }) {
                           </div>
                         ) : null}
                         <p className="break-words leading-snug">{c.name}</p>
+                        {c.hasDescription || c.comments || c.checkTotal || c.attachments ? (
+                          <p className="mt-1.5 flex flex-wrap gap-x-2.5 text-[11px] text-muted tabular-nums">
+                            {c.hasDescription ? <span title="Açıklama var">≡</span> : null}
+                            {c.comments ? <span title="Yorum">💬 {c.comments}</span> : null}
+                            {c.attachments ? <span title="Ek">📎 {c.attachments}</span> : null}
+                            {c.checkTotal ? <span title="Kontrol listesi" className={c.checkDone === c.checkTotal ? 'text-good' : ''}>☑ {c.checkDone}/{c.checkTotal}</span> : null}
+                          </p>
+                        ) : null}
                         {c.due || c.members.length ? (
                           <div className="mt-2 flex items-center justify-between gap-2">
                             {c.due ? (
@@ -100,7 +111,7 @@ export function BoardView({ view }: { view: View }) {
                             </span>
                           </div>
                         ) : null}
-                      </a>
+                      </button>
                     </li>
                   ),
                 )}
@@ -109,6 +120,7 @@ export function BoardView({ view }: { view: View }) {
           );
         })}
       </div>
+      {open ? <CardDialog card={open} view={view} onClose={() => setOpenId(null)} /> : null}
     </div>
   );
 }

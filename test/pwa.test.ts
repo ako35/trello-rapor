@@ -108,9 +108,13 @@ test('Pano sayfası (aşama 3): menüde ve telefondaki sekmelerde; salt okunur, 
   const page = readFileSync(new URL('app/(panel)/pano/page.tsx', root), 'utf8');
   const view = readFileSync(new URL('app/(panel)/pano/board-view.tsx', root), 'utf8');
   assert.match(page, /boardView\(/);
-  // Salt okunur: kart bağlantısı Trello'ya gider, hiçbir düzenleme/taşıma eylemi ya da sunucu eylemi yok
-  assert.match(view, /target="_blank"/);
-  assert.ok(!/draggable|onDrop|onDragStart|use server|fetch\(|method:/.test(view + page), 'düzenleme ya da yazma yok');
+  // Salt okunur: karta tıklayınca detay (yalnızca okuyan sunucu eylemi), Trello'ya bağlantı; sürükleme/düzenleme/yazma yok
+  const dialog = readFileSync(new URL('app/(panel)/pano/card-dialog.tsx', root), 'utf8');
+  const actions = readFileSync(new URL('app/(panel)/pano/actions.ts', root), 'utf8');
+  assert.match(dialog, /target="_blank"/);
+  assert.ok(!/draggable|onDrop|onDragStart|use server|fetch\(|method:|<form|contentEditable/.test(view + page + dialog), 'düzenleme ya da yazma yok');
+  assert.match(actions, /requireLogin\(\)/);
+  assert.ok(!/INSERT|UPDATE|DELETE|\.(importBoard|importCardDetails|saveSettings)\(/.test(actions), 'sunucu eylemi yalnızca okur');
   const layout = readFileSync(new URL('app/(panel)/layout.tsx', root), 'utf8');
   assert.match(layout, /has-\[\.pano-sayfa\]:max-w-none/);
 });

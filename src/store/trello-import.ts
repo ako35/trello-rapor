@@ -19,6 +19,10 @@ export interface ImportResult {
   boardName: string;
   cards: number;
   actions: number;
+  /** Kart detayları (aşama 4) */
+  comments: number;
+  checklists: number;
+  attachments: number;
   /** Hareketlerin okunduğu en eski an */
   since: string | null;
   ms: number;
@@ -38,7 +42,9 @@ export async function importFromTrello(o: { config: Config; repo: Repository; cl
     const t0 = Date.now();
     const snap = await client.fetchSnapshot(id, opts);
     const r = await o.repo.importBoard(snap);
-    results.push({ boardId: id, boardName: snap.board.name, cards: r.cards, actions: r.actions, since: snap.actionsSince ?? null, ms: Date.now() - t0 });
+    // Açıklama, yorum, kontrol listesi ve ekler (aşama 4): birkaç ek okuma; Trello'ya yine yalnızca GET
+    const d = await o.repo.importCardDetails(snap.board.id, await client.fetchCardDetails(id));
+    results.push({ boardId: id, boardName: snap.board.name, cards: r.cards, actions: r.actions, ...d, since: snap.actionsSince ?? null, ms: Date.now() - t0 });
   }
   return results;
 }

@@ -41,6 +41,7 @@ export function fakeTrello(now: () => Date): TrelloClient & { calls: number } {
       throw new Error('kullanılmamalı');
     },
     myBoards: async () => [],
+    fetchCardDetails: async () => ({ descriptions: [], attachments: [], checklists: [], comments: [] }),
     fetchSnapshot: async () => {
       client.calls++;
       return demoSnapshot(now());

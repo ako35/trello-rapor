@@ -1,7 +1,8 @@
 import { sumTotals, type BoardStats, type Totals } from '../report/analyze.ts';
 import type { ReportSettings } from '../settings.ts';
 import type { SnapshotOptions } from '../trello/client.ts';
-import { boardStatuses, importSnapshot, loadBoardView, loadSnapshot, type BoardStatus, type BoardView } from '../store/board-store.ts';
+import { boardStatuses, importCardDetails, importSnapshot, loadBoardView, loadCardDetail, loadSnapshot, type BoardStatus, type BoardView, type CardDetail } from '../store/board-store.ts';
+import type { CardDetails } from '../trello/client.ts';
 import type { BoardSnapshot } from '../trello/types.ts';
 import type { Db } from './client.ts';
 
@@ -94,6 +95,16 @@ export class Repository {
   /** Kendi pano sistemi: panonun ekran görünümü (salt okunur); aktarılmamışsa null */
   boardView(boardId: string): Promise<BoardView | null> {
     return loadBoardView(this.db, boardId);
+  }
+
+  /** Kendi pano sistemi: kart detaylarını (açıklama, yorum, kontrol listesi, ek) yazar; bütün kayıtlar yenilenir */
+  importCardDetails(boardId: string, d: CardDetails): Promise<{ comments: number; checklists: number; attachments: number }> {
+    return importCardDetails(this.db, boardId, d);
+  }
+
+  /** Kendi pano sistemi: bir kartın detayı (salt okunur) */
+  cardDetail(cardId: string): Promise<CardDetail | null> {
+    return loadCardDetail(this.db, cardId);
   }
 
   /** Kendi pano sistemi: aktarılan panoların özeti */

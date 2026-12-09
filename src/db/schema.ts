@@ -147,4 +147,46 @@ CREATE TABLE IF NOT EXISTS card_actions (
 );
 CREATE INDEX IF NOT EXISTS card_actions_board_date_idx ON card_actions (board_id, date DESC);
 CREATE INDEX IF NOT EXISTS card_actions_card_idx ON card_actions (card_id);
+
+-- Kart detayı (aşama 4; Trello'nun yansıması, salt okunur): yorumlar, kontrol listeleri, ekler. Açıklama board_cards.description'da.
+CREATE TABLE IF NOT EXISTS card_comments (
+  id         VARCHAR(64)  PRIMARY KEY,
+  board_id   VARCHAR(64)  NOT NULL,
+  card_id    VARCHAR(64)  NOT NULL,
+  member_id  VARCHAR(64),
+  author     TEXT,                                    -- yazarın adı (panodan ayrılmış üyelerin de adı görünsün)
+  text       TEXT         NOT NULL,
+  date       TIMESTAMPTZ  NOT NULL
+);
+CREATE INDEX IF NOT EXISTS card_comments_card_idx ON card_comments (card_id, date);
+
+CREATE TABLE IF NOT EXISTS card_checklists (
+  id       VARCHAR(64)       PRIMARY KEY,
+  card_id  VARCHAR(64)       NOT NULL REFERENCES board_cards (id) ON DELETE CASCADE,
+  name     TEXT              NOT NULL,
+  pos      DOUBLE PRECISION  NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS card_checklists_card_idx ON card_checklists (card_id);
+
+CREATE TABLE IF NOT EXISTS checklist_items (
+  id            VARCHAR(64)       PRIMARY KEY,
+  checklist_id  VARCHAR(64)       NOT NULL REFERENCES card_checklists (id) ON DELETE CASCADE,
+  name          TEXT              NOT NULL,
+  done          BOOLEAN           NOT NULL DEFAULT false,
+  pos           DOUBLE PRECISION  NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS checklist_items_list_idx ON checklist_items (checklist_id);
+
+-- Ek dosyalar: Trello'daki bağlantı (dosya kopyalanmaz; yükleme geçiş gününe kadar kapalı)
+CREATE TABLE IF NOT EXISTS card_attachments (
+  id         VARCHAR(64)  PRIMARY KEY,
+  card_id    VARCHAR(64)  NOT NULL REFERENCES board_cards (id) ON DELETE CASCADE,
+  name       TEXT         NOT NULL DEFAULT '',
+  url        TEXT         NOT NULL DEFAULT '',
+  mime_type  TEXT,
+  bytes      BIGINT,
+  date       TIMESTAMPTZ,
+  is_upload  BOOLEAN      NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS card_attachments_card_idx ON card_attachments (card_id);
 `;

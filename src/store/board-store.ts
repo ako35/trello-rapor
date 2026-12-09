@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { Db } from '../db/client.ts';
-import type { SnapshotOptions } from '../trello/client.ts';
+import type { CardDetails, SnapshotOptions } from '../trello/client.ts';
 import type { BoardSnapshot, TrelloAction, TrelloCard, TrelloLabel, TrelloList, TrelloMember } from '../trello/types.ts';
 
 /**
@@ -133,7 +133,96 @@ export interface BoardView {
     members: string[];
     /** Bölüm başlığı kartı (tam kapaklı, kimseye atanmamış): liste içinde ayraç olarak kullanılır */
     separator: boolean;
+    /** Kart üstünde gösterilen sayılar (aşama 4) */
+    comments: number;
+    checkDone: number;
+    checkTotal: number;
+    attachments: number;
+    hasDescription: boolean;
   }[];
+}
+
+/** Kart detay penceresi (aşama 4; Trello'nun yansıması, salt okunur) */
+export interface CardDetail {
+  id: string;
+  description: string;
+  checklists: { id: string; name: string; items: { id: string; name: string; done: boolean }[] }[];
+  attachments: { id: string; name: string; url: string; mimeType: string | null; bytes: number | null; date: string | null; isUpload: boolean }[];
+  comments: { id: string; memberId: string | null; author: string | null; text: string; date: string }[];
+}
+
+/** Kart detaylarını yazar: açıklama güncellenir; yorum, kontrol listesi ve ekler panonun bütün kayıtları yenilenerek (silinenler de gider) */
+export async function importCardDetails(db: Db, boardId: string, d: CardDetails): Promise<{ comments: number; checklists: number; attachments: number }> {
+  await db.query(`UPDATE board_cards SET description = '' WHERE board_id = $1 AND description <> ''`, [boardId]);
+  if (d.descriptions.length) {
+    await db.query(
+      `UPDATE board_cards c SET description = x.desc FROM jsonb_to_recordset($2::jsonb) AS x(id text, "desc" text) WHERE c.id = x.id AND c.board_id = $1`,
+      [boardId, rows(d.descriptions)],
+    );
+  }
+  await db.query(`DELETE FROM card_comments WHERE board_id = $1`, [boardId]);
+  await db.query(`DELETE FROM card_checklists WHERE card_id IN (SELECT id FROM board_cards WHERE board_id = $1)`, [boardId]);
+  await db.query(`DELETE FROM card_attachments WHERE card_id IN (SELECT id FROM board_cards WHERE board_id = $1)`, [boardId]);
+  // Panoda artık olmayan kartlara ait kayıtlar (ör. arşivlenmiş) yazılmaz: kart tablosunda olmalı
+  const known = new Set((await db.query<{ id: string }>(`SELECT id FROM board_cards WHERE board_id = $1`, [boardId])).rows.map((r) => r.id));
+  const comments = d.comments.filter((c) => known.has(c.cardId));
+  const checklists = d.checklists.filter((c) => known.has(c.cardId));
+  const attachments = d.attachments.filter((a) => known.has(a.cardId));
+  if (comments.length) {
+    await db.query(
+      `INSERT INTO card_comments (id, board_id, card_id, member_id, author, text, date)
+       SELECT x.id, $1, x.card, x.member, x.author, x.text, x.date FROM jsonb_to_recordset($2::jsonb) AS x(id text, card text, member text, author text, text text, date timestamptz)
+       ON CONFLICT (id) DO NOTHING`,
+      [boardId, rows(comments.map((c) => ({ id: c.id, card: c.cardId, member: c.memberId, author: c.author, text: c.text, date: c.date })))],
+    );
+  }
+  if (checklists.length) {
+    await db.query(
+      `INSERT INTO card_checklists (id, card_id, name, pos) SELECT x.id, x.card, x.name, x.pos FROM jsonb_to_recordset($1::jsonb) AS x(id text, card text, name text, pos double precision) ON CONFLICT (id) DO NOTHING`,
+      [rows(checklists.map((c) => ({ id: c.id, card: c.cardId, name: c.name, pos: c.pos })))],
+    );
+    const items = checklists.flatMap((c) => c.items.map((i) => ({ id: i.id, list: c.id, name: i.name, done: i.done, pos: i.pos })));
+    if (items.length) {
+      await db.query(
+        `INSERT INTO checklist_items (id, checklist_id, name, done, pos) SELECT x.id, x.list, x.name, x.done, x.pos FROM jsonb_to_recordset($1::jsonb) AS x(id text, list text, name text, done boolean, pos double precision) ON CONFLICT (id) DO NOTHING`,
+        [rows(items)],
+      );
+    }
+  }
+  if (attachments.length) {
+    await db.query(
+      `INSERT INTO card_attachments (id, card_id, name, url, mime_type, bytes, date, is_upload)
+       SELECT x.id, x.card, x.name, x.url, x.mime, x.bytes, NULLIF(x.date, '')::timestamptz, x.up FROM jsonb_to_recordset($1::jsonb) AS x(id text, card text, name text, url text, mime text, bytes bigint, date text, up boolean)
+       ON CONFLICT (id) DO NOTHING`,
+      [rows(attachments.map((a) => ({ id: a.id, card: a.cardId, name: a.name, url: a.url, mime: a.mimeType, bytes: a.bytes, date: a.date, up: a.isUpload })))],
+    );
+  }
+  return { comments: comments.length, checklists: checklists.length, attachments: attachments.length };
+}
+
+/** Bir kartın detayı (salt okunur); kart yoksa null */
+export async function loadCardDetail(db: Db, cardId: string): Promise<CardDetail | null> {
+  const card = (await db.query<{ id: string; description: string }>(`SELECT id, description FROM board_cards WHERE id = $1`, [cardId])).rows[0];
+  if (!card) return null;
+  const [lists, items, att, com] = await Promise.all([
+    db.query<{ id: string; name: string }>(`SELECT id, name FROM card_checklists WHERE card_id = $1 ORDER BY pos, id`, [cardId]),
+    db.query<{ id: string; checklist_id: string; name: string; done: boolean }>(
+      `SELECT i.id, i.checklist_id, i.name, i.done FROM checklist_items i JOIN card_checklists l ON l.id = i.checklist_id WHERE l.card_id = $1 ORDER BY i.pos, i.id`,
+      [cardId],
+    ),
+    db.query<{ id: string; name: string; url: string; mime_type: string | null; bytes: string | null; date: unknown; is_upload: boolean }>(
+      `SELECT id, name, url, mime_type, bytes, date, is_upload FROM card_attachments WHERE card_id = $1 ORDER BY date NULLS LAST, id`,
+      [cardId],
+    ),
+    db.query<{ id: string; member_id: string | null; author: string | null; text: string; date: unknown }>(`SELECT id, member_id, author, text, date FROM card_comments WHERE card_id = $1 ORDER BY date DESC, id`, [cardId]),
+  ]);
+  return {
+    id: card.id,
+    description: card.description,
+    checklists: lists.rows.map((l) => ({ id: l.id, name: l.name, items: items.rows.filter((i) => i.checklist_id === l.id).map((i) => ({ id: i.id, name: i.name, done: i.done })) })),
+    attachments: att.rows.map((a) => ({ id: a.id, name: a.name, url: a.url, mimeType: a.mime_type, bytes: a.bytes == null ? null : Number(a.bytes), date: isoOrNull(a.date), isUpload: a.is_upload })),
+    comments: com.rows.map((c) => ({ id: c.id, memberId: c.member_id, author: c.author, text: c.text, date: iso(c.date) })),
+  };
 }
 
 /** Panonun ekran görünümü (Trello'nun yansıması; salt okunur). Pano uzun ya da kısa kimlikle bulunur; yoksa null. */
@@ -150,7 +239,7 @@ export async function loadBoardView(db: Db, boardId: string): Promise<BoardView 
     db.query<{ id: string; name: string; pos: number }>(`SELECT id, name, pos FROM board_lists WHERE board_id = $1 AND NOT closed ORDER BY pos`, [id]),
     db.query<{ id: string; name: string; color: string | null }>(`SELECT id, name, color FROM labels WHERE board_id = $1 ORDER BY id`, [id]),
     db.query<{ id: string; name: string }>(`SELECT m.id, m.full_name AS name FROM members m JOIN board_members bm ON bm.member_id = m.id WHERE bm.board_id = $1 ORDER BY m.full_name`, [id]),
-    db.query<CardRow & { pos: number }>(
+    db.query<CardRow & { pos: number; comments: string; check_done: string; check_total: string; attachments: string; has_description: boolean }>(
       `${CARD_SELECT_VIEW} WHERE c.board_id = $1 AND NOT c.closed AND NOT c.is_template AND c.list_id IN (SELECT id FROM board_lists WHERE board_id = $1 AND NOT closed) ORDER BY c.list_id, c.pos, c.id`,
       [id],
     ),
@@ -174,6 +263,11 @@ export async function loadBoardView(db: Db, boardId: string): Promise<BoardView 
       labels: r.labels ?? [],
       members: r.members ?? [],
       separator: r.cover?.size === 'full' && !(r.members ?? []).length,
+      comments: Number(r.comments),
+      checkDone: Number(r.check_done),
+      checkTotal: Number(r.check_total),
+      attachments: Number(r.attachments),
+      hasDescription: r.has_description,
     })),
   };
 }
@@ -181,7 +275,12 @@ export async function loadBoardView(db: Db, boardId: string): Promise<BoardView 
 const CARD_SELECT_VIEW = `
   SELECT c.id, c.list_id, c.name, c.pos, c.due, c.due_complete, c.closed, c.is_template, c.cover, c.short_url, c.last_activity,
          COALESCE((SELECT array_agg(member_id ORDER BY ord, member_id) FROM card_members WHERE card_id = c.id), '{}') AS members,
-         COALESCE((SELECT array_agg(label_id ORDER BY ord, label_id) FROM card_labels WHERE card_id = c.id), '{}') AS labels
+         COALESCE((SELECT array_agg(label_id ORDER BY ord, label_id) FROM card_labels WHERE card_id = c.id), '{}') AS labels,
+         (SELECT count(*) FROM card_comments WHERE card_id = c.id) AS comments,
+         (SELECT count(*) FROM checklist_items i JOIN card_checklists l ON l.id = i.checklist_id WHERE l.card_id = c.id AND i.done) AS check_done,
+         (SELECT count(*) FROM checklist_items i JOIN card_checklists l ON l.id = i.checklist_id WHERE l.card_id = c.id) AS check_total,
+         (SELECT count(*) FROM card_attachments WHERE card_id = c.id) AS attachments,
+         c.description <> '' AS has_description
   FROM board_cards c`;
 
 export interface BoardStatus {

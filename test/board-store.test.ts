@@ -213,3 +213,65 @@ describe('pano ekranı görünümü (aşama 3, salt okunur)', () => {
     assert.equal(await repo.boardView('yok'), null);
   });
 });
+
+describe('kart detayı (aşama 4, salt okunur)', () => {
+  let db: Db & { close(): Promise<void> };
+  let repo: Repository;
+  const mk = (id: string, listId: string, pos: number) => ({ id, name: `Kart ${id}`, idList: listId, idLabels: [], idMembers: ['m1'], due: null, dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: `https://trello.com/c/${id}`, closed: false, pos });
+  const snap = {
+    board: { id: 'uzunD', name: 'Pano', url: 'https://trello.com/b/KisaD/pano' },
+    lists: [{ id: 'l1', name: 'Yazım', closed: false, pos: 1 }],
+    labels: [],
+    members: [{ id: 'm1', fullName: 'Ali Veli', username: 'ali' }],
+    cards: [mk('c1', 'l1', 1), mk('c2', 'l1', 2)],
+    actions: [],
+    fetchedAt: '2026-12-10T00:00:00.000Z',
+  };
+  const details = {
+    descriptions: [{ id: 'c1', desc: 'Makale taslağı\nikinci satır' }],
+    attachments: [{ id: 'e1', cardId: 'c1', name: 'ek.pdf', url: 'https://x/ek.pdf', mimeType: 'application/pdf', bytes: 4096, date: '2026-12-02T10:00:00.000Z', isUpload: true }],
+    checklists: [{ id: 'k1', cardId: 'c1', name: 'Adımlar', pos: 1, items: [{ id: 'i1', name: 'Yaz', done: true, pos: 1 }, { id: 'i2', name: 'Gönder', done: false, pos: 2 }] }],
+    comments: [
+      { id: 'y1', cardId: 'c1', memberId: 'm1', author: 'Ali Veli', text: 'ilk', date: '2026-12-03T10:00:00.000Z' },
+      { id: 'y2', cardId: 'c1', memberId: 'ayrilan', author: 'Ayrılmış Kişi', text: 'ikinci', date: '2026-12-04T10:00:00.000Z' },
+      { id: 'y3', cardId: 'yok', memberId: 'm1', author: null, text: 'başka panodaki kart', date: '2026-12-04T10:00:00.000Z' },
+    ],
+  };
+
+  before(async () => {
+    db = await createTestDb();
+    repo = new Repository(db);
+    await repo.importBoard(snap);
+  });
+  after(() => db.close());
+
+  it('yazılır ve okunur: açıklama, kontrol listesi ilerlemesi, ek, yorumlar yeniden eskiye; panoda olmayan karta ait yorum atılır', async () => {
+    const r = await repo.importCardDetails('uzunD', details);
+    assert.deepEqual(r, { comments: 2, checklists: 1, attachments: 1 });
+    const d = (await repo.cardDetail('c1'))!;
+    assert.equal(d.description, 'Makale taslağı\nikinci satır');
+    assert.deepEqual(d.checklists, [{ id: 'k1', name: 'Adımlar', items: [{ id: 'i1', name: 'Yaz', done: true }, { id: 'i2', name: 'Gönder', done: false }] }]);
+    assert.deepEqual(d.attachments.map((a) => [a.name, a.bytes, a.isUpload]), [['ek.pdf', 4096, true]]);
+    assert.deepEqual(d.comments.map((c) => c.text), ['ikinci', 'ilk']);
+    assert.deepEqual(d.comments.map((c) => c.author), ['Ayrılmış Kişi', 'Ali Veli'], 'panodan ayrılmış üyenin adı da görünür');
+    assert.equal(await repo.cardDetail('yok'), null);
+    const empty = (await repo.cardDetail('c2'))!;
+    assert.deepEqual([empty.description, empty.checklists, empty.attachments, empty.comments], ['', [], [], []]);
+  });
+
+  it('pano görünümünde kart üstü sayılar: yorum, kontrol listesi, ek, açıklama', async () => {
+    const v = (await repo.boardView('KisaD'))!;
+    const c1 = v.cards.find((c) => c.id === 'c1')!;
+    assert.deepEqual([c1.comments, c1.checkDone, c1.checkTotal, c1.attachments, c1.hasDescription], [2, 1, 2, 1, true]);
+    const c2 = v.cards.find((c) => c.id === 'c2')!;
+    assert.deepEqual([c2.comments, c2.checkTotal, c2.attachments, c2.hasDescription], [0, 0, 0, false]);
+  });
+
+  it('yeniden aktarım yenileme gibi çalışır: silinen yorum ve ek kopyadan da gider, çoğalma olmaz', async () => {
+    await repo.importCardDetails('uzunD', { ...details, comments: [details.comments[0]!], attachments: [], descriptions: [] });
+    const d = (await repo.cardDetail('c1'))!;
+    assert.deepEqual([d.comments.map((c) => c.text), d.attachments.length, d.description], [['ilk'], 0, '']);
+    await repo.importCardDetails('uzunD', details);
+    assert.equal((await repo.cardDetail('c1'))!.comments.length, 2);
+  });
+});

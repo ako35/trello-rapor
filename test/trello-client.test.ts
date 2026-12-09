@@ -159,3 +159,36 @@ describe('Trello istemcisi', () => {
     }
   });
 });
+
+describe('Trello istemcisi: kart detayları (aşama 4)', () => {
+  it('açıklama, ek, kontrol listesi ve yorumları okur; yalnızca GET yapar ve yorumlar sayfalanır', async () => {
+    const comment = (i: number) => ({ id: `a${i}`, date: new Date(2026, 0, 1, 0, i).toISOString(), idMemberCreator: 'm1', memberCreator: { fullName: 'Ali Veli', username: 'ali' }, data: { text: `yorum ${i}`, card: { id: 'c1' } } });
+    const page1 = Array.from({ length: 1000 }, (_, i) => comment(2000 - i));
+    const page2 = [comment(5), { ...comment(4), data: { text: '', card: { id: 'c1' } } }, { id: 'a3', date: '2026-01-01T00:00:00.000Z', data: { text: 'kartsız' } }];
+    const methods: string[] = [];
+    const f = fakeFetch((url) => {
+      if (url.pathname.endsWith('/cards')) {
+        return json([
+          { id: 'c1', desc: 'Açıklama metni', attachments: [{ id: 'e1', name: 'dosya.pdf', url: 'https://trello.com/1/cards/c1/attachments/e1/download/dosya.pdf', mimeType: 'application/pdf', bytes: 2048, date: '2026-01-02T10:00:00.000Z', isUpload: true }] },
+          { id: 'c2', desc: '   ', attachments: [] },
+        ]);
+      }
+      if (url.pathname.endsWith('/checklists')) return json([{ id: 'k1', idCard: 'c1', name: 'Adımlar', pos: 1, checkItems: [{ id: 'i1', name: 'Yaz', state: 'complete', pos: 1 }, { id: 'i2', name: 'Gönder', state: 'incomplete', pos: 2 }] }]);
+      if (url.pathname.endsWith('/actions')) return json(url.searchParams.get('before') ? page2 : page1);
+      return json([], 404);
+    });
+    const wrapped = { ...f, fetch: (async (raw: string, init?: RequestInit) => { methods.push(init?.method ?? 'GET'); return f.fetch(raw, init); }) as FetchLike };
+    const d = await createTrelloClient({ key: 'k', token: 't', fetch: wrapped.fetch }).fetchCardDetails('b1');
+    assert.deepEqual(d.descriptions, [{ id: 'c1', desc: 'Açıklama metni' }], 'boş açıklama alınmaz');
+    assert.deepEqual(d.attachments, [{ id: 'e1', cardId: 'c1', name: 'dosya.pdf', url: 'https://trello.com/1/cards/c1/attachments/e1/download/dosya.pdf', mimeType: 'application/pdf', bytes: 2048, date: '2026-01-02T10:00:00.000Z', isUpload: true }]);
+    assert.deepEqual(d.checklists[0], { id: 'k1', cardId: 'c1', name: 'Adımlar', pos: 1, items: [{ id: 'i1', name: 'Yaz', done: true, pos: 1 }, { id: 'i2', name: 'Gönder', done: false, pos: 2 }] });
+    assert.equal(d.comments.length, 1001, 'iki sayfa; metinsiz ve kartsız yorum atılır');
+    assert.deepEqual(d.comments.at(-1), { id: 'a5', cardId: 'c1', memberId: 'm1', author: 'Ali Veli', text: 'yorum 5', date: new Date(2026, 0, 1, 0, 5).toISOString() });
+    // Trello'ya hiçbir şey yazılmaz: yalnızca GET
+    assert.ok(methods.length >= 4 && methods.every((m) => m === 'GET'), methods.join());
+    const act = f.calls.filter((c) => c.url.pathname.endsWith('/actions'));
+    assert.equal(act[0]!.url.searchParams.get('filter'), 'commentCard');
+    assert.ok(!act[0]!.url.searchParams.has('since'), 'yorumlar bütün geçmişten');
+    assert.equal(act[0]!.url.searchParams.get('memberCreator_fields'), 'fullName,username', 'yazar adı da istenir');
+  });
+});
