@@ -53,9 +53,9 @@ export interface SnapshotOptions {
 
 const BASE = 'https://api.trello.com/1';
 /** `dueComplete` Trello'nun fields listesinde belgelenmiyor; `badges.dueComplete` yedek olarak okunur. */
-const CARD_FIELDS = 'name,idList,idLabels,idMembers,due,dueComplete,badges,dateLastActivity,shortUrl,closed,isTemplate,cover';
+const CARD_FIELDS = 'name,idList,idLabels,idMembers,due,dueComplete,badges,dateLastActivity,shortUrl,closed,isTemplate,cover,pos';
 /** Trello `dueComplete`'i reddederse (400) kullanılan yedek: aynı bilgi `badges.dueComplete`'ten okunur. */
-const SAFE_CARD_FIELDS = 'name,idList,idLabels,idMembers,due,badges,dateLastActivity,shortUrl,closed,isTemplate,cover';
+const SAFE_CARD_FIELDS = 'name,idList,idLabels,idMembers,due,badges,dateLastActivity,shortUrl,closed,isTemplate,cover,pos';
 /** Kart oluşturma (şablondan ya da kopyalayarak, başka panodan taşıyarak, maddeden çevirerek), liste değiştirme, üye ekleme/çıkarma */
 const ACTION_FILTER = 'createCard,copyCard,moveCardToBoard,convertToCardFromCheckItem,updateCard:idList,addMemberToCard,removeMemberFromCard';
 const ACTION_PAGE = 1000; // Trello'nun tek seferde döndürdüğü en fazla hareket

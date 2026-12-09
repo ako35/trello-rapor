@@ -91,7 +91,7 @@ test('rapor sayfası geniş (kullanıcı isteği 2026-11-30): uzaklaştırma yok
   assert.ok(!/\bzoom\s*:/.test(css) && !css.includes('.rapor-olcek {'), 'uzaklaştırma kuralı yok');
   // Ayarlar ve Arşiv 64rem'de kalır; yalnızca rapor sayfası genişler
   const layout = readFileSync(new URL('app/(panel)/layout.tsx', root), 'utf8');
-  assert.match(layout, /className="mx-auto max-w-5xl has-\[\.rapor-sayfa\]:max-w-\[75rem\]"/);
+  assert.match(layout, /className="mx-auto max-w-5xl has-\[\.rapor-sayfa\]:max-w-\[75rem\]( has-\[\.pano-sayfa\]:max-w-none)?"/);
 });
 
 test('menü: etkin sekmede vurgu şeridi (yan menü ve telefondaki alt sekmeler); çıkış menüden ayrı', () => {
@@ -99,4 +99,18 @@ test('menü: etkin sekmede vurgu şeridi (yan menü ve telefondaki alt sekmeler)
   assert.equal(nav.match(/\{on \? <span aria-hidden="true" className="absolute [^"]*bg-accent" \/> : null\}/g)?.length, 2);
   const layout = readFileSync(new URL('app/(panel)/layout.tsx', root), 'utf8');
   assert.match(layout, /<form action=\{logoutAction\} className="mt-auto hidden border-t border-line pt-4 md:block">/);
+});
+
+test('Pano sayfası (aşama 3): menüde ve telefondaki sekmelerde; salt okunur, Trello\'ya yazma ya da düzenleme yok', () => {
+  const nav = readFileSync(new URL('app/_components/nav.tsx', root), 'utf8');
+  assert.match(nav, /href: '\/pano',\s*label: 'Pano'/);
+  assert.match(nav, /grid-cols-4/);
+  const page = readFileSync(new URL('app/(panel)/pano/page.tsx', root), 'utf8');
+  const view = readFileSync(new URL('app/(panel)/pano/board-view.tsx', root), 'utf8');
+  assert.match(page, /boardView\(/);
+  // Salt okunur: kart bağlantısı Trello'ya gider, hiçbir düzenleme/taşıma eylemi ya da sunucu eylemi yok
+  assert.match(view, /target="_blank"/);
+  assert.ok(!/draggable|onDrop|onDragStart|use server|fetch\(|method:/.test(view + page), 'düzenleme ya da yazma yok');
+  const layout = readFileSync(new URL('app/(panel)/layout.tsx', root), 'utf8');
+  assert.match(layout, /has-\[\.pano-sayfa\]:max-w-none/);
 });

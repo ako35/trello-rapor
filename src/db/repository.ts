@@ -1,7 +1,7 @@
 import { sumTotals, type BoardStats, type Totals } from '../report/analyze.ts';
 import type { ReportSettings } from '../settings.ts';
 import type { SnapshotOptions } from '../trello/client.ts';
-import { boardStatuses, importSnapshot, loadSnapshot, type BoardStatus } from '../store/board-store.ts';
+import { boardStatuses, importSnapshot, loadBoardView, loadSnapshot, type BoardStatus, type BoardView } from '../store/board-store.ts';
 import type { BoardSnapshot } from '../trello/types.ts';
 import type { Db } from './client.ts';
 
@@ -89,6 +89,11 @@ export class Repository {
   /** Kendi pano sistemi: bir panonun rapor görüntüsü (Trello'nunkiyle aynı sözleşme) */
   boardSnapshot(boardId: string, opts: SnapshotOptions): Promise<BoardSnapshot> {
     return loadSnapshot(this.db, boardId, opts);
+  }
+
+  /** Kendi pano sistemi: panonun ekran görünümü (salt okunur); aktarılmamışsa null */
+  boardView(boardId: string): Promise<BoardView | null> {
+    return loadBoardView(this.db, boardId);
   }
 
   /** Kendi pano sistemi: aktarılan panoların özeti */

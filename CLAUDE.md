@@ -234,7 +234,7 @@ kararlar (bir daha sorma):
 - Sürükle-bırak için tek paket (dnd-kit) eklenebilir; parola özeti için Node `crypto`. Başka paket yok.
 
 **Aşamalar:** 1 Temel (tablolar, görüntü üreticisi, rapor kaynağı seçimi) ✔ · 2 Trello'dan aktarım ve senkron (hareket
-geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (Neon'da doğrulandı, fark yok) · 3 Pano ekranı · 4 Kart detayı · 5 Hesaplar
+geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (Neon'da doğrulandı, fark yok) · 3 Pano ekranı ✔ (salt okunur; kod tamam) · 4 Kart detayı · 5 Hesaplar
 ve bildirim · 6 Geçiş.
 
 **Mimari (aşama 1):** rapor Trello'nun BoardSnapshot'ını kullanır; yeni sistem aynı sözleşmeyi Neon'daki tablolardan üretir
@@ -255,3 +255,10 @@ yayına-alma penceresi 90 gün; tekrar çalıştırmak güvenli; Trello'da gör�
 `/b/<kısa kimlik>` ile de bulunur. **Gerçek veride doğrulandı (2026-12-10, yerel Postgres):** 248 kart + 2.021 hareket
 aktarıldı; kopyadan üretilen analiz ve yazar sayımı (bu hafta, biten hafta) Trello'dan canlı okunanla birebir aynı (7 aşama,
 138 makale, 4 yazar; fark yok). **Neon'da doğrulandı (2026-12-10):** kullanıcı canlı panelde aktardı ve karşılaştırdı, sonuç "Fark yok"; aşama 2 bitti.
+
+**Aşama 3 (Pano ekranı, salt okunur):** menüde ve telefon sekmelerinde "Pano" (`/pano`; `app/(panel)/pano/`). Listeler yan yana sütun,
+kartlar `pos` sırasıyla (aktarım artık Trello'dan `pos` alanını da çeker), etiket renkleri, teslim tarihi (gecikmiş kırmızı,
+tamamlanmış yeşil), üye baş harfleri, bölüm başlığı kartları ayraç; arama ve kişi süzgeci (istemci tarafı, Türkçe büyük/küçük
+harf). Kart bağlantısı Trello'ya gider; **uygulamada düzenleme, taşıma ya da Trello'ya yazma yok** (test bunu denetler).
+Hafif sorgu `loadBoardView` (hareket geçmişi yok). Sayfa genişliği `has-[.pano-sayfa]:max-w-none`. Gerçek veride (13 liste,
+247 kart) masaüstü ve telefonda doğrulandı. **Sürükle-bırak ve kart düzenleme geçiş gününe kadar yapılmaz.**

@@ -157,3 +157,59 @@ describe('Trello aktarımı ve karşılaştırma (aşama 2)', () => {
     assert.equal((await createSyncHandler(async () => rt, {})(new Request('https://x/api/sync'))).status, 401, 'gizli anahtar tanımsızsa uç nokta kapalı');
   });
 });
+
+describe('pano ekranı görünümü (aşama 3, salt okunur)', () => {
+  let db: Db & { close(): Promise<void> };
+  let repo: Repository;
+  const snap = {
+    board: { id: 'uzun1', name: 'Pano', url: 'https://trello.com/b/Kisa1/pano' },
+    lists: [
+      { id: 'l1', name: 'Yazım', closed: false, pos: 2 },
+      { id: 'l0', name: 'Transkript', closed: false, pos: 1 },
+      { id: 'lx', name: 'Kapalı liste', closed: true, pos: 3 },
+    ],
+    labels: [{ id: 'e1', name: 'Seri', color: 'green_dark' }],
+    members: [{ id: 'm1', fullName: 'Ali Veli', username: 'ali' }, { id: 'm2', fullName: 'Ayşe Kaya', username: 'ayse' }],
+    cards: [
+      { id: 'c2', name: 'İkinci', idList: 'l1', idLabels: ['e1'], idMembers: ['m2', 'm1'], due: '2026-12-20T09:00:00.000Z', dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: 'https://trello.com/c/c2', closed: false, pos: 2048 },
+      { id: 'c1', name: 'Birinci', idList: 'l1', idLabels: [], idMembers: [], due: null, dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: 'https://trello.com/c/c1', closed: false, pos: 1024 },
+      { id: 'c3', name: 'Başlık', idList: 'l1', idLabels: [], idMembers: [], due: null, dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: '', closed: false, pos: 3072, cover: { size: 'full' } },
+      { id: 'c4', name: 'Arşivde', idList: 'l1', idLabels: [], idMembers: [], due: null, dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: '', closed: true, pos: 1 },
+      { id: 'c5', name: 'Şablon', idList: 'l1', idLabels: [], idMembers: [], due: null, dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: '', closed: false, pos: 2, isTemplate: true },
+      { id: 'c6', name: 'Kapalı listedeki', idList: 'lx', idLabels: [], idMembers: [], due: null, dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: '', closed: false, pos: 1 },
+      { id: 'c7', name: 'Transkriptte', idList: 'l0', idLabels: [], idMembers: ['m1'], due: null, dateLastActivity: '2026-12-01T00:00:00.000Z', shortUrl: '', closed: false, pos: 5 },
+    ],
+    actions: [],
+    fetchedAt: '2026-12-10T00:00:00.000Z',
+  };
+
+  before(async () => {
+    db = await createTestDb();
+    repo = new Repository(db);
+    await repo.importBoard(snap);
+  });
+  after(() => db.close());
+
+  it('listeler sıralı ve yalnızca açık; kartlar listede pos sırasıyla; arşivli, şablon ve kapalı listedeki kart yok', async () => {
+    const v = (await repo.boardView('Kisa1'))!; // kısa kimlikle de bulunur
+    assert.deepEqual(v.lists.map((l) => l.name), ['Transkript', 'Yazım']);
+    assert.deepEqual(v.cards.filter((c) => c.listId === 'l1').map((c) => c.id), ['c1', 'c2', 'c3']);
+    assert.ok(!v.cards.some((c) => ['c4', 'c5', 'c6'].includes(c.id)));
+    assert.equal(v.name, 'Pano');
+    assert.ok(v.syncedAt);
+  });
+
+  it('kart alanları: üyeler eklenme sırasıyla, etiket, teslim tarihi; bölüm başlığı kartı ayraç sayılır', async () => {
+    const v = (await repo.boardView('uzun1'))!;
+    const c2 = v.cards.find((c) => c.id === 'c2')!;
+    assert.deepEqual([c2.members, c2.labels, c2.due, c2.dueComplete, c2.url, c2.separator], [['m2', 'm1'], ['e1'], '2026-12-20T09:00:00.000Z', false, 'https://trello.com/c/c2', false]);
+    assert.equal(v.cards.find((c) => c.id === 'c3')!.separator, true);
+    assert.equal(v.cards.find((c) => c.id === 'c1')!.separator, false);
+    assert.deepEqual(v.members.map((m) => m.name), ['Ali Veli', 'Ayşe Kaya']);
+    assert.deepEqual(v.labels, [{ id: 'e1', name: 'Seri', color: 'green_dark' }]);
+  });
+
+  it('aktarılmamış pano null döner', async () => {
+    assert.equal(await repo.boardView('yok'), null);
+  });
+});

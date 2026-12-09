@@ -40,7 +40,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
       {/* Telefonda alt sekme çubuğu içeriğin son satırını örtmesin diye altta pay */}
       <main className="safe-px min-w-0 flex-1 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-10 md:py-10">
         {/* Rapor sayfası geniş (en fazla 75rem ≈ 1200 px; kullanıcı isteği 2026-11-30), Ayarlar ve Arşiv 5xl'de kalır */}
-        <div className="mx-auto max-w-5xl has-[.rapor-sayfa]:max-w-[75rem]">
+        <div className="mx-auto max-w-5xl has-[.rapor-sayfa]:max-w-[75rem] has-[.pano-sayfa]:max-w-none">
           <InstallBanner />
           {children}
         </div>

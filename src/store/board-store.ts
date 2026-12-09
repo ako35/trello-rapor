@@ -67,16 +67,17 @@ export async function importSnapshot(db: Db, snap: BoardSnapshot): Promise<{ car
       due: c.due,
       dueComplete: c.dueComplete ?? c.badges?.dueComplete ?? false,
       closed: c.closed,
+      pos: c.pos ?? 0,
       template: !!c.isTemplate,
       cover: c.cover ?? null,
       url: c.shortUrl,
       activity: c.dateLastActivity,
     }));
     await db.query(
-      `INSERT INTO board_cards (id, board_id, list_id, name, due, due_complete, closed, is_template, cover, short_url, last_activity)
-       SELECT x.id, $1, x.list, x.name, x.due, x."dueComplete", x.closed, x.template, x.cover, x.url, x.activity
-       FROM jsonb_to_recordset($2::jsonb) AS x(id text, list text, name text, due timestamptz, "dueComplete" boolean, closed boolean, template boolean, cover jsonb, url text, activity timestamptz)
-       ON CONFLICT (id) DO UPDATE SET list_id = EXCLUDED.list_id, name = EXCLUDED.name, due = EXCLUDED.due,
+      `INSERT INTO board_cards (id, board_id, list_id, name, due, due_complete, closed, pos, is_template, cover, short_url, last_activity)
+       SELECT x.id, $1, x.list, x.name, x.due, x."dueComplete", x.closed, x.pos, x.template, x.cover, x.url, x.activity
+       FROM jsonb_to_recordset($2::jsonb) AS x(id text, list text, name text, due timestamptz, "dueComplete" boolean, closed boolean, pos double precision, template boolean, cover jsonb, url text, activity timestamptz)
+       ON CONFLICT (id) DO UPDATE SET list_id = EXCLUDED.list_id, name = EXCLUDED.name, due = EXCLUDED.due, pos = EXCLUDED.pos,
          due_complete = EXCLUDED.due_complete, closed = EXCLUDED.closed, is_template = EXCLUDED.is_template,
          cover = EXCLUDED.cover, short_url = EXCLUDED.short_url, last_activity = EXCLUDED.last_activity`,
       [boardId, rows(cards)],
@@ -110,6 +111,78 @@ export async function importSnapshot(db: Db, snap: BoardSnapshot): Promise<{ car
   }
   return { cards: snap.cards.length, actions: actions.length };
 }
+
+/** Pano ekranı için hafif görünüm (hareket geçmişi yok): açık listeler ve içlerindeki açık kartlar */
+export interface BoardView {
+  id: string;
+  name: string;
+  url: string;
+  syncedAt: string | null;
+  lists: { id: string; name: string; pos: number }[];
+  labels: { id: string; name: string; color: string | null }[];
+  members: { id: string; name: string }[];
+  cards: {
+    id: string;
+    listId: string;
+    name: string;
+    url: string;
+    pos: number;
+    due: string | null;
+    dueComplete: boolean;
+    labels: string[];
+    members: string[];
+    /** Bölüm başlığı kartı (tam kapaklı, kimseye atanmamış): liste içinde ayraç olarak kullanılır */
+    separator: boolean;
+  }[];
+}
+
+/** Panonun ekran görünümü (Trello'nun yansıması; salt okunur). Pano uzun ya da kısa kimlikle bulunur; yoksa null. */
+export async function loadBoardView(db: Db, boardId: string): Promise<BoardView | null> {
+  const board = (
+    await db.query<{ id: string; name: string; url: string; synced_at: unknown }>(
+      `SELECT id, name, url, synced_at FROM boards WHERE id = $1 OR url LIKE '%/b/' || $1 || '/%' OR url LIKE '%/b/' || $1 ORDER BY (id = $1) DESC LIMIT 1`,
+      [boardId],
+    )
+  ).rows[0];
+  if (!board) return null;
+  const id = board.id;
+  const [lists, labels, members, cards] = await Promise.all([
+    db.query<{ id: string; name: string; pos: number }>(`SELECT id, name, pos FROM board_lists WHERE board_id = $1 AND NOT closed ORDER BY pos`, [id]),
+    db.query<{ id: string; name: string; color: string | null }>(`SELECT id, name, color FROM labels WHERE board_id = $1 ORDER BY id`, [id]),
+    db.query<{ id: string; name: string }>(`SELECT m.id, m.full_name AS name FROM members m JOIN board_members bm ON bm.member_id = m.id WHERE bm.board_id = $1 ORDER BY m.full_name`, [id]),
+    db.query<CardRow & { pos: number }>(
+      `${CARD_SELECT_VIEW} WHERE c.board_id = $1 AND NOT c.closed AND NOT c.is_template AND c.list_id IN (SELECT id FROM board_lists WHERE board_id = $1 AND NOT closed) ORDER BY c.list_id, c.pos, c.id`,
+      [id],
+    ),
+  ]);
+  return {
+    id,
+    name: board.name,
+    url: board.url,
+    syncedAt: isoOrNull(board.synced_at),
+    lists: lists.rows,
+    labels: labels.rows,
+    members: members.rows,
+    cards: cards.rows.map((r) => ({
+      id: r.id,
+      listId: r.list_id,
+      name: r.name,
+      url: r.short_url,
+      pos: r.pos,
+      due: isoOrNull(r.due),
+      dueComplete: r.due_complete,
+      labels: r.labels ?? [],
+      members: r.members ?? [],
+      separator: r.cover?.size === 'full' && !(r.members ?? []).length,
+    })),
+  };
+}
+
+const CARD_SELECT_VIEW = `
+  SELECT c.id, c.list_id, c.name, c.pos, c.due, c.due_complete, c.closed, c.is_template, c.cover, c.short_url, c.last_activity,
+         COALESCE((SELECT array_agg(member_id ORDER BY ord, member_id) FROM card_members WHERE card_id = c.id), '{}') AS members,
+         COALESCE((SELECT array_agg(label_id ORDER BY ord, label_id) FROM card_labels WHERE card_id = c.id), '{}') AS labels
+  FROM board_cards c`;
 
 export interface BoardStatus {
   id: string;

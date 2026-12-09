@@ -27,6 +27,18 @@ const ITEMS = [
     ),
   },
   {
+    href: '/pano',
+    label: 'Pano',
+    short: 'Pano',
+    icon: icon(
+      <>
+        <rect x="3" y="4" width="5" height="16" rx="1.5" />
+        <rect x="10" y="4" width="5" height="10" rx="1.5" />
+        <rect x="17" y="4" width="4" height="13" rx="1.5" />
+      </>,
+    ),
+  },
+  {
     href: '/ayarlar',
     label: 'Rapor ayarları',
     short: 'Ayarlar',
@@ -63,7 +75,7 @@ export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
   if (variant === 'tabs') {
     return (
       <nav aria-label="Panel" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-3">
+        <div className="mx-auto grid max-w-md grid-cols-4">
           {ITEMS.map((item) => {
             const on = active(item.href);
             return (

@@ -42,6 +42,8 @@ export interface TrelloCard {
   dateLastActivity: string;
   shortUrl: string;
   closed: boolean;
+  /** Listedeki sırası (kendi pano sistemi için; rapor kullanmaz) */
+  pos?: number;
   /** Şablon kart ("Bu kart bir şablondur"): raporda sayılmaz */
   isTemplate?: boolean;
   /** Kapak. size "full" olan, kimseye atanmamış kartlar liste içinde bölüm başlığı olarak kullanılır; sayılmaz. */
