@@ -224,6 +224,10 @@ kararlar (bir daha sorma):
 - **İlk sürüm kapsamı:** pano, liste, kart, sürükle-bırak; üyeler, etiketler, teslim tarihi; yorum, kontrol listesi,
   ek dosya; bildirim ve @anma. **Roller yok** (küçük ekip, herkes her şeyi görür/düzenler; kişi başına hesap, parolayı
   kişi kendisi belirler, Claude parola/anahtar girmez).
+- **Trello'ya hiçbir şekilde müdahale edilmez** (kullanıcı kararı 2026-12-10): yalnızca okunur (GET), hiçbir yazma/
+  değiştirme çağrısı yapılmaz; veri tek yönlü kendi sistemimize çekilir ve senkronize edilir. Uygulamadaki düzenlemeler
+  (kart taşıma vb.) Trello'ya gitmez; bu yüzden **kart taşıma, geçiş gününe kadar kapalı** kalır (aksi hâlde günlük senkron
+  değişikliği geri alırdı). Pano ekranı o zamana kadar Trello'nun yansıması olarak salt okunur; düzenleme geçişle açılır.
 - **Her aşama ayrı onaylanır, test edilir, canlıya çıkar;** Trello raporu hiçbir noktada bozulmaz.
 - Anlık güncelleme yok (Vercel): birkaç saniyelik yoklama. Ek dosyalar için Vercel Blob önerildi (anahtarı kullanıcı girer,
   aşama 4'te). E-posta bildirimi Resend'e bağlı (ertelenmişti): aşama 5'te önce uygulama içi bildirim.
