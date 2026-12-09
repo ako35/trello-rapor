@@ -118,3 +118,35 @@ test('Pano sayfası (aşama 3): menüde ve telefondaki sekmelerde; salt okunur, 
   const layout = readFileSync(new URL('app/(panel)/layout.tsx', root), 'utf8');
   assert.match(layout, /has-\[\.pano-sayfa\]:max-w-none/);
 });
+
+test('kişi hesapları (aşama 5): giriş, davet, yönetici-yalnızca hesap ekranı, kişiye özel bildirim', () => {
+  const read = (p: string): string => readFileSync(new URL(p, root), 'utf8');
+  const login = read('app/giris/actions.ts');
+  // Kullanıcı adı boşsa yönetici şifresi, doluysa hesap; hatada hangisinin yanlış olduğu söylenmez; parola günlüğe/yanıta yazılmaz
+  assert.match(login, /if \(!username\)/);
+  assert.match(login, /Kullanıcı adı ya da şifre yanlış\./);
+  assert.match(login, /verifyPassword\(password, await dummyHash\)/, 'var olmayan kullanıcıda da doğrulama yapılır (süre farkı sızmasın)');
+  assert.ok(!/console\.|log\.(info|warn|error)\(/.test(login), 'giriş eylemi günlüğe bir şey yazmaz');
+  const accept = read('app/davet/[token]/actions.ts');
+  assert.match(accept, /passwordProblem\(password\)/);
+  assert.match(accept, /hashPassword\(password\)/);
+  assert.ok(!/console\.|log\.(info|warn|error)\(/.test(accept));
+  // Davet sayfası giriş gerektirmez (panel grubunun dışında); hesap ekranı yalnızca yönetici
+  assert.ok(!read('app/davet/[token]/page.tsx').includes('requireLogin'));
+  assert.match(read('app/(panel)/hesaplar/page.tsx'), /await requireAdmin\(\)/);
+  assert.match(read('app/(panel)/hesaplar/actions.ts'), /await requireAdmin\(\)/);
+  // Bildirimleri okundu işaretlemek yalnızca oturumdaki kişinin (üye kimliği formdan alınmaz)
+  const mark = read('app/(panel)/bildirimler/actions.ts');
+  assert.match(mark, /markAllRead\(user\.memberId\)/);
+  assert.ok(!/formData|FormData|form\.get/.test(mark));
+  // Menüde zil yalnızca kişi hesabıyla; hem 4 hem 5 sekme
+  const nav = read('app/_components/nav.tsx');
+  assert.match(nav, /grid-cols-5/);
+  assert.match(nav, /grid-cols-4/);
+  assert.match(read('app/(panel)/layout.tsx'), /bell = user\?\.kind === 'account'/);
+  // Pano açılınca arka planda yenileme: kilitli ve yalnızca okuma
+  const refresh = read('app/_lib/refresh.ts');
+  assert.match(refresh, /tryAcquireLock\('trello-sync'/);
+  assert.match(refresh, /releaseLock\('trello-sync'\)/);
+  assert.match(refresh, /STALE_AFTER_MS = 10 \* 60_000/);
+});

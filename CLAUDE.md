@@ -234,7 +234,7 @@ kararlar (bir daha sorma):
 - Sürükle-bırak için tek paket (dnd-kit) eklenebilir; parola özeti için Node `crypto`. Başka paket yok.
 
 **Aşamalar:** 1 Temel (tablolar, görüntü üreticisi, rapor kaynağı seçimi) ✔ · 2 Trello'dan aktarım ve senkron (hareket
-geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (Neon'da doğrulandı, fark yok) · 3 Pano ekranı ✔ (salt okunur, Trello'dakiyle aynı görünüyor; kullanıcı doğruladı) · 4 Kart detayı (salt okunur; kod tamam) · 5 Hesaplar
+geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) ✔ (Neon'da doğrulandı, fark yok) · 3 Pano ekranı ✔ (salt okunur, Trello'dakiyle aynı görünüyor; kullanıcı doğruladı) · 4 Kart detayı ✔ (kullanıcı doğruladı) · 5 Hesaplar ve bildirim (kod tamam) · 5 Hesaplar
 ve bildirim · 6 Geçiş.
 
 **Mimari (aşama 1):** rapor Trello'nun BoardSnapshot'ını kullanır; yeni sistem aynı sözleşmeyi Neon'daki tablolardan üretir
@@ -271,3 +271,25 @@ denetlenir) ve her aktarımda panonun detaylarını **yeniler** (silinen yorum/e
 `cardDetailAction` yalnızca okur (giriş şart). Tablolar: card_comments (author), card_checklists, checklist_items, card_attachments;
 açıklama board_cards.description. Yorumlar Trello'daki gibi markdown ham metin olarak gösterilir (biçimlendirme yok). Gerçek
 veride (2026-12-10): 224 kartın açıklaması, 104 kartın yorumu (236 yorum, 13 yazar), 6 ek, kontrol listesi yok; aktarım ≈ 14 sn.
+
+**Aşama 5 (Hesaplar ve bildirim):** kullanıcı kararları (2026-12-10): hesaplar **davet bağlantısıyla** açılır (e-posta yok, Resend ertelendi);
+bildirim türleri **@anma, karta atanma, kartıma yorum, teslim tarihi yaklaştı/geçti**; veri **pano açılınca arka planda yenilenir**.
+- **Hesap:** her hesap bir Trello üyesine bağlı (`accounts.member_id`); giriş = Trello kullanıcı adı + davetle belirlenen parola; kullanıcı adı
+  boşsa yönetici şifresi (ADMIN_PASSWORD) çalışmaya devam eder. Parolayı **kişi kendisi belirler** (`/davet/<anahtar>`, en az 8 karakter,
+  scrypt özeti; yönetici ve Claude görmez, günlüğe yazılmaz). Davet: 32 bayt rastgele anahtar, veritabanında yalnızca sha256 özeti,
+  tek kullanımlık, 7 gün; yeni davet öncekini geçersiz kılar (aktif hesapta "şifreyi sıfırlat"). Oturum: ayrı çerez `tr_hesap`
+  (`hesapKimliği.bitiş.imza`, ADMIN_PASSWORD'den türeyen anahtarla; yönetici çerezi ve hesap çerezi birbirinin yerine geçmez; yönetici
+  şifresi değişince hepsi düşer). Hesap kapatılınca açık oturum da düşer (`currentUser` veritabanına bakar). Giriş hatası hangisinin
+  yanlış olduğunu söylemez; var olmayan kullanıcıda da sahte doğrulama yapılır (süre farkı sızmasın).
+- **Yetki:** roller yok (herkes her sayfayı görür), **tek istisna Hesaplar (`/hesaplar`) yalnızca yönetici** (davet üretir/hesap kapatır;
+  Ayarlar sayfasında bağlantı). Bildirimler kişiye özel; menüdeki zil ve rozet yalnızca kişi hesabıyla girenlerde.
+- **Bildirim üretimi** (`src/store/notifications.ts`): her Trello aktarımında, aktarım öncesi/sonrası farkından: yeni yorum → anılana
+  `mention`, kartın diğer kişilerine `comment` (anılan ikinciyi almaz; kendini anma, @card/@all sayılmaz); yeni (kart,üye) çifti → `assigned`;
+  teslimine <48 saat kalan ya da son 14 günde geçmiş, tamamlanmamış açık kart → `due_soon`/`overdue`. İlk aktarımda (pano daha önce
+  aktarılmamışsa) yorum/atama bildirimi üretilmez (geçmiş boğmasın). (üye, tür, ref) tekil: aynı olay iki kez bildirilmez. 60 gün saklanır.
+  Uygulamada yazma olmadığı için kendi eylemlerimizden bildirim yok. Bildirime tıklayınca `/pano?kart=<id>` kartın detayını açar.
+- **Tazelik:** Pano ve Bildirimler açılınca son aktarım 10 dakikadan eskiyse yanıttan sonra arka planda Trello'dan yenilenir
+  (`app/_lib/refresh.ts`: `after()`, `trello-sync` kilidi; yalnızca okuma); günlük 05:30 `/api/sync` de duruyor. Sayfa yenilenmeden yeni veri görünmez.
+- Dosyalar: `src/web/password.ts`, `src/store/accounts.ts`, `src/store/notifications.ts`, `app/_lib/{auth,db,refresh}.ts`,
+  `app/giris`, `app/davet/[token]`, `app/(panel)/{hesaplar,bildirimler}`. Tablolar: accounts, account_invites, notifications.
+  Testler: accounts, notifications (PGlite) ve pwa (kaynak denetimi). **Canlıda hesap açma akışı henüz denenmedi** (Neon'da ilk kez çalışacak).

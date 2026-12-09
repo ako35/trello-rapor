@@ -23,6 +23,8 @@ export interface ImportResult {
   comments: number;
   checklists: number;
   attachments: number;
+  /** Bu aktarımda üretilen bildirim sayısı (aşama 5) */
+  notifications: number;
   /** Hareketlerin okunduğu en eski an */
   since: string | null;
   ms: number;
@@ -41,10 +43,13 @@ export async function importFromTrello(o: { config: Config; repo: Repository; cl
   for (const id of boardIds) {
     const t0 = Date.now();
     const snap = await client.fetchSnapshot(id, opts);
+    const before = await o.repo.notificationsBefore(snap.board.id);
     const r = await o.repo.importBoard(snap);
     // Açıklama, yorum, kontrol listesi ve ekler (aşama 4): birkaç ek okuma; Trello'ya yine yalnızca GET
     const d = await o.repo.importCardDetails(snap.board.id, await client.fetchCardDetails(id));
-    results.push({ boardId: id, boardName: snap.board.name, cards: r.cards, actions: r.actions, ...d, since: snap.actionsSince ?? null, ms: Date.now() - t0 });
+    // Bildirimler (aşama 5): yeni yorum, @anma, atanma ve teslim tarihinden; aktarım öncesiyle sonrası karşılaştırılır
+    const notifications = await o.repo.generateNotifications(snap.board.id, before, now);
+    results.push({ boardId: id, boardName: snap.board.name, cards: r.cards, actions: r.actions, ...d, notifications, since: snap.actionsSince ?? null, ms: Date.now() - t0 });
   }
   return results;
 }

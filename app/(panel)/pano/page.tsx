@@ -2,17 +2,21 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Notice, SetupError } from '../../_components/ui.tsx';
 import { panel } from '../../_lib/panel.ts';
+import { refreshIfStale } from '../../_lib/refresh.ts';
 import { BoardView } from './board-view.tsx';
 
 export const metadata: Metadata = { title: 'Pano' };
 export const dynamic = 'force-dynamic';
+// Sayfa açılınca arka planda Trello yenilenebilir (after): bu sayfanın süresini kullanır
+export const maxDuration = 120;
 
 /**
  * Kendi pano sistemi, aşama 3: panonun Trello'nun yansıması olarak SALT OKUNUR görünümü (listeler, kartlar, üyeler,
  * etiketler, teslim tarihleri). Trello'ya hiçbir şey yazılmaz ve uygulamada düzenleme yoktur: günlük senkron Trello'daki
  * hâli geri getirirdi; kart taşıma ve düzenleme geçiş gününe kadar kapalıdır (kullanıcı kararı 2026-12-10).
  */
-export default async function BoardPage() {
+export default async function BoardPage({ searchParams }: { searchParams: Promise<{ kart?: string }> }) {
+  const { kart } = await searchParams;
   const p = await panel();
   if (!p.ok) return <SetupError message={p.error} />;
   if (!p.repo) {
@@ -27,9 +31,11 @@ export default async function BoardPage() {
       </Notice>
     );
   }
+  // Son aktarım 10 dakikadan eskiyse yanıttan sonra arka planda yenilenir (yalnızca Trello'dan okuma)
+  refreshIfStale(p.config, p.repo, view.syncedAt);
   return (
     <div className="pano-sayfa">
-      <BoardView view={view} />
+      <BoardView view={view} initialCardId={view.cards.some((c) => c.id === kart) ? kart : undefined} />
     </div>
   );
 }

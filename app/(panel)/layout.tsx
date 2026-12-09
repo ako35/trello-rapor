@@ -3,7 +3,9 @@ import { Brand } from '../_components/brand.tsx';
 import { Nav } from '../_components/nav.tsx';
 import { InstallBanner, ResumeRefresh } from '../_components/pwa.tsx';
 import { btn } from '../_components/ui.tsx';
-import { requireLogin } from '../_lib/auth.ts';
+import { loadConfig } from '../../src/config.ts';
+import { currentUser, requireLogin } from '../_lib/auth.ts';
+import { repositoryFor } from '../_lib/db.ts';
 import { logoutAction } from './actions.ts';
 
 const logoutIcon = (
@@ -14,6 +16,18 @@ const logoutIcon = (
 
 export default async function PanelLayout({ children }: { children: ReactNode }) {
   await requireLogin();
+  const user = await currentUser();
+  // Kişi hesabıyla girenlerin okunmamış bildirim sayısı (menüdeki rozet); veritabanı yoksa 0
+  let unread = 0;
+  if (user?.kind === 'account') {
+    try {
+      const repo = await repositoryFor(loadConfig());
+      unread = repo ? await repo.unreadCount(user.memberId) : 0;
+    } catch {
+      unread = 0;
+    }
+  }
+  const bell = user?.kind === 'account';
   return (
     <div className="min-h-dvh md:flex">
       {/* Dar ekranda üstte yapışkan logo çubuğu (menü altta), geniş ekranda solda sabit menü */}
@@ -28,9 +42,10 @@ export default async function PanelLayout({ children }: { children: ReactNode })
           </form>
         </div>
         <p className="hidden px-3 pb-1 text-[11px] font-semibold tracking-wider text-faint uppercase md:block">Menü</p>
-        <Nav variant="side" />
+        <Nav variant="side" bell={bell} unread={unread} />
         {/* Hesap bölümü: menüden ayrı, en altta */}
         <form action={logoutAction} className="mt-auto hidden border-t border-line pt-4 md:block">
+          <p className="mb-1 truncate px-3 text-xs text-muted" title={user?.kind === 'account' ? user.name : 'Yönetici'}>{user?.kind === 'account' ? user.name : 'Yönetici'}</p>
           <button type="submit" className={`${btn.quiet} w-full justify-start gap-3`}>
             <span className="grid h-5 w-5 shrink-0 place-items-center">{logoutIcon}</span>
             Çıkış yap
@@ -45,7 +60,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
           {children}
         </div>
       </main>
-      <Nav variant="tabs" />
+      <Nav variant="tabs" bell={bell} unread={unread} />
       <ResumeRefresh />
     </div>
   );

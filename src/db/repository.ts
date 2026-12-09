@@ -3,6 +3,8 @@ import type { ReportSettings } from '../settings.ts';
 import type { SnapshotOptions } from '../trello/client.ts';
 import { boardStatuses, importCardDetails, importSnapshot, loadBoardView, loadCardDetail, loadSnapshot, type BoardStatus, type BoardView, type CardDetail } from '../store/board-store.ts';
 import type { CardDetails } from '../trello/client.ts';
+import * as accounts from '../store/accounts.ts';
+import * as notes from '../store/notifications.ts';
 import type { BoardSnapshot } from '../trello/types.ts';
 import type { Db } from './client.ts';
 
@@ -105,6 +107,47 @@ export class Repository {
   /** Kendi pano sistemi: bir kartın detayı (salt okunur) */
   cardDetail(cardId: string): Promise<CardDetail | null> {
     return loadCardDetail(this.db, cardId);
+  }
+
+  // ----- Kişi hesapları ve bildirimler (aşama 5) -----
+  findLoginAccount(username: string) {
+    return accounts.findLoginAccount(this.db, username);
+  }
+  loadAccountUser(accountId: string) {
+    return accounts.loadAccountUser(this.db, accountId);
+  }
+  touchLogin(accountId: string) {
+    return accounts.touchLogin(this.db, accountId);
+  }
+  listMemberAccounts() {
+    return accounts.listMemberAccounts(this.db);
+  }
+  createInvite(memberId: string, now?: Date) {
+    return accounts.createInvite(this.db, memberId, now);
+  }
+  findInvite(token: string, now?: Date) {
+    return accounts.findInvite(this.db, token, now);
+  }
+  acceptInvite(token: string, passwordHash: string, now?: Date) {
+    return accounts.acceptInvite(this.db, token, passwordHash, now);
+  }
+  closeAccount(memberId: string) {
+    return accounts.closeAccount(this.db, memberId);
+  }
+  notificationsBefore(boardId: string) {
+    return notes.notificationsBefore(this.db, boardId);
+  }
+  generateNotifications(boardId: string, before: notes.NotificationBefore, now?: Date) {
+    return notes.generateNotifications(this.db, boardId, before, now);
+  }
+  listNotifications(memberId: string, limit?: number) {
+    return notes.listNotifications(this.db, memberId, limit);
+  }
+  unreadCount(memberId: string) {
+    return notes.unreadCount(this.db, memberId);
+  }
+  markAllRead(memberId: string) {
+    return notes.markAllRead(this.db, memberId);
   }
 
   /** Kendi pano sistemi: aktarılan panoların özeti */

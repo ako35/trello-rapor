@@ -1,7 +1,7 @@
 import { loadConfig, type Config } from '../../src/config.ts';
-import { openRepository } from '../../src/db/open.ts';
 import type { Repository } from '../../src/db/repository.ts';
 import { applySettings, settingsFromConfig, type ReportSettings } from '../../src/settings.ts';
+import { repositoryFor } from './db.ts';
 import { requireLogin } from './auth.ts';
 
 export type Panel =
@@ -18,17 +18,6 @@ export type Panel =
       dbError: string | null;
     };
 
-let db: ReturnType<typeof openRepository> | undefined;
-
-/** Sunucu örneği başına tek bağlantı havuzu; hata olursa bir sonraki istekte yeniden denenir. */
-async function repository(config: Config): Promise<Repository | null> {
-  if (!config.databaseUrl) return null;
-  db ??= openRepository(config).catch((err) => {
-    db = undefined;
-    throw err;
-  });
-  return (await db)?.repo ?? null;
-}
 
 const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -44,7 +33,7 @@ export async function panel(): Promise<Panel> {
   let repo: Repository | null = null;
   let dbError: string | null = null;
   try {
-    repo = await repository(env);
+    repo = await repositoryFor(env);
   } catch (err) {
     dbError = message(err);
   }

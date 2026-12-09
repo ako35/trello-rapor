@@ -23,7 +23,12 @@ export default async function SettingsPage() {
       <PageHeader
         title="Rapor ayarları"
         description="Raporun ne zaman ve kime gönderileceği, yazarların haftalık hedefleri. Değişiklikler bir sonraki raporda geçerli olur."
-        actions={<Link href="/gecis" className="text-sm font-medium text-accent hover:underline">Trello'dan geçiş →</Link>}
+        actions={
+          <span className="flex flex-wrap gap-4">
+            <Link href="/hesaplar" className="text-sm font-medium text-accent hover:underline">Hesaplar →</Link>
+            <Link href="/gecis" className="text-sm font-medium text-accent hover:underline">Trello'dan geçiş →</Link>
+          </span>
+        }
       />
       <div className="flex flex-col gap-4">
         {!p.repo ? (

@@ -39,6 +39,19 @@ const ITEMS = [
     ),
   },
   {
+    href: '/bildirimler',
+    label: 'Bildirimler',
+    short: 'Bildirim',
+    // Yalnızca kişi hesabıyla girenlere gösterilir (bildirimler kişiye özel)
+    bell: true,
+    icon: icon(
+      <>
+        <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9Z" />
+        <path d="M10 19a2 2 0 0 0 4 0" />
+      </>,
+    ),
+  },
+  {
     href: '/ayarlar',
     label: 'Rapor ayarları',
     short: 'Ayarlar',
@@ -68,15 +81,20 @@ const ITEMS = [
  * side: geniş ekranda soldaki dikey menü. tabs: telefonda ekranın altına sabit sekme çubuğu (uygulama gibi);
  * ana ekrandan açılan uygulamada iPhone'un alt çizgisi için güvenli alan payı bırakır.
  */
-export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
+export function Nav({ variant, bell = false, unread = 0 }: { variant: 'side' | 'tabs'; bell?: boolean; unread?: number }) {
   const path = usePathname();
+  const items = ITEMS.filter((i) => !('bell' in i) || bell);
+  const badge = (href: string): ReactNode =>
+    href === '/bildirimler' && unread > 0 ? (
+      <span aria-label={`${unread} okunmamış`} className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold text-accent-ink tabular-nums">{unread > 99 ? '99+' : unread}</span>
+    ) : null;
   const active = (href: string): boolean => (href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`));
 
   if (variant === 'tabs') {
     return (
       <nav aria-label="Panel" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-4">
-          {ITEMS.map((item) => {
+        <div className={`mx-auto grid max-w-md ${bell ? 'grid-cols-5' : 'grid-cols-4'}`}>
+          {items.map((item) => {
             const on = active(item.href);
             return (
               <Link
@@ -87,7 +105,10 @@ export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
               >
                 {/* Etkin sekme: üst kenarda ince vurgu şeridi */}
                 {on ? <span aria-hidden="true" className="absolute top-0 left-1/2 h-[3px] w-8 -translate-x-1/2 rounded-b-full bg-accent" /> : null}
-                <span className={`grid h-7 w-14 place-items-center rounded-full transition ${on ? 'bg-accent-soft' : ''}`}>{item.icon}</span>
+                <span className={`relative grid h-7 w-14 place-items-center rounded-full transition ${on ? 'bg-accent-soft' : ''}`}>
+                  {item.icon}
+                  {item.href === '/bildirimler' && unread > 0 ? <span aria-label={`${unread} okunmamış`} className="absolute top-0 right-2 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-surface" /> : null}
+                </span>
                 <span className="max-w-full truncate">{item.short}</span>
               </Link>
             );
@@ -99,7 +120,7 @@ export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
 
   return (
     <nav aria-label="Panel" className="hidden flex-col gap-1 md:flex">
-      {ITEMS.map((item) => {
+      {items.map((item) => {
         const on = active(item.href);
         return (
           <Link
@@ -114,6 +135,7 @@ export function Nav({ variant }: { variant: 'side' | 'tabs' }) {
             {on ? <span aria-hidden="true" className="absolute top-1/2 -left-4 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-accent" /> : null}
             <span className={`grid h-5 w-5 shrink-0 place-items-center ${on ? 'text-accent' : 'text-faint transition group-hover:text-ink'}`}>{item.icon}</span>
             <span className="truncate">{item.label}</span>
+            {badge(item.href)}
           </Link>
         );
       })}

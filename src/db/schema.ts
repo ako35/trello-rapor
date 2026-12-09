@@ -189,4 +189,38 @@ CREATE TABLE IF NOT EXISTS card_attachments (
   is_upload  BOOLEAN      NOT NULL DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS card_attachments_card_idx ON card_attachments (card_id);
+
+-- Kişi hesapları (aşama 5): her hesap bir Trello üyesine bağlı; parolayı kişi davet bağlantısıyla kendisi belirler.
+-- password_hash NULL = davet bekliyor. Yönetici şifresi (ADMIN_PASSWORD) ayrıca çalışmaya devam eder.
+CREATE TABLE IF NOT EXISTS accounts (
+  id             BIGSERIAL     PRIMARY KEY,
+  member_id      VARCHAR(64)   NOT NULL UNIQUE,
+  password_hash  TEXT,
+  created_at     TIMESTAMPTZ   NOT NULL DEFAULT now(),
+  last_login_at  TIMESTAMPTZ
+);
+
+-- Tek kullanımlık davet bağlantıları: veritabanında yalnızca özeti (sha256) durur, bağlantının kendisi yönetici ekranında bir kez görünür.
+CREATE TABLE IF NOT EXISTS account_invites (
+  token_hash  VARCHAR(64)   PRIMARY KEY,
+  account_id  BIGINT        NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  expires_at  TIMESTAMPTZ   NOT NULL,
+  used_at     TIMESTAMPTZ
+);
+
+-- Bildirimler (aşama 5): Trello'daki değişikliklerden aktarımda üretilir (@anma, karta atanma, kartıma yorum, teslim tarihi).
+-- (member_id, kind, ref) tekil: aynı olay iki kez bildirilmez.
+CREATE TABLE IF NOT EXISTS notifications (
+  id          BIGSERIAL     PRIMARY KEY,
+  member_id   VARCHAR(64)   NOT NULL,
+  kind        VARCHAR(16)   NOT NULL,
+  board_id    VARCHAR(64)   NOT NULL,
+  card_id     VARCHAR(64)   NOT NULL,
+  text        TEXT          NOT NULL,
+  ref         VARCHAR(160)  NOT NULL,
+  created_at  TIMESTAMPTZ   NOT NULL DEFAULT now(),
+  read_at     TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_ref_idx ON notifications (member_id, kind, ref);
+CREATE INDEX IF NOT EXISTS notifications_member_idx ON notifications (member_id, created_at DESC);
 `;

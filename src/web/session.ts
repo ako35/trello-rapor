@@ -40,3 +40,26 @@ export function passwordMatches(input: string, env: Env): boolean {
   if (!pw) return false;
   return timingSafeEqual(sha256(input), sha256(pw));
 }
+
+/**
+ * Kişi hesabı oturumu (aşama 5): ayrı çerez; değer "hesapKimliği.bitiş.imza". İmza anahtarı yönetici oturumununkiyle aynı
+ * (ADMIN_PASSWORD'den türetilir), ama imzalanan metin farklı olduğundan yönetici çerezi hesap oturumu olarak geçmez.
+ */
+export const ACCOUNT_COOKIE = 'tr_hesap';
+const accountMac = (key: string, id: string, exp: number): string => createHmac('sha256', key).update(`hesap:${id}:${exp}`).digest('base64url');
+
+export function createAccountToken(key: string, accountId: string, now = Date.now()): string {
+  const exp = now + SESSION_DAYS * DAY;
+  return `${accountId}.${exp}.${accountMac(key, accountId, exp)}`;
+}
+
+/** Geçerliyse hesap kimliği, değilse null */
+export function verifyAccountToken(token: string | undefined, key: string | null, now = Date.now()): string | null {
+  if (!token || !key) return null;
+  const [id, expRaw, sig] = token.split('.');
+  const exp = Number(expRaw);
+  if (!id || !sig || !/^\d+$/.test(id) || !Number.isFinite(exp) || exp <= now) return null;
+  const got = Buffer.from(sig);
+  const want = Buffer.from(accountMac(key, id, exp));
+  return got.length === want.length && timingSafeEqual(got, want) ? id : null;
+}

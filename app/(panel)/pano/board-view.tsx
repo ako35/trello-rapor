@@ -18,10 +18,10 @@ const fold = (s: string): string => s.toLocaleLowerCase('tr-TR');
 const dueText = (iso: string): string => new Date(iso).toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', day: 'numeric', month: 'short' });
 
 /** Salt okunur pano: sütunlar (listeler) ve kartlar; arama ve kişi süzgeci; karta tıklayınca detay. Düzenleme yok (geçiş gününe kadar). */
-export function BoardView({ view }: { view: View }) {
+export function BoardView({ view, initialCardId }: { view: View; initialCardId?: string }) {
   const [q, setQ] = useState('');
   const [member, setMember] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialCardId ?? null);
   const open = openId ? view.cards.find((c) => c.id === openId) : undefined;
   const labels = useMemo(() => new Map(view.labels.map((l) => [l.id, l])), [view.labels]);
   const members = useMemo(() => new Map(view.members.map((m) => [m.id, m.name])), [view.members]);
