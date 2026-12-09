@@ -66,7 +66,7 @@ describe('HTML rapor', () => {
     assert.equal(r.subject, 'Haftalık Trello Raporu: 31 Eki – 7 Kas 2026 · 4 makale yayına alındı, 13 makale ilerledi');
     assert.match(r.html, /<html lang="tr">/);
     assert.match(r.text, /^1\. ÖZET\nYayında: 12 \/ 42 makale \(%29\)\n/);
-    assert.match(r.text, /2\. MAKALE AŞAMALARI\nOrtalama kalma süresi \(son 30 günde aşamadan çıkanlar\):\n- Transkript ve İçerik Ekleme: 30 gün\n/);
+    assert.match(r.text, /2\. MAKALE AŞAMALARI\nOrtalama kalma süresi \(son 30 günde aşamadan çıkanlar\):\n- Görsel Ekleme: 2 gün\n- SEO Onayı: 2 gün\n/);
     assert.ok(!r.text.includes('genelde 35 gündür burada'), 'aşama satırları kaldırıldı');
   });
 
@@ -402,20 +402,21 @@ describe('HTML rapor', () => {
       rows.map(([name, , , days]) => [name, days]),
       [
         // Gün tam sayı (kullanıcı isteği 2026-12-01): 19,7 → 20, 17,3 → 17, 23,5 → 24, 24,5 → 25, 20,7 → 21, 26,3 → 26
-        ['Transkript ve İçerik Ekleme', '30 gün'],
-        ['Makaleye Başlananlar', '12 gün'], // yazım süresi yazarın atanmasından başlar (2026-12-09)
-        ['Revize', '11 gün'],
-        ['İç Onay', '21 gün'],
+        // Sıra kısadan uzuna (kullanıcı isteği 2026-12-09); eşitlikte hat sırası (Görsel, SEO)
         ['Görsel Ekleme', '2 gün'],
         ['SEO Onayı', '2 gün'],
-        ['Uzman Onayı', '25 gün'],
+        ['Revize', '11 gün'],
+        ['Makaleye Başlananlar', '12 gün'], // süre yazarın atanmasından başlar (2026-12-09)
         ['Yayına Hazır', '21 gün'],
+        ['İç Onay', '21 gün'],
+        ['Uzman Onayı', '25 gün'],
         ['Yayın Öncesi SEO Ayarları', '26 gün'],
+        ['Transkript ve İçerik Ekleme', '30 gün'],
       ],
     );
-    assert.deepEqual([rows[0]![1], rows[1]![1], rows[8]![1]], ['100', '41', '86']);
-    assert.deepEqual([rows[1]![2], rows[2]![2], rows[3]![2]], ['#2A78D6', '#EB6834', '#1BAF7A']);
-    assert.ok(![rows[1]![2], rows[2]![2], rows[3]![2]].includes(rows[0]![2]!), 'hazırlık aşaması ayrı (nötr) renkte');
+    assert.deepEqual([rows[8]![1], rows[3]![1], rows[7]![1]], ['100', '41', '86']);
+    assert.deepEqual([rows[3]![2], rows[2]![2], rows[5]![2]], ['#2A78D6', '#EB6834', '#1BAF7A']);
+    assert.ok(![rows[3]![2], rows[2]![2], rows[5]![2]].includes(rows[8]![2]!), 'hazırlık aşaması ayrı (nötr) renkte');
     assert.ok(!rows.some(([name]) => /Yayında/.test(name!)), 'yayın listesi yok');
     // Satırın altındaki iş sayısı ve panelde üzerine gelince açılan açıklama kaldırıldı (kullanıcı isteği 2026-11-30)
     const panel = renderPanelHtml(stats, { ...meta, periodDays: 7 });
@@ -445,7 +446,7 @@ describe('HTML rapor', () => {
     }
     assert.ok(!r.text.includes('En uzun') && !r.text.includes('(ort.'), 'düz metinde de yok');
     assert.ok(!/\d,\d gün/.test(r.text.slice(r.text.indexOf('2. MAKALE AŞAMALARI'))), 'düz metinde ondalıklı gün yok');
-    assert.match(r.text, /\n- Yayın Öncesi SEO Ayarları: 26 gün\n\nOluşturulma: /);
+    assert.match(r.text, /\n- Transkript ve İçerik Ekleme: 30 gün\n\nOluşturulma: /);
   });
 
   it('gün en yakın tam güne yuvarlanır, bir günden kısaysa "1 günden az"; eski kayıt kendi dönemiyle; çizilemiyorsa kısa not', () => {
@@ -457,13 +458,13 @@ describe('HTML rapor', () => {
     assert.deepEqual(
       dwellRows(ra.html).map(([name, pct, , days]) => [name, pct, days]),
       [
-        ['Transkript ve İçerik Ekleme', '100', '61 gün'],
-        ['Makaleye Başlananlar', '18', '11 gün'],
-        ['Revize', '15', '9 gün'],
         ['Görsel Ekleme', '2', '1 günden az'],
+        ['Revize', '15', '9 gün'],
+        ['Makaleye Başlananlar', '18', '11 gün'],
+        ['Transkript ve İçerik Ekleme', '100', '61 gün'],
       ],
     );
-    assert.match(ra.text, /- Transkript ve İçerik Ekleme: 61 gün\n- Makaleye Başlananlar: 11 gün\n- Revize: 9 gün\n- Görsel Ekleme: 1 günden az\n/);
+    assert.match(ra.text, /- Görsel Ekleme: 1 günden az\n- Revize: 9 gün\n- Makaleye Başlananlar: 11 gün\n- Transkript ve İçerik Ekleme: 61 gün\n/);
     // Eski arşiv kaydı (90 günle hesaplanmış) kendi dönemini yazar
     assert.match(renderReport([with_([st('Makale İç Onay', 12, 3, 'review')], 90)], meta).html, /· son 90 günde aşamadan çıkanlar</);
     // Çıkış yok ya da eski arşiv kaydı (alan yok): karşılaştırma çizilmez, yerine kısa not; sayı hatası yok

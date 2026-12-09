@@ -528,7 +528,7 @@ const dwellTitle = (s: BoardStats): string => `son ${n(s.stageDwell?.windowDays 
  * açılan açıklama kullanıcı isteğiyle kaldırıldı (2026-11-30). Kayıtta yoksa (eski arşiv) ya da çıkış yoksa boş.
  */
 function dwellRows(s: BoardStats): string[] {
-  const stages = s.stageDwell?.stages ?? [];
+  const stages = byShortest(s);
   if (!stages.length) return [];
   const max = Math.max(1, ...stages.map((x) => x.avgDays));
   const rows = stages
@@ -544,9 +544,13 @@ function dwellRows(s: BoardStats): string[] {
   ];
 }
 
+/** Karşılaştırmadaki sıra: ortalaması kısa olan önce, eşitlikte hat sırası (kullanıcı isteği 2026-12-09) */
+const byShortest = (s: BoardStats): NonNullable<BoardStats['stageDwell']>['stages'] =>
+  [...(s.stageDwell?.stages ?? [])].sort((a, b) => a.avgDays - b.avgDays);
+
 /** Düz metin: karşılaştırma (panel ve e-postayla aynı sayılar; "En uzun bekleme" satırı 2026-12-01'de kaldırıldı); çizilemiyorsa kısa not */
 function dwellText(s: BoardStats): string[] {
-  const stages = s.stageDwell?.stages ?? [];
+  const stages = byShortest(s);
   if (!stages.length) return [dwellEmpty(s)];
   return [`Ortalama kalma süresi (${dwellTitle(s)}):`, ...stages.map((x) => `- ${shortStage(x.name)}: ${durationText(x.avgDays)}`)];
 }

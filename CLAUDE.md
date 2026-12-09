@@ -125,6 +125,8 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   Kullanıcı kararı 2026-11-30: **son bir ay (30 gün)** (`DWELL_WINDOW_DAYS`; önce 90 gündü). Eski arşiv kaydı kendi
   dönemini yazar ("son 90 günde"). Her geçiş ayrı; girişi geçmişten eski ve bir dakikadan kısa (yanlış taşıma) kalışlar
   girmez; arşivlenen ve yayına alınanlar dahil.
+- **Satırlar ortalaması kısadan uzuna sıralı** (kullanıcı isteği 2026-12-09; eşitlikte hat sırası; `byShortest` in `html.ts`; panel,
+  e-posta, düz metin). Önceden hat sırasıydı.
 - **"En uzun bekleme: … · ort. … gün" satırı kaldırıldı** (kullanıcı isteği 2026-12-01, "bunu yazmana gerek yok";
   panel, e-posta, düz metin; geri getirme). Satırdaki amber **"En uzun" rozeti de kaldırıldı** (kullanıcı isteği
   2026-12-01; `slowestStage` silindi; geri getirme): en uzun aşama yalnızca çubuğun boyundan anlaşılır.
