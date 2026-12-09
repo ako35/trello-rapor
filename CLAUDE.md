@@ -214,3 +214,30 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   (Sureler) kartlara kendini eklemediği için raporda 0 görünüyordu (2026-11-26); kullanıcı "kendini eklesin" dedi,
   raporda "kimsesiz kartı teslim edene yaz" çözümünü istemedi. **Bir daha önerme.** 2026-12-01: kendini ekliyor ama
   teslimden birkaç dakika sonra; bu yüzden 24 saat içinde kendini ekleyen sayılır (teslim edene değil, kendini ekleyene).
+
+## Kendi pano sistemi (büyük proje, başladı 2026-12-09)
+
+Kullanıcı kararı: Trello'nun yerine geçecek, bütün süreç bu yazılımda izlenecek bir pano sistemi. Onaylanan plan ve
+kararlar (bir daha sorma):
+- **Geçiş kademeli, tek yönlü:** aşama 2–5'te gerçek kaynak Trello kalır, yeni sistem onu yansıtır; çift yönlü senkron
+  yok. Aşama 6'da kaynak anahtarı (`DATA_SOURCE=internal`) çevrilir ve Trello bırakılır.
+- **İlk sürüm kapsamı:** pano, liste, kart, sürükle-bırak; üyeler, etiketler, teslim tarihi; yorum, kontrol listesi,
+  ek dosya; bildirim ve @anma. **Roller yok** (küçük ekip, herkes her şeyi görür/düzenler; kişi başına hesap, parolayı
+  kişi kendisi belirler, Claude parola/anahtar girmez).
+- **Her aşama ayrı onaylanır, test edilir, canlıya çıkar;** Trello raporu hiçbir noktada bozulmaz.
+- Anlık güncelleme yok (Vercel): birkaç saniyelik yoklama. Ek dosyalar için Vercel Blob önerildi (anahtarı kullanıcı girer,
+  aşama 4'te). E-posta bildirimi Resend'e bağlı (ertelenmişti): aşama 5'te önce uygulama içi bildirim.
+- Sürükle-bırak için tek paket (dnd-kit) eklenebilir; parola özeti için Node `crypto`. Başka paket yok.
+
+**Aşamalar:** 1 Temel (tablolar, görüntü üreticisi, rapor kaynağı seçimi) ✔ · 2 Trello'dan aktarım ve senkron (hareket
+geçmişi dahil; iki kaynaktan rapor karşılaştırması, fark sıfır olmadan ilerleme) · 3 Pano ekranı · 4 Kart detayı · 5 Hesaplar
+ve bildirim · 6 Geçiş.
+
+**Mimari (aşama 1):** rapor Trello'nun BoardSnapshot'ını kullanır; yeni sistem aynı sözleşmeyi Neon'daki tablolardan üretir
+(`src/store/board-store.ts`: `loadSnapshot`, `importSnapshot`, `newId`; `Repository.boardSnapshot/importBoard`), böylece
+analiz, süreler ve yazar sayımı hiç değişmez. Tablolar: boards, board_lists, members, board_members, labels, board_cards,
+card_members, card_labels (`ord` = eklenme sırası, "en son kimde" için önemli), card_actions (Trello biçiminde hareketler).
+Kimlikler Trello gibi 24 hane, ilk 8 hane Unix saniyesi (analiz oluşturulma anını kimlikten okur). `DATA_SOURCE=internal`
+(varsayılan `trello`) raporun verisini tablolardan alır. Gidiş-dönüş testi (`test/board-store.test.ts`): örnek pano
+yazılıp okununca analiz ve yazar sayımı birebir aynı. Şema yerelde PGlite (gerçek Postgres) ile doğrulandı; Neon'a ilk
+bağlanışta `CREATE TABLE IF NOT EXISTS` ile kendiliğinden kurulur.

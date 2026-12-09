@@ -110,6 +110,12 @@ export function mailSettings(config: Config): { from: string; to: string[] } {
 }
 
 async function loadSnapshots(o: RunOptions, opts: AnalyzeOptions): Promise<BoardSnapshot[]> {
+  // Kendi pano sistemi (DATA_SOURCE=internal): veri Neon'daki tablolardan, Trello'ya hiç gidilmez
+  if (o.config.dataSource === 'internal') {
+    if (!o.repo) throw new Error('DATA_SOURCE=internal için DATABASE_URL (Neon) tanımlı olmalı.');
+    if (!o.config.boardIds.length) throw new Error('Pano kimliği yok: TRELLO_BOARD_IDS (aktarılan panonun kimliği) tanımlı olmalı.');
+    return Promise.all(o.config.boardIds.map((id) => o.repo!.boardSnapshot(id, snapshotOptions(opts))));
+  }
   const { key, token, boardIds } = requireTrello(o.config);
   if (!boardIds.length) {
     throw new Error('TRELLO_BOARD_IDS boş. Raporlanacak pano kodlarını .env dosyasına ekleyin; erişebildiğiniz panoları görmek için: npm run boards');

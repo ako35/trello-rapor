@@ -61,4 +61,88 @@ CREATE TABLE IF NOT EXISTS panel_reports (
   error         TEXT,
   attempted_at  TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
+-- ---------- Kendi pano sistemi (Trello'nun yerine geçecek; aşama 1: tablolar) ----------
+-- Kimlikler Trello'nunkiyle aynı biçimde (24 hane, ilk 8 hane Unix saniyesi): analiz kartın oluşturulma anını kimlikten okur.
+-- Trello'dan aktarılan veri kendi kimlikleriyle saklanır; yeni kayıtlar src/store/board-store.ts newId() ile üretilir.
+CREATE TABLE IF NOT EXISTS boards (
+  id          VARCHAR(64)    PRIMARY KEY,
+  name        TEXT           NOT NULL,
+  url         TEXT           NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ    NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS board_lists (
+  id        VARCHAR(64)       PRIMARY KEY,
+  board_id  VARCHAR(64)       NOT NULL REFERENCES boards (id) ON DELETE CASCADE,
+  name      TEXT              NOT NULL,
+  closed    BOOLEAN           NOT NULL DEFAULT false,
+  pos       DOUBLE PRECISION  NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS board_lists_board_idx ON board_lists (board_id);
+
+CREATE TABLE IF NOT EXISTS members (
+  id         VARCHAR(64)  PRIMARY KEY,
+  full_name  TEXT         NOT NULL,
+  username   TEXT         NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS board_members (
+  board_id   VARCHAR(64)  NOT NULL REFERENCES boards (id) ON DELETE CASCADE,
+  member_id  VARCHAR(64)  NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+  PRIMARY KEY (board_id, member_id)
+);
+
+CREATE TABLE IF NOT EXISTS labels (
+  id        VARCHAR(64)  PRIMARY KEY,
+  board_id  VARCHAR(64)  NOT NULL REFERENCES boards (id) ON DELETE CASCADE,
+  name      TEXT         NOT NULL DEFAULT '',
+  color     VARCHAR(24)
+);
+CREATE INDEX IF NOT EXISTS labels_board_idx ON labels (board_id);
+
+CREATE TABLE IF NOT EXISTS board_cards (
+  id             VARCHAR(64)       PRIMARY KEY,
+  board_id       VARCHAR(64)       NOT NULL REFERENCES boards (id) ON DELETE CASCADE,
+  list_id        VARCHAR(64)       NOT NULL,
+  name           TEXT              NOT NULL,
+  description    TEXT              NOT NULL DEFAULT '',
+  pos            DOUBLE PRECISION  NOT NULL DEFAULT 0,
+  due            TIMESTAMPTZ,
+  due_complete   BOOLEAN           NOT NULL DEFAULT false,
+  closed         BOOLEAN           NOT NULL DEFAULT false,
+  is_template    BOOLEAN           NOT NULL DEFAULT false,
+  cover          JSONB,
+  short_url      TEXT              NOT NULL DEFAULT '',
+  last_activity  TIMESTAMPTZ       NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS board_cards_board_idx ON board_cards (board_id, list_id);
+
+-- ord: kartta eklenme sırası (Trello'nun idMembers/idLabels sırası; "en son kimde" gibi yerlerde önemlidir)
+CREATE TABLE IF NOT EXISTS card_members (
+  card_id    VARCHAR(64)  NOT NULL REFERENCES board_cards (id) ON DELETE CASCADE,
+  member_id  VARCHAR(64)  NOT NULL,
+  ord        INTEGER      NOT NULL DEFAULT 0,
+  PRIMARY KEY (card_id, member_id)
+);
+
+CREATE TABLE IF NOT EXISTS card_labels (
+  card_id   VARCHAR(64)  NOT NULL REFERENCES board_cards (id) ON DELETE CASCADE,
+  label_id  VARCHAR(64)  NOT NULL,
+  ord       INTEGER      NOT NULL DEFAULT 0,
+  PRIMARY KEY (card_id, label_id)
+);
+
+-- Pano hareketleri, Trello'nun biçiminde (rapor süreleri ve yazar sayımı bundan hesaplanır): kart oluşturma, liste
+-- değiştirme, üye ekleme/çıkarma. data = TrelloAction.data. Kart silinse de hareketi kalır (kart kimliğine bağlı değil).
+CREATE TABLE IF NOT EXISTS card_actions (
+  id              VARCHAR(64)  PRIMARY KEY,
+  board_id        VARCHAR(64)  NOT NULL,
+  card_id         VARCHAR(64)  NOT NULL,
+  type            VARCHAR(48)  NOT NULL,
+  date            TIMESTAMPTZ  NOT NULL,
+  member_creator  VARCHAR(64),
+  data            JSONB        NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS card_actions_board_date_idx ON card_actions (board_id, date DESC);
+CREATE INDEX IF NOT EXISTS card_actions_card_idx ON card_actions (card_id);
 `;

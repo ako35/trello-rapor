@@ -13,6 +13,8 @@ export interface Config {
   trelloToken: string | undefined;
   /** Pano kimlikleri ya da kısa kodları (trello.com/b/<KOD>/...). */
   boardIds: string[];
+  /** Rapor verisinin kaynağı: trello (varsayılan) ya da internal (kendi pano sistemi; Neon'daki tablolar). DATA_SOURCE */
+  dataSource: 'trello' | 'internal';
   /** Adı bu kelimelerden birini içeren listeler "tamamlandı" (yayında) sayılır: üretim hattının sonu. */
   doneListNames: string[];
   /** Adı bu kelimelerden birini içeren listeler rapora hiç girmez (örn. seri kataloğu). */
@@ -140,6 +142,7 @@ export function loadConfig(env: Env = process.env): Config {
     trelloKey: text('TRELLO_API_KEY'),
     trelloToken: text('TRELLO_TOKEN'),
     boardIds: list('TRELLO_BOARD_IDS'),
+    dataSource: text('DATA_SOURCE')?.toLowerCase() === 'internal' ? 'internal' : 'trello',
     doneListNames: list('DONE_LIST_NAMES', DEFAULT_DONE_LIST_NAMES),
     ignoreListNames: list('IGNORE_LIST_NAMES', DEFAULT_IGNORE_LIST_NAMES),
     reviseListNames: list('REVISE_LIST_NAMES', DEFAULT_REVISE_LIST_NAMES),

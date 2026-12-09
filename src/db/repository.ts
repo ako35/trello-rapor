@@ -1,5 +1,8 @@
 import { sumTotals, type BoardStats, type Totals } from '../report/analyze.ts';
 import type { ReportSettings } from '../settings.ts';
+import type { SnapshotOptions } from '../trello/client.ts';
+import { importSnapshot, loadSnapshot } from '../store/board-store.ts';
+import type { BoardSnapshot } from '../trello/types.ts';
 import type { Db } from './client.ts';
 
 export type RunStatus = 'running' | 'sent' | 'failed';
@@ -82,6 +85,16 @@ const toSummary = (r: RunRow): RunSummary => ({
 
 export class Repository {
   constructor(private readonly db: Db) {}
+
+  /** Kendi pano sistemi: bir panonun rapor görüntüsü (Trello'nunkiyle aynı sözleşme) */
+  boardSnapshot(boardId: string, opts: SnapshotOptions): Promise<BoardSnapshot> {
+    return loadSnapshot(this.db, boardId, opts);
+  }
+
+  /** Kendi pano sistemi: bir görüntüyü tablolara yazar (Trello'dan aktarım); tekrar çalıştırmak güvenlidir */
+  importBoard(snap: BoardSnapshot): Promise<{ cards: number; actions: number }> {
+    return importSnapshot(this.db, snap);
+  }
 
   /** Kilit boştaysa (ya da süresi dolmuşsa) alır. Çökmüş bir çağrının kilidi süre dolunca kendiliğinden düşer. */
   async tryAcquireLock(name: string, leaseSeconds: number): Promise<boolean> {
