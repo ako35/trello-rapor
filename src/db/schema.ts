@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS boards (
   url         TEXT           NOT NULL DEFAULT '',
   created_at  TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
+-- Trello'dan son aktarım/senkron anı (aşama 2)
+ALTER TABLE boards ADD COLUMN IF NOT EXISTS synced_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS board_lists (
   id        VARCHAR(64)       PRIMARY KEY,

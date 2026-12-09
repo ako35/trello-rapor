@@ -6,6 +6,7 @@ import { Repository } from './db/repository.ts';
 import { log } from './log.ts';
 import type { Mailer } from './mail/resend.ts';
 import { runScheduled } from './run.ts';
+import { importFromTrello } from './store/trello-import.ts';
 import { withTimeout } from './timeout.ts';
 import type { TrelloClient } from './trello/client.ts';
 
@@ -85,6 +86,24 @@ export function createReportHandler(getRuntime: () => Promise<Runtime>, env: Env
   };
 }
 
+/**
+ * Kendi pano sistemi, aşama 2: GET /api/sync (Authorization: Bearer $CRON_SECRET) Trello'daki panoyu ve hareket geçmişini
+ * Neon'a aktarır/yeniler (tek yönlü). Vercel Cron günde bir çağırır (vercel.json); panelden de elle tetiklenebilir.
+ */
+export function createSyncHandler(getRuntime: () => Promise<Runtime>, env: Env = process.env): Handler {
+  return async (request) => {
+    if (!authorized(request, env.CRON_SECRET)) return json(401, { ok: false, error: 'unauthorized' });
+    try {
+      const rt = await getRuntime();
+      const r = await withTimeout(importFromTrello({ config: rt.config, repo: rt.repo, client: rt.client, now: rt.now() }), WORK_TIMEOUT_MS, 'Aktarım');
+      return json(200, { ok: true, boards: r });
+    } catch (err) {
+      log.error('Trello aktarımı başarısız', err);
+      return json(500, { ok: false, error: 'failed', detail: brief(err) });
+    }
+  };
+}
+
 let runtime: Promise<Runtime> | undefined;
 
 /** Instance başına bir kez kurulur (soğuk başlangıç); sıcak çağrılar aynı bağlantı havuzunu kullanır. */
@@ -104,4 +123,4 @@ async function build(): Promise<Runtime> {
   return { config, repo: new Repository(db), now: () => new Date() };
 }
 
-export const handlers = { report: createReportHandler(getRuntimeFromEnv) };
+export const handlers = { report: createReportHandler(getRuntimeFromEnv), sync: createSyncHandler(getRuntimeFromEnv) };

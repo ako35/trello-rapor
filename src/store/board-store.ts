@@ -26,8 +26,8 @@ const rows = (items: unknown[]): string => JSON.stringify(items);
 export async function importSnapshot(db: Db, snap: BoardSnapshot): Promise<{ cards: number; actions: number }> {
   const boardId = snap.board.id;
   await db.query(
-    `INSERT INTO boards (id, name, url) VALUES ($1, $2, $3)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, url = EXCLUDED.url`,
+    `INSERT INTO boards (id, name, url, synced_at) VALUES ($1, $2, $3, now())
+     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, url = EXCLUDED.url, synced_at = now()`,
     [boardId, snap.board.name, snap.board.url],
   );
   if (snap.lists.length) {
@@ -93,6 +93,9 @@ export async function importSnapshot(db: Db, snap: BoardSnapshot): Promise<{ car
       await db.query(`INSERT INTO card_labels (card_id, label_id, ord) SELECT x.card, x.ref, x.ord FROM jsonb_to_recordset($1::jsonb) AS x(card text, ref text, ord int) ON CONFLICT DO NOTHING`, [rows(cl)]);
     }
   }
+  // Görüntü panonun açık durumudur: içinde olmayan kart arşivlenmiş (ya da başka panoya taşınmış/silinmiş) demektir.
+  // Önceki aktarımdan kalan açık kartlar kapatılır; yoksa Trello'da arşivlenen kart burada sonsuza dek açık kalırdı.
+  await db.query(`UPDATE board_cards SET closed = true WHERE board_id = $1 AND NOT closed AND NOT (id = ANY($2::text[]))`, [boardId, snap.cards.map((c) => c.id)]);
   const actions = snap.actions
     .filter((a) => a.data.card?.id)
     .map((a) => ({ id: a.id, card: a.data.card!.id, type: a.type, date: a.date, by: a.idMemberCreator ?? null, data: a.data }));
@@ -106,6 +109,27 @@ export async function importSnapshot(db: Db, snap: BoardSnapshot): Promise<{ car
     );
   }
   return { cards: snap.cards.length, actions: actions.length };
+}
+
+export interface BoardStatus {
+  id: string;
+  name: string;
+  cards: number;
+  openCards: number;
+  actions: number;
+  syncedAt: string | null;
+}
+
+/** Aktarılan panoların özeti (Geçiş sayfası) */
+export async function boardStatuses(db: Db): Promise<BoardStatus[]> {
+  const r = await db.query<{ id: string; name: string; cards: string; open_cards: string; actions: string; synced_at: unknown }>(
+    `SELECT b.id, b.name, b.synced_at,
+            (SELECT count(*) FROM board_cards c WHERE c.board_id = b.id) AS cards,
+            (SELECT count(*) FROM board_cards c WHERE c.board_id = b.id AND NOT c.closed) AS open_cards,
+            (SELECT count(*) FROM card_actions a WHERE a.board_id = b.id) AS actions
+     FROM boards b ORDER BY b.name`,
+  );
+  return r.rows.map((x) => ({ id: x.id, name: x.name, cards: Number(x.cards), openCards: Number(x.open_cards), actions: Number(x.actions), syncedAt: isoOrNull(x.synced_at) }));
 }
 
 interface CardRow {
@@ -166,8 +190,15 @@ const toAction = (r: ActionRow): TrelloAction => ({
  * historyFrom daha eskiyse ondan) itibaren, en yeniden eskiye.
  */
 export async function loadSnapshot(db: Db, boardId: string, opts: SnapshotOptions): Promise<BoardSnapshot> {
-  const board = (await db.query<{ id: string; name: string; url: string }>(`SELECT id, name, url FROM boards WHERE id = $1`, [boardId])).rows[0];
+  // Pano uzun kimliğiyle ya da Trello'nun kısa kimliğiyle (url'deki /b/<kısa kimlik>; TRELLO_BOARD_IDS bunu kullanır) bulunur
+  const board = (
+    await db.query<{ id: string; name: string; url: string }>(
+      `SELECT id, name, url FROM boards WHERE id = $1 OR url LIKE '%/b/' || $1 || '/%' OR url LIKE '%/b/' || $1 ORDER BY (id = $1) DESC LIMIT 1`,
+      [boardId],
+    )
+  ).rows[0];
   if (!board) throw new Error(`Pano bulunamadı: ${boardId}. Önce Trello'dan aktarın.`);
+  boardId = board.id;
   const lists = (await db.query<TrelloList>(`SELECT id, name, closed, pos FROM board_lists WHERE board_id = $1 ORDER BY pos`, [boardId])).rows;
   const labels = (await db.query<TrelloLabel>(`SELECT id, name, color FROM labels WHERE board_id = $1 ORDER BY id`, [boardId])).rows;
   const members = (

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Notice, PageHeader, SetupError } from '../../_components/ui.tsx';
 import { MAX_WRITER_TARGET } from '../../../src/config.ts';
 import { resolveTargets } from '../../../src/report/writers.ts';
@@ -19,7 +20,11 @@ export default async function SettingsPage() {
   const writers = p.settings.writers ?? Object.keys(targets);
   return (
     <>
-      <PageHeader title="Rapor ayarları" description="Raporun ne zaman ve kime gönderileceği, yazarların haftalık hedefleri. Değişiklikler bir sonraki raporda geçerli olur." />
+      <PageHeader
+        title="Rapor ayarları"
+        description="Raporun ne zaman ve kime gönderileceği, yazarların haftalık hedefleri. Değişiklikler bir sonraki raporda geçerli olur."
+        actions={<Link href="/gecis" className="text-sm font-medium text-accent hover:underline">Trello'dan geçiş →</Link>}
+      />
       <div className="flex flex-col gap-4">
         {!p.repo ? (
           <Notice tone="warn" title="Ayarlar kaydedilemez">
