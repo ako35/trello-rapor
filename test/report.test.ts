@@ -403,7 +403,7 @@ describe('HTML rapor', () => {
       [
         // Gün tam sayı (kullanıcı isteği 2026-12-01): 19,7 → 20, 17,3 → 17, 23,5 → 24, 24,5 → 25, 20,7 → 21, 26,3 → 26
         ['Transkript ve İçerik Ekleme', '30 gün'],
-        ['Makaleye Başlananlar', '20 gün'],
+        ['Makaleye Başlananlar', '12 gün'], // yazım süresi yazarın atanmasından başlar (2026-12-09)
         ['Revize', '17 gün'],
         ['İç Onay', '24 gün'],
         ['Görsel Ekleme', '2 gün'],
@@ -413,7 +413,7 @@ describe('HTML rapor', () => {
         ['Yayın Öncesi SEO Ayarları', '26 gün'],
       ],
     );
-    assert.deepEqual([rows[0]![1], rows[1]![1], rows[8]![1]], ['100', '66', '88']);
+    assert.deepEqual([rows[0]![1], rows[1]![1], rows[8]![1]], ['100', '41', '88']);
     assert.deepEqual([rows[1]![2], rows[2]![2], rows[3]![2]], ['#2A78D6', '#EB6834', '#1BAF7A']);
     assert.ok(![rows[1]![2], rows[2]![2], rows[3]![2]].includes(rows[0]![2]!), 'hazırlık aşaması ayrı (nötr) renkte');
     assert.ok(!rows.some(([name]) => /Yayında/.test(name!)), 'yayın listesi yok');
@@ -423,7 +423,7 @@ describe('HTML rapor', () => {
       assert.ok(!/\d+ iş</.test(html) && !/\d+ makale</.test(html), 'satırın altında sayı yok');
       assert.ok(!html.includes(' title="'), 'üzerine gelince açıklama yok');
     }
-    assert.ok(!/\(\d+ iş\)/.test(r.text) && r.text.includes('- Makaleye Başlananlar: 20 gün\n'), 'düz metinde de sayı yok');
+    assert.ok(!/\(\d+ iş\)/.test(r.text) && r.text.includes('- Makaleye Başlananlar: 12 gün\n'), 'düz metinde de sayı yok');
     for (const html of [r.html, panel]) assert.ok(!/NaN|Infinity|undefined/.test(html), 'sayı hatası yok');
     assert.ok(r.html.length < MAX_EMAIL_BYTES);
   });

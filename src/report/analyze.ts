@@ -880,10 +880,29 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   // --- Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): son DWELL_WINDOW_DAYS günde aşamadan çıkan
   // makalelerin (yayına alınan, arşivlenen dahil) o aşamaya girişten çıkışa kadar kaldığı süre. Her geçiş ayrı sayılır.
   // Girişi bilinmeyen (okunan geçmişten eski) ve bir dakikadan kısa (yanlış taşıma) kalışlar girmez; yayın ve rapor dışı
-  // listeler sayılmaz.
+  // listeler sayılmaz. Yazım aşamasında (Makaleye Başlananlar) süre, kalışta karta atanan yazarın eklendiği andan başlar
+  // (kullanıcı kararı 2026-12-09: toplu taşınan kartlar yazarı beklerken saymasın); çıkışta kartta yazar yoksa kalış girmez.
   const dwellFrom = now - DWELL_WINDOW_DAYS * DAY;
   const dwellLists = new Map(stageLists.filter((l) => !doneListIds.has(l.id)).map((l) => [l.id, l]));
   const dwellAcc = new Map<string, { ms: number; passes: number; cards: Set<string> }>();
+  /** Yazım aşaması kalışının başlangıcı: aşamaya giriş ile çıkışta kartta olan yazarın (seçilen yazarlar; seçim yoksa herkes) son eklenişinden yeni olanı; yazar yoksa null */
+  const writerStart = (cardId: string, evs: TrelloAction[], from: number, to: number): number | null => {
+    const set = new Set(cardById.get(cardId)?.idMembers ?? []);
+    for (const e of [...evs].reverse()) {
+      const m = memberOf(e);
+      if (!m || !MEMBER_ACTIONS.has(e.type) || time(e.date) <= to) continue;
+      if (e.type === 'addMemberToCard') set.delete(m);
+      else set.add(m);
+    }
+    const mine = new Set([...set].filter((m) => !writerKeep || writerKeep.has(m)));
+    if (!mine.size) return null;
+    let start = from;
+    for (const e of evs) {
+      const m = memberOf(e);
+      if (e.type === 'addMemberToCard' && m && mine.has(m) && time(e.date) > start && time(e.date) <= to) start = time(e.date);
+    }
+    return start;
+  };
   for (const [cardId, evs] of historyOf) {
     if (skipCardId(cardId)) continue;
     // Başlangıç: ilk hareket oluşturma değilse kart, ilk taşınmanın kalktığı listededir; o listeye ne zaman girdiği
@@ -902,9 +921,11 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
         continue;
       }
       if (!isMove(e)) continue;
-      if (list && dwellLists.has(list) && Number.isFinite(since) && t >= dwellFrom && t <= now && t - since >= MIN_STAY_MS) {
+      let from: number | null = since;
+      if (list && kindOf({ id: list }) === 'writer' && Number.isFinite(since)) from = writerStart(cardId, evs, since, t);
+      if (list && dwellLists.has(list) && from !== null && Number.isFinite(from) && t >= dwellFrom && t <= now && t - since >= MIN_STAY_MS) {
         const a = dwellAcc.get(list) ?? { ms: 0, passes: 0, cards: new Set<string>() };
-        a.ms += t - since;
+        a.ms += t - from;
         a.passes++;
         a.cards.add(cardId);
         dwellAcc.set(list, a);

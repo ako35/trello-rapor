@@ -136,6 +136,11 @@ kurulur (git geçmişinde `waitChart`, `problemArticles`).
   İç Onay'a ikinci girişi ayrı iş; önceki kalışın üstüne eklenmez). **Atama süreye eklenmez**, sayacı bölmez: süre
   aşamaya girişten çıkışa kadar. Ortalama işlerin ortalaması. Test: "geri dönüş yeni iş gibi sıfırdan sayılır".
   Gerçek veride bağımsız hesapla birebir aynı çıktı (90 ve 30 günle, 2026-11-30).
+- **Yazım aşamasında (Makaleye Başlananlar) süre yazarın karta eklendiği andan başlar** (kullanıcı kararı 2026-12-09:
+  3 Kasım'da toplu taşınan ~17 kart yazarı beklerken 16–36 gün sayılıp ortalamayı 16 güne çıkarıyordu; atamadan sayınca
+  ≈ 3 gün). Aşamaya giriş ile çıkışta kartta olan yazarın (panelde seçilen yazarlar; seçim yoksa herkes) son eklenişinden
+  yeni olan başlangıçtır; çıkışta kartta yazar yoksa kalış ortalamaya girmez. Diğer aşamalar aşamaya girişten sayılır
+  (atamadan sayınca tutarsız sıçradılar: Revize 10→13, İstanbul Onay 27→8). `writerStart` in `analyze.ts`.
 - Satırın altındaki iş sayısı ve panelde üzerine gelince açılan açıklama **kaldırıldı** (kullanıcı isteği 2026-11-30,
   "iş sayısını yazdırmana gerek yok"; panel, e-posta, düz metin; geri getirme). Sayılar analizde ve arşivde kalır.
 - Özet'teki "Öne çıkanlar" kutusu yine kaldırılmış durumda; raporda "En uzun bekleme" ya da "En uzun" yazısı hiçbir yerde yok.

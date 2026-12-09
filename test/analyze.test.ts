@@ -394,13 +394,13 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
     data: { card: { id: card.id, name: card.name }, list: L[list] },
   });
   // A: her aşamadan geçti, İç Onay'a iki kez girdi (iki geçiş), yayına alındı
-  const a = cardOf(1, 'A', 'yayinda', 50);
+  const a = cardOf(1, 'A', 'yayinda', 50, { idMembers: ['y'] });
   // B: transkriptten 100 gün önce çıktı (pencere dışı), yazımdan 60 gün önce
-  const b = cardOf(2, 'B', 'onay', 200);
+  const b = cardOf(2, 'B', 'onay', 200, { idMembers: ['y'] });
   // C: okunan geçmişten eski; transkripte ne zaman girdiği bilinmez
-  const c = cardOf(3, 'C', 'onay', 800);
+  const c = cardOf(3, 'C', 'onay', 800, { idMembers: ['y'] });
   // D: revizeye yanlışlıkla taşındı, 30 saniye sonra geri alındı
-  const d = cardOf(4, 'D', 'yazim', 25);
+  const d = cardOf(4, 'D', 'yazim', 25, { idMembers: ['y'] });
   // E: şablon kart sayılmaz
   const e = cardOf(5, 'E', 'onay', 20, { isTemplate: true });
   // F: arşivlenmiş makale de sayılır
@@ -413,7 +413,7 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
     board: { id: 'b', name: 'Pano', url: 'https://trello.com/b/x' },
     lists: Object.values(L),
     labels: [],
-    members: [],
+    members: [{ id: 'y', fullName: 'Yazar', username: 'y' }],
     cards: [a, b, c, d, e, f, g, h],
     actions: [
       create(a, 50, 'transkript'),
@@ -493,11 +493,42 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
     assert.deepEqual(
       x.stageDwell?.stages.map((st) => [st.name, st.avgDays, st.passes, st.cards]),
       [
-        ['Makaleye Başlananlar', 4, 2, 1],
+        // Yazım aşamasında süre yazarın eklendiği andan başlar (kullanıcı kararı 2026-12-09): 5 → 4 gün, 3 → 2 gün
+        ['Makaleye Başlananlar', 3, 2, 1],
         ['Makale Revize', 1.3, 3, 1],
         ['Makale İç Onay', 5, 2, 1],
       ],
     );
+  });
+});
+
+describe('yazım aşamasında süre yazarın atanmasından başlar (kullanıcı kararı 2026-12-09)', () => {
+  const at = (d: number): string => new Date(NOW.getTime() - d * DAY).toISOString();
+  const L = [
+    { id: 'l1', name: 'Makaleye Başlananlar', closed: false, pos: 1 },
+    { id: 'l3', name: 'Makale İç Onay', closed: false, pos: 3 },
+    { id: 'l9', name: 'Yayında', closed: false, pos: 9 },
+  ];
+  const card = (seq: number, name: string, members: string[]): TrelloCard => ({ id: Math.floor((NOW.getTime() - 40 * DAY) / 1000).toString(16) + seq.toString(16).padStart(16, '0'), name, idList: 'l3', idLabels: [], idMembers: members, due: null, dateLastActivity: at(0), shortUrl: 'https://trello.com/c/x' + seq, closed: false });
+  const mv = (c: TrelloCard, d: number, from: string, to: string): TrelloAction => ({ id: `m${c.name}${d}`, type: 'updateCard', date: at(d), data: { card: { id: c.id, name: c.name }, listBefore: { id: from, name: '' }, listAfter: { id: to, name: '' } } });
+  const add = (c: TrelloCard, d: number, who: string): TrelloAction => ({ id: `u${c.name}${d}${who}`, type: 'addMemberToCard', date: at(d), data: { card: { id: c.id, name: c.name }, idMember: who } });
+  const cr = (c: TrelloCard, d: number): TrelloAction => ({ id: 'c' + c.name, type: 'createCard', date: at(d), data: { card: { id: c.id, name: c.name }, list: { id: 'l1', name: '' } } });
+  // A: toplu taşındı (30 gün önce), yazar 4 gün önce eklendi, 2 gün önce teslim: 2 gün. B: yazar baştan var: 5 gün.
+  // C: Kontrol Seo (yazar değil) teslimde eklendi: sayılmaz, yazar atamasından 3 gün. D: çıkışta yazar yok: kalış girmez
+  const A = card(1, 'A', ['y1']); const B = card(2, 'B', ['y1']); const C = card(3, 'C', ['y1', 'kontrol']); const D = card(4, 'D', ['kontrol']);
+  const snap = {
+    board: { id: 'b', name: 'Pano', url: '' }, lists: L, labels: [],
+    members: [{ id: 'y1', fullName: 'Yazar Bir', username: 'y1' }, { id: 'kontrol', fullName: 'Kontrol Seo', username: 'k' }],
+    cards: [A, B, C, D],
+    actions: [cr(A, 30), add(A, 4, 'y1'), mv(A, 2, 'l1', 'l3'), cr(B, 5), add(B, 5, 'y1'), mv(B, 0.01, 'l1', 'l3'),
+      cr(C, 30), add(C, 6, 'y1'), add(C, 3, 'kontrol'), mv(C, 3, 'l1', 'l3'), cr(D, 30), add(D, 3, 'kontrol'), mv(D, 1, 'l1', 'l3')].reverse(),
+    fetchedAt: at(0), actionsSince: at(400),
+  };
+  it('kalış yazarın eklendiği andan başlar; Kontrol Seo ve yazarsız kalış sayılmaz; seçili yazarlarla', () => {
+    const o = { ...OPTS, doneListNames: ['Yayında'], writerListNames: ['Başlanan'], writerIds: ['y1'] };
+    const st = analyze(snap, o).stageDwell!.stages;
+    // A 2 gün, B 5 gün (cr(B,5) ile ekleme aynı an), C 3 gün (6 gün önce eklendi, 3 gün önce teslim); D elendi
+    assert.deepEqual(st.map((x) => [x.name, x.avgDays, x.passes]), [['Makaleye Başlananlar', 3.3, 3]]);
   });
 });
 
