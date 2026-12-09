@@ -404,8 +404,8 @@ describe('HTML rapor', () => {
         // Gün tam sayı (kullanıcı isteği 2026-12-01): 19,7 → 20, 17,3 → 17, 23,5 → 24, 24,5 → 25, 20,7 → 21, 26,3 → 26
         ['Transkript ve İçerik Ekleme', '30 gün'],
         ['Makaleye Başlananlar', '12 gün'], // yazım süresi yazarın atanmasından başlar (2026-12-09)
-        ['Revize', '17 gün'],
-        ['İç Onay', '24 gün'],
+        ['Revize', '11 gün'],
+        ['İç Onay', '21 gün'],
         ['Görsel Ekleme', '2 gün'],
         ['SEO Onayı', '2 gün'],
         ['Uzman Onayı', '25 gün'],
@@ -413,7 +413,7 @@ describe('HTML rapor', () => {
         ['Yayın Öncesi SEO Ayarları', '26 gün'],
       ],
     );
-    assert.deepEqual([rows[0]![1], rows[1]![1], rows[8]![1]], ['100', '41', '88']);
+    assert.deepEqual([rows[0]![1], rows[1]![1], rows[8]![1]], ['100', '41', '86']);
     assert.deepEqual([rows[1]![2], rows[2]![2], rows[3]![2]], ['#2A78D6', '#EB6834', '#1BAF7A']);
     assert.ok(![rows[1]![2], rows[2]![2], rows[3]![2]].includes(rows[0]![2]!), 'hazırlık aşaması ayrı (nötr) renkte');
     assert.ok(!rows.some(([name]) => /Yayında/.test(name!)), 'yayın listesi yok');

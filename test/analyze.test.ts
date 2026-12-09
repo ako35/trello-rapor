@@ -404,7 +404,7 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
   // E: şablon kart sayılmaz
   const e = cardOf(5, 'E', 'onay', 20, { isTemplate: true });
   // F: arşivlenmiş makale de sayılır
-  const f = cardOf(6, 'F', 'yayinda', 20, { closed: true });
+  const f = cardOf(6, 'F', 'yayinda', 20, { closed: true, idMembers: ['y'] });
   // G: seri kataloğunda (rapor dışı) geçen süre sayılmaz
   const g = cardOf(7, 'G', 'transkript', 30);
   // H: yayından geri çekildi; yayında geçen süre sayılmaz
@@ -496,7 +496,7 @@ describe('aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29)', 
         // Yazım aşamasında süre yazarın eklendiği andan başlar (kullanıcı kararı 2026-12-09): 5 → 4 gün, 3 → 2 gün
         ['Makaleye Başlananlar', 3, 2, 1],
         ['Makale Revize', 1.3, 3, 1],
-        ['Makale İç Onay', 5, 2, 1],
+        ['Makale İç Onay', 3.5, 2, 1], // onayda editor 15 gün önce eklendi: 6 → 3 gün, 2. kalış 4 gün (2026-12-09: bütün aşamalar atamadan)
       ],
     );
   });

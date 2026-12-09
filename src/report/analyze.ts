@@ -880,12 +880,13 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
   // --- Aşamalarda ortalama kalma süresi (kullanıcı isteği 2026-11-29): son DWELL_WINDOW_DAYS günde aşamadan çıkan
   // makalelerin (yayına alınan, arşivlenen dahil) o aşamaya girişten çıkışa kadar kaldığı süre. Her geçiş ayrı sayılır.
   // Girişi bilinmeyen (okunan geçmişten eski) ve bir dakikadan kısa (yanlış taşıma) kalışlar girmez; yayın ve rapor dışı
-  // listeler sayılmaz. Yazım aşamasında (Makaleye Başlananlar) süre, kalışta karta atanan yazarın eklendiği andan başlar
-  // (kullanıcı kararı 2026-12-09: toplu taşınan kartlar yazarı beklerken saymasın); çıkışta kartta yazar yoksa kalış girmez.
+  // listeler sayılmaz. Her aşamada süre, kalışta karta atanan yazarın eklendiği andan başlar (kullanıcı kararı 2026-12-09:
+  // toplu taşınan kartlar yazarı beklerken saymasın; önce yalnızca yazım aşaması, sonra bütün aşamalar); çıkışta kartta
+  // yazar yoksa kalış girmez.
   const dwellFrom = now - DWELL_WINDOW_DAYS * DAY;
   const dwellLists = new Map(stageLists.filter((l) => !doneListIds.has(l.id)).map((l) => [l.id, l]));
   const dwellAcc = new Map<string, { ms: number; passes: number; cards: Set<string> }>();
-  /** Yazım aşaması kalışının başlangıcı: aşamaya giriş ile çıkışta kartta olan yazarın (seçilen yazarlar; seçim yoksa herkes) son eklenişinden yeni olanı; yazar yoksa null */
+  /** Kalışın başlangıcı: aşamaya giriş ile çıkışta kartta olan yazarın (seçilen yazarlar; seçim yoksa herkes) son eklenişinden yeni olanı; yazar yoksa null */
   const writerStart = (cardId: string, evs: TrelloAction[], from: number, to: number): number | null => {
     const set = new Set(cardById.get(cardId)?.idMembers ?? []);
     for (const e of [...evs].reverse()) {
@@ -922,7 +923,7 @@ export function analyze(snap: BoardSnapshot, o: AnalyzeOptions): BoardStats {
       }
       if (!isMove(e)) continue;
       let from: number | null = since;
-      if (list && kindOf({ id: list }) === 'writer' && Number.isFinite(since)) from = writerStart(cardId, evs, since, t);
+      if (list && Number.isFinite(since)) from = writerStart(cardId, evs, since, t);
       if (list && dwellLists.has(list) && from !== null && Number.isFinite(from) && t >= dwellFrom && t <= now && t - since >= MIN_STAY_MS) {
         const a = dwellAcc.get(list) ?? { ms: 0, passes: 0, cards: new Set<string>() };
         a.ms += t - from;
